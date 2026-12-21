@@ -63,7 +63,9 @@ const val ALTURA_BASE_CARD = 187f
 @Composable
 fun CardAluna(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier = Modifier) {
     val zona = card.zona
-    val base = zona?.let { Cores.zona(it) } ?: Cores.SemSinal
+    // Com batimento mas abaixo de 50% da FC máx (repouso) não há zona: cinza-escuro, não "sem sinal".
+    val repouso = zona == null && card.bpm != null
+    val base = zona?.let { Cores.zona(it) } ?: if (repouso) Cores.Repouso else Cores.SemSinal
     val corSuave by animateColorAsState(base, tween(400), label = "corZona")
     val anim = rememberInfiniteTransition(label = "card")
     val pulso by anim.animateFloat(
@@ -87,8 +89,12 @@ fun CardAluna(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier = Modifier) {
                 .then(if (card.alerta) Modifier.border(6.dp, Cores.Alerta, forma) else Modifier),
         ) {
             Column(Modifier.fillMaxSize()) {
-                FaixaSuperior(card, base)
-                if (zona == null) CorpoSemSinal(card) else CorpoAoVivo(card, zona, zonaAlvo)
+                FaixaSuperior(card, if (repouso) Cores.SemSinal else base)
+                when {
+                    zona != null -> CorpoAoVivo(card, zona, zonaAlvo)
+                    repouso -> CorpoRepouso(card, zonaAlvo)
+                    else -> CorpoSemSinal(card)
+                }
             }
         }
     }
@@ -141,6 +147,27 @@ private fun CorpoAoVivo(card: EstadoCard, zona: Zona, zonaAlvo: Zona) {
             MiniGrafico(card.historicoPct, tinta)
         }
         MedidorFc(card.pctFcMax, zonaAlvo)
+    }
+}
+
+/** Pulseira mandando batimento, mas abaixo de 50% da FC máx (aquecendo ou parada). */
+@Composable
+private fun CorpoRepouso(card: EstadoCard, zonaAlvo: Zona) {
+    Row(
+        Modifier.fillMaxSize().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("REPOUSO", color = Cores.Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("${card.bpm} bpm · abaixo de 50%", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(
+                "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min na zona-alvo",
+                color = Cores.TextoSuave, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            MiniGrafico(card.historicoPct, Cores.Texto)
+        }
+        MedidorFc(card.pctFcMax, zonaAlvo, corTinta = Cores.Texto)
     }
 }
 

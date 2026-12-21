@@ -265,3 +265,11 @@ com SDK.
   3 alunas, revela só as que há. Sem nenhuma, vai direto ao resumo.
 - A SPEC diz "sem controle", mas a TV mostra um **Pular** discreto, para quando a próxima turma
   já está entrando. No final ficam **Próxima aula**, **Retomar ou recomeçar** (D30) e **Rever**.
+
+### D32. Card em repouso não é "sem sinal"
+- Abaixo de 50% da FC máx não existe zona (a Z1 começa em 50%). Antes, o card mostrava
+  "SEM SINAL · Aproxime-se da TV" também nesse caso, mesmo com a pulseira mandando batimento:
+  foi o que o Rodrigo viu com a Juliana parada, depois de retomar a aula.
+- Agora o card fica **cinza-escuro** com **REPOUSO**, os bpm e "abaixo de 50%". "SEM SINAL"
+  (cinza claro) só aparece quando não chega batimento há mais de 10 s. Abaixo de 50% continua
+  sem contar pontos nem minutos ativos (D5).

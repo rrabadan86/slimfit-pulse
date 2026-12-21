@@ -64,6 +64,10 @@ fun main(args: Array<String>) {
     salvar("04-ao-vivo-1080p", rodar(19 * 60, iniciar = true), 1920, 1080, 1.5f)
     salvar("05-ao-vivo-4-alunas", rodar(6 * 60, iniciar = true, participantes = 4))
     salvar("05b-ao-vivo-1-aluna", rodar(6 * 60, iniciar = true, participantes = 1))
+    // Pulseira com sinal, mas aluna parada (abaixo de 50% da FC máx).
+    rodar(6 * 60, iniciar = true, participantes = 4).let { e ->
+        salvar("05c-ao-vivo-repouso", e.copy(cards = e.cards.mapIndexed { i, c -> if (i == 0) c.copy(bpm = 82, pctFcMax = 44.0, zona = null, naZonaAlvo = false) else c }))
+    }
 
     // Fim da aula: um quadro de cada passo do mockup TV-Podio.
     val fim = rodar(50 * 60, iniciar = true).copy(fase = br.com.slimfit.pulse.aula.FaseAula.FINALIZADA)

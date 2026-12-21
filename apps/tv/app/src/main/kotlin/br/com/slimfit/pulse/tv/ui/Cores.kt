@@ -14,6 +14,8 @@ object Cores {
     val Apagado = Color(0xFF52525B)
     val Rosa = Color(0xFFEC4899)
     val SemSinal = Color(0xFF71717A)
+    /** Com batimento, abaixo da Z1 (menos de 50% da FC máx). */
+    val Repouso = Color(0xFF27272A)
     val Problema = Color(0xFFF87171)
     val Ok = Color(0xFF4ADE80)
     val Alerta = Color(0xFFFACC15)
