@@ -377,6 +377,28 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
 select pg_temp.ok((select count(*) from public.versoes_tv) = 0, 'outra academia não vê versões da SlimFit');
 reset role;
 
+-- -------------------------------------------- D34: app da aluna
+-- Ana e Bruna numa aula finalizada com totais conhecidos.
+create temp table t_d34 on commit drop as select (select b from t_aulas) as aula;
+grant select on t_d34 to authenticated;
+delete from public.participacoes where aula_id = (select aula from t_d34);
+insert into public.participacoes (aula_id, usuario_id, pulseira_id, pontos, calorias, min_alvo, min_ativos, posicao)
+values ((select aula from t_d34), pg_temp.al('Ana Paula Exemplo'), pg_temp.pu(40), 20, 310.5, 25, 40, 2),
+       ((select aula from t_d34), pg_temp.al('Bruna Lima Exemplo'), pg_temp.pu(41), 30, 350, 30, 45, 1);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- Ana
+select pg_temp.ok((select pontos = 20 and calorias = 310.5 and posicao = 2 and turma = 2 and pulseira = 40 and tipo is not null
+                   from public.aluna_aulas((select aula from t_d34))), 'resumo: a aluna vê os próprios totais, posição e tamanho da turma');
+select pg_temp.ok((select count(*) from public.aluna_aulas() where pontos = 30) = 0, '...e nunca os números da colega');
+select pg_temp.ok((select count(*) from public.aluna_aulas()) >= 1
+  and (select bool_and(true) from public.aluna_aulas(null, 1)) and (select count(*) from public.aluna_aulas(null, 1)) = 1,
+  'histórico respeita o limite');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach não tem participação
+select pg_temp.ok((select count(*) from public.aluna_aulas()) = 0, 'quem não participou não recebe nada');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.ok((select count(*) from public.aluna_aulas((select aula from t_d34))) = 0, 'outra academia não lê a aula');
+reset role;
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
