@@ -120,7 +120,8 @@ export default async function Horarios() {
         </Cartao>
       )}
 
-      <h2 className="mb-3 mt-8 text-xl font-bold">Próximos 7 dias</h2>
+      <h2 className="mb-1 mt-8 text-xl font-bold">Próximos 7 dias</h2>
+      <p className="mb-3 text-sm text-suave">Clique numa aula para colocar alunas e pulseiras.</p>
       {porDia.size === 0 ? (
         <Vazio>Nenhuma aula gerada para os próximos dias.</Vazio>
       ) : (
@@ -130,12 +131,15 @@ export default async function Horarios() {
               <h3 className="mb-3 font-bold capitalize">{FORMATO_DIA.format(new Date(`${dia}T12:00:00Z`))}</h3>
               <ul className="flex flex-col gap-2 text-sm">
                 {lista.map((a) => (
-                  <li key={a.id} className="flex items-center gap-3">
-                    <span className="w-12 font-bold">{FORMATO_HORA.format(new Date(a.inicio_previsto))}</span>
-                    <span className="flex-1">{a.tipos_aula?.nome}</span>
-                    <span className="text-suave">{a.participacoes[0]?.count ?? 0} aluna(s)</span>
-                    {a.status === 'em_andamento' && <Selo cor="rosa">ao vivo</Selo>}
-                    {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}
+                  <li key={a.id}>
+                    <Link href={`/gestao/horarios/aula/${a.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1 hover:bg-fundo">
+                      <span className="w-12 font-bold">{FORMATO_HORA.format(new Date(a.inicio_previsto))}</span>
+                      <span className="flex-1">{a.tipos_aula?.nome}</span>
+                      <span className="text-suave">{a.participacoes[0]?.count ?? 0} aluna(s)</span>
+                      {a.status === 'em_andamento' && <Selo cor="rosa">ao vivo</Selo>}
+                      {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}
+                      <span className="text-rosa" aria-hidden>›</span>
+                    </Link>
                   </li>
                 ))}
               </ul>

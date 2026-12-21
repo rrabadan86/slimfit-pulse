@@ -38,6 +38,8 @@ export function hojeNoFuso(fuso = 'America/Sao_Paulo', ref = new Date()): string
 export function mensagemErroBanco(e: { code?: string; message?: string } | null): string {
   if (!e) return 'Erro desconhecido';
   if (e.code === '23505') {
+    // Mensagens próprias das funções do banco (ex.: "pulseira 43 já está com Ana") já vêm prontas.
+    if (e.message && !e.message.startsWith('duplicate key')) return maiuscula(e.message);
     if (e.message?.includes('email')) return 'Já existe uma pessoa com este e-mail.';
     if (e.message?.includes('numero')) return 'Já existe uma pulseira com este número.';
     if (e.message?.includes('ble_id')) return 'Este ID Bluetooth já está em outra pulseira.';
@@ -47,5 +49,9 @@ export function mensagemErroBanco(e: { code?: string; message?: string } | null)
   }
   if (e.code === '42501' || e.message?.includes('row-level security')) return 'Você não tem permissão para esta alteração.';
   if (e.code === '23503') return 'Este registro está em uso e não pode ser removido.';
-  return e.message ?? 'Erro ao gravar';
+  return e.message ? maiuscula(e.message) : 'Erro ao gravar';
+}
+
+function maiuscula(t: string): string {
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }
