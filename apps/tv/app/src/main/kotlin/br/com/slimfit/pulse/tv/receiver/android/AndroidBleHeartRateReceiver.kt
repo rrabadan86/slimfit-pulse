@@ -1,0 +1,379 @@
+package br.com.slimfit.pulse.tv.receiver.android
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.Build
+import android.os.ParcelUuid
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import br.com.slimfit.pulse.receiver.BleHeartRateReceiver
+import br.com.slimfit.pulse.receiver.DescobertaBle
+import br.com.slimfit.pulse.receiver.DispositivoDetectado
+import br.com.slimfit.pulse.receiver.EstadoReceptor
+import br.com.slimfit.pulse.receiver.HeartRateReceiver
+import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.receiver.LeituraPulseira
+import br.com.slimfit.pulse.receiver.Protocolos
+import br.com.slimfit.pulse.receiver.TipoReceptor
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Receptor Bluetooth LE real, perfil padrão Heart Rate (0x180D). Funciona com a
+ * Coospo HW9/H9 e qualquer pulseira que siga o padrão (Polar, Garmin HRM-Dual etc.).
+ *
+ * Como funciona:
+ * 1. Busca anúncios BLE sem filtro de hardware e aceita quem anuncia 0x180D ou tem nome
+ *    conhecido ([DescobertaBle.pareceMonitorCardiaco]).
+ * 2. Conecta (GATT) em até [maxConexoes] pulseiras, liga as notificações de 0x2A37 e lê a
+ *    bateria (0x180F/0x2A19). Sem o serviço 0x180D a pulseira é ignorada.
+ * 3. Cada notificação vira uma [LeituraPulseira]; o RSSI é lido a cada 5 s.
+ * 4. Caiu a conexão: fecha e reconecta quando a pulseira voltar a anunciar.
+ *
+ * Bluetooth desligado, sem permissão ou (Android ≤ 11) Localização desligada deixam o
+ * receptor [EstadoReceptor.Indisponivel]; ele confere de novo a cada 2 s e começa sozinho
+ * quando a situação se resolve.
+ *
+ * O Flow de [leituras] é frio e cada coleta abre a sua própria busca: compartilhe uma
+ * única coleta (ex.: `shareIn`) entre as telas.
+ *
+ * Observação: a maioria das pulseiras aceita só 1–2 conexões BLE ao mesmo tempo. Se o
+ * app do fabricante (ou Strava, relógio etc.) estiver conectado, ela pode nem anunciar.
+ */
+@SuppressLint("MissingPermission") // toda chamada passa antes por temPermissoes()
+class AndroidBleHeartRateReceiver(
+    context: Context,
+    private val maxConexoes: Int = 9,
+    private val relogio: () -> Long = System::currentTimeMillis,
+) : HeartRateReceiver {
+    private val ctx = context.applicationContext
+
+    override val tipo = TipoReceptor.BLE
+    override val nome = "Bluetooth (0x180D)"
+
+    private val _estado = MutableStateFlow<EstadoReceptor>(EstadoReceptor.Parado)
+    override val estado: StateFlow<EstadoReceptor> = _estado.asStateFlow()
+
+    private val _dispositivos = MutableStateFlow<List<DispositivoDetectado>>(emptyList())
+
+    /** Pulseiras vistas recentemente (para a tela de teste de sinal), mais fortes primeiro. */
+    val dispositivos: StateFlow<List<DispositivoDetectado>> = _dispositivos.asStateFlow()
+
+    private class Info(
+        val endereco: String,
+        @Volatile var nome: String?,
+        @Volatile var rssi: Int?,
+        @Volatile var ultimoSinalMs: Long,
+    ) {
+        @Volatile var bpm: Int? = null
+        @Volatile var bateria: Int? = null
+        @Volatile var conectado = false
+        @Volatile var semContato = false
+        @Volatile var ignorar = false // conectou e não tem 0x180D
+        @Volatile var ultimaTentativaMs = 0L
+    }
+
+    fun temPermissoes(): Boolean = permissoesNecessarias().all {
+        ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    /** O que impede a busca de começar agora. */
+    enum class Impedimento(val mensagem: String) {
+        SEM_BLE("Este aparelho não tem Bluetooth LE."),
+        SEM_PERMISSAO("Falta a permissão de Bluetooth (Dispositivos próximos)."),
+        DESLIGADO("O Bluetooth está desligado."),
+        LOCALIZACAO("Ligue a Localização do aparelho (o Android 11 ou anterior exige isso para buscar Bluetooth)."),
+        LIGANDO("O Bluetooth ainda está ligando…"),
+    }
+
+    /** Impedimento atual, ou null se a busca pode começar. */
+    fun impedimento(): Impedimento? {
+        val adaptador = adaptador() ?: return Impedimento.SEM_BLE
+        if (!temPermissoes()) return Impedimento.SEM_PERMISSAO
+        if (!adaptador.isEnabled) return Impedimento.DESLIGADO
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            if (lm != null && !LocationManagerCompat.isLocationEnabled(lm)) return Impedimento.LOCALIZACAO
+        }
+        if (adaptador.bluetoothLeScanner == null) return Impedimento.LIGANDO
+        return null
+    }
+
+    private fun adaptador(): BluetoothAdapter? {
+        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) return null
+        return (ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+    }
+
+    override fun leituras(): Flow<LeituraPulseira> = callbackFlow {
+        val infos = ConcurrentHashMap<String, Info>()
+        val gatts = ConcurrentHashMap<String, BluetoothGatt>()
+        var escaneando = false
+        var inicioBuscaMs = 0L
+        var proximaBuscaMs = 0L
+
+        fun publicar() {
+            val agora = relogio()
+            infos.values.removeAll { !it.conectado && agora - it.ultimoSinalMs > ESQUECER_APOS_MS }
+            _dispositivos.value = infos.values
+                .filterNot { it.ignorar }
+                .map {
+                    DispositivoDetectado(
+                        sensor = IdSensor.Ble(it.endereco),
+                        nome = it.nome,
+                        rssiDbm = it.rssi,
+                        bpm = it.bpm,
+                        bateriaPct = it.bateria,
+                        conectado = it.conectado,
+                        semContato = it.semContato,
+                        ultimoSinalMs = it.ultimoSinalMs,
+                    )
+                }
+                .sortedWith(compareByDescending<DispositivoDetectado> { it.conectado }.thenByDescending { it.rssiDbm ?: -200 })
+            if (escaneando) {
+                _estado.value = EstadoReceptor.Ativo(infos.values.count { it.conectado && it.bpm != null })
+            }
+        }
+
+        fun fechar(endereco: String) {
+            gatts.remove(endereco)?.let { g ->
+                runCatching { g.disconnect() }
+                runCatching { g.close() }
+            }
+            infos[endereco]?.apply { conectado = false; bpm = null }
+        }
+
+        val callbackGatt = object : BluetoothGattCallback() {
+            override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+                val endereco = gatt.device.address
+                if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    infos[endereco]?.conectado = true
+                    if (!gatt.discoverServices()) fechar(endereco)
+                } else {
+                    // Desconectou ou falhou (o famoso status 133): fecha e espera novo anúncio.
+                    fechar(endereco)
+                }
+            }
+
+            override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+                val endereco = gatt.device.address
+                val hr = gatt.getService(UUID_HR_SERVICE)?.getCharacteristic(UUID_HR_MEASUREMENT)
+                if (status != BluetoothGatt.GATT_SUCCESS || hr == null) {
+                    infos[endereco]?.ignorar = true
+                    fechar(endereco)
+                    return
+                }
+                gatt.setCharacteristicNotification(hr, true)
+                val cccd = hr.getDescriptor(UUID_CCCD)
+                if (cccd == null) {
+                    lerBateria(gatt)
+                    return
+                }
+                val valor = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeDescriptor(cccd, valor)
+                } else {
+                    @Suppress("DEPRECATION")
+                    cccd.value = valor
+                    @Suppress("DEPRECATION")
+                    gatt.writeDescriptor(cccd)
+                }
+            }
+
+            override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                // Notificações ligadas; agora a bateria (uma operação GATT por vez).
+                lerBateria(gatt)
+            }
+
+            private fun lerBateria(gatt: BluetoothGatt) {
+                gatt.getService(UUID_BATTERY_SERVICE)?.getCharacteristic(UUID_BATTERY_LEVEL)?.let { gatt.readCharacteristic(it) }
+            }
+
+            override fun onCharacteristicRead(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+                tratarLeitura(gatt, c, value, status)
+            }
+
+            @Deprecated("API < 33")
+            @Suppress("DEPRECATION")
+            override fun onCharacteristicRead(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) tratarLeitura(gatt, c, c.value ?: return, status)
+            }
+
+            private fun tratarLeitura(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
+                if (status == BluetoothGatt.GATT_SUCCESS && c.uuid == UUID_BATTERY_LEVEL && value.isNotEmpty()) {
+                    infos[gatt.device.address]?.bateria = (value[0].toInt() and 0xFF).takeIf { it in 0..100 }
+                }
+            }
+
+            override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+                tratarNotificacao(gatt, c, value)
+            }
+
+            @Deprecated("API < 33")
+            @Suppress("DEPRECATION")
+            override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) tratarNotificacao(gatt, c, c.value ?: return)
+            }
+
+            private fun tratarNotificacao(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+                if (c.uuid != UUID_HR_MEASUREMENT) return
+                val medicao = runCatching { Protocolos.decodificarHeartRateMeasurement(value) }.getOrNull() ?: return
+                val endereco = gatt.device.address
+                val info = infos[endereco] ?: return
+                val agora = relogio()
+                info.bpm = medicao.bpm
+                info.semContato = medicao.contatoComPele == false
+                info.ultimoSinalMs = agora
+                info.conectado = true
+                trySend(
+                    LeituraPulseira(
+                        sensor = IdSensor.Ble(endereco),
+                        bpm = medicao.bpm,
+                        timestampMs = agora,
+                        bateriaPct = info.bateria,
+                        rssiDbm = info.rssi,
+                        receptor = nome,
+                    ),
+                )
+            }
+
+            override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+                if (status == BluetoothGatt.GATT_SUCCESS) infos[gatt.device.address]?.rssi = rssi
+            }
+        }
+
+        fun conectar(device: BluetoothDevice, info: Info) {
+            val agora = relogio()
+            if (info.ignorar || gatts.containsKey(info.endereco)) return
+            if (gatts.size >= maxConexoes) return
+            if (agora - info.ultimaTentativaMs < INTERVALO_RECONEXAO_MS) return
+            info.ultimaTentativaMs = agora
+            val gatt = device.connectGatt(ctx, false, callbackGatt, BluetoothDevice.TRANSPORT_LE) ?: return
+            gatts[info.endereco] = gatt
+        }
+
+        val callbackBusca = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) = tratar(result)
+            override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::tratar)
+            override fun onScanFailed(errorCode: Int) {
+                escaneando = false
+                proximaBuscaMs = relogio() + 5_000
+                _estado.value = EstadoReceptor.Erro("Falha ao buscar pulseiras (código $errorCode). Tentando de novo…")
+            }
+
+            private fun tratar(r: ScanResult) {
+                val anuncio = r.scanRecord
+                val nomeAnunciado = anuncio?.deviceName ?: runCatching { r.device.name }.getOrNull()
+                val anunciaHr = anuncio?.serviceUuids?.contains(PARCEL_HR) == true
+                val endereco = r.device.address
+                val info = infos[endereco]
+                if (info == null && !DescobertaBle.pareceMonitorCardiaco(nomeAnunciado, anunciaHr)) return
+                val agora = relogio()
+                val i = info ?: Info(endereco, nomeAnunciado, r.rssi, agora).also { infos[endereco] = it }
+                if (nomeAnunciado != null) i.nome = nomeAnunciado
+                i.rssi = r.rssi
+                i.ultimoSinalMs = agora
+                conectar(r.device, i)
+            }
+        }
+
+        fun iniciarBusca(adaptador: BluetoothAdapter) {
+            val scanner = adaptador.bluetoothLeScanner ?: return
+            val config = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setReportDelay(0)
+                .build()
+            runCatching { scanner.startScan(null, config, callbackBusca) }
+                .onSuccess {
+                    escaneando = true
+                    inicioBuscaMs = relogio()
+                    _estado.value = EstadoReceptor.Procurando
+                }
+                .onFailure { _estado.value = EstadoReceptor.Erro("Não consegui iniciar a busca: ${it.message}") }
+        }
+
+        fun pararBusca() {
+            if (escaneando) runCatching { adaptador()?.bluetoothLeScanner?.stopScan(callbackBusca) }
+            escaneando = false
+        }
+
+        launch {
+            var ultimoRssiMs = 0L
+            while (isActive) {
+                val motivo = impedimento()
+                if (motivo != null) {
+                    if (escaneando || gatts.isNotEmpty()) {
+                        pararBusca()
+                        gatts.keys.toList().forEach(::fechar)
+                    }
+                    _estado.value = EstadoReceptor.Indisponivel(motivo.mensagem)
+                    _dispositivos.value = emptyList()
+                    delay(2_000)
+                    continue
+                }
+                val agora = relogio()
+                // Reinicia a busca de tempos em tempos: o Android corta buscas longas.
+                if (escaneando && agora - inicioBuscaMs > REINICIAR_BUSCA_MS) pararBusca()
+                if (!escaneando && agora >= proximaBuscaMs) iniciarBusca(adaptador()!!)
+                if (agora - ultimoRssiMs >= INTERVALO_RSSI_MS) {
+                    ultimoRssiMs = agora
+                    gatts.values.forEach { runCatching { it.readRemoteRssi() } }
+                }
+                publicar()
+                delay(500)
+            }
+        }
+
+        awaitClose {
+            pararBusca()
+            gatts.keys.toList().forEach(::fechar)
+            infos.clear()
+            _dispositivos.value = emptyList()
+            _estado.value = EstadoReceptor.Parado
+        }
+    }
+
+    companion object {
+        private val UUID_HR_SERVICE: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_SERVICE)
+        private val UUID_HR_MEASUREMENT: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_MEASUREMENT)
+        private val UUID_BATTERY_SERVICE: UUID = UUID.fromString(BleHeartRateReceiver.UUID_BATTERY_SERVICE)
+        private val UUID_BATTERY_LEVEL: UUID = UUID.fromString(BleHeartRateReceiver.UUID_BATTERY_LEVEL)
+        private val UUID_CCCD: UUID = UUID.fromString(BleHeartRateReceiver.UUID_CCCD)
+        private val PARCEL_HR = ParcelUuid(UUID_HR_SERVICE)
+
+        private const val ESQUECER_APOS_MS = 30_000L
+        private const val INTERVALO_RECONEXAO_MS = 3_000L
+        private const val INTERVALO_RSSI_MS = 5_000L
+        private const val REINICIAR_BUSCA_MS = 10 * 60_000L
+
+        /** Permissões de execução que o Android pede para buscar e conectar pulseiras. */
+        fun permissoesNecessarias(): Array<String> =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+    }
+}

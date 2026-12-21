@@ -114,3 +114,17 @@ versões recentes do Android Studio): o build falha com o erro "25.0.4.1".
 Por ora, usar JDK 17 ou 21 (`JAVA_HOME`). Atualizar Gradle/Kotlin/AGP para
 versões compatíveis com o JDK 25 fica como tarefa separada, testada na máquina
 com SDK.
+
+### D19. Receptor Bluetooth real e modo de teste no app da TV
+- Primeiro receptor real: **BLE 0x180D**, validado com a Coospo HW9 do Rodrigo. Os de ANT+ continuam stubs.
+- A busca não usa filtro de hardware por UUID: aceita quem anuncia 0x180D **ou** tem nome conhecido
+  (COOSPO, HW9, H9, Polar…), porque nem toda pulseira anuncia o serviço. A conexão GATT confirma;
+  sem 0x180D a pulseira é ignorada.
+- Até 9 conexões GATT simultâneas (limite a validar na TV box Intelbras, fase 1). Hoje conecta em
+  **qualquer** pulseira próxima; quando houver cadastro (`pulseiras.ble_id`), só nas cadastradas.
+- RSSI lido a cada 5 s; bateria lida uma vez ao conectar. Escala de barras do sinal: ≥ −70 dBm = 3,
+  ≥ −82 = 2, abaixo = 1 (a mesma dos cards).
+- Tela inicial provisória (simulador × pulseira Bluetooth) e "Teste de sinal" fora de Configurações,
+  só para os testes. Na fase 3 a TV abre direto na aula da vez e o teste de sinal vai para Configurações.
+- No modo de teste, quem usa a pulseira vira o card "Você" na **pulseira 50**, com idade e sexo
+  escolhidos na tela (peso fixo de 70 kg, só para as kcal), junto de 8 alunas simuladas (40–47).

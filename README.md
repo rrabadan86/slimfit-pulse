@@ -110,7 +110,7 @@ Ver a tela "Aula ao vivo" no computador, sem TV (janela 1280×720; Tab/Enter faz
 cd apps/tv && ./gradlew :preview:run
 ```
 
-Gerar capturas PNG da tela (720p, 1080p, 4 alunas) em `apps/tv/preview/build/capturas`:
+Gerar capturas PNG das telas (aula em 720p, 1080p e 4 alunas; início; teste de sinal) em `apps/tv/preview/build/capturas`:
 
 ```bash
 cd apps/tv && ./gradlew :preview:capturar
@@ -128,10 +128,20 @@ Instalar na TV box (com depuração USB/rede ativada):
 adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O app abre direto na tela "Aula ao vivo" usando o **receptor simulado** (9 alunas
-fictícias nas pulseiras 40–48; a 49 liga sozinha entre 20 s e 80 s para mostrar o
-aviso "Pulseira 49 ligada sem aluna"). Os receptores Bluetooth e ANT+ ainda são
-stubs documentados em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`.
+Nesta versão de testes o app abre numa tela inicial com duas opções:
+
+- **Teste com pulseira Bluetooth**: usa o receptor BLE real
+  (`apps/tv/app/src/main/kotlin/br/com/slimfit/pulse/tv/receiver/android/AndroidBleHeartRateReceiver.kt`,
+  perfil padrão Heart Rate 0x180D; testado com a Coospo HW9). Mostra a tela "Teste de sinal"
+  (bpm, bateria, RSSI) e abre uma aula com a pulseira no card "Você" (pulseira 50) ao lado de
+  8 alunas simuladas. Pede a permissão "Dispositivos próximos" (Android 12+) ou Localização
+  (Android ≤ 11). Feche outros apps conectados à pulseira (Coospo, Strava, relógio): ela aceita
+  poucas conexões ao mesmo tempo.
+- **Aula com simulador**: 9 alunas fictícias nas pulseiras 40–48; a 49 liga sozinha entre 20 s
+  e 80 s para mostrar o aviso "Pulseira 49 ligada sem aluna".
+
+Voltar (controle remoto ou gesto do celular) retorna à tela anterior. Os receptores ANT+ ainda
+são stubs documentados em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`.
 
 ## Segurança e dados
 
