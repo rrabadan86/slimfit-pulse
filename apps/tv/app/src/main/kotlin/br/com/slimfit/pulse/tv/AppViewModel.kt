@@ -428,10 +428,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it.status != StatusAula.EM_ANDAMENTO }
             .takeLast(3)
             .map { a ->
-                val duracao = if (a.iniciadaEmMs != null && a.finalizadaEmMs != null) "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min" else "não aconteceu"
+                val duracao = if (a.iniciadaEmMs != null && a.finalizadaEmMs != null) "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min" else "horário passou"
                 AulaDoDia(
                     hhmm(a.inicioPrevistoMs), nomeNaFaixa(a), a.alunas, vagasDe(a.avulsa, a.vagas), duracao, passada = true, id = a.id,
                     reabrivel = a.status == StatusAula.FINALIZADA && podeReabrir(a.id, a.inicioPrevistoMs, a.duracaoMin),
+                    feita = a.status == StatusAula.FINALIZADA,
                 )
             }
         val proximas = outras.filter { it.status == StatusAula.AGENDADA && it.inicioPrevistoMs > referencia && it.inicioPrevistoMs + it.duracaoMin * 60_000L > agora }
@@ -575,6 +576,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return ble.dispositivos.value.filter { it.conectado && t - it.ultimoSinalMs < 10_000 }.associateBy { it.sensor.chave }
     }
 
+    /** "Começa às 07:00", ou "Amanhã às 07:00" / "Quarta, 23/12 às 07:00" quando não é hoje. */
+    private fun quandoComeca(ms: Long): String {
+        val dia = Instant.ofEpochMilli(ms).atZone(fuso).toLocalDate()
+        val hoje = LocalDate.now(fuso)
+        return when (dia) {
+            hoje -> "Começa às ${hhmm(ms)}"
+            hoje.plusDays(1) -> "Amanhã às ${hhmm(ms)}"
+            else -> "${DateTimeFormatter.ofPattern("EEEE, dd/MM", Locale.forLanguageTag("pt-BR")).format(dia).replaceFirstChar { it.uppercase() }} às ${hhmm(ms)}"
+        }
+    }
+
     /** Botão "Aula avulsa": com internet, TV configurada e nenhuma aula aberta ou em andamento na sala. */
     private fun podeCriarAvulsa(salaLivre: Boolean) = salaLivre && online && repo != null && config.salaId != null && sessao == null
 
@@ -608,7 +620,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             encerrada -> "Aula finalizada · enviando os resultados"
             vez.estado == EstadoVez.EM_ANDAMENTO -> "Aula em andamento desde ${d.iniciadaEmMs?.let(::hhmm) ?: hhmm(d.inicioPrevistoMs)}"
             vez.estado == EstadoVez.ABERTA -> "Começa às ${hhmm(d.inicioPrevistoMs)} · ${d.duracaoMin} min · vinculação aberta"
-            else -> "Começa às ${hhmm(d.inicioPrevistoMs)} · vinculação abre às ${vez.abreEmMs?.let(::hhmm) ?: "—"}"
+            else -> "${quandoComeca(d.inicioPrevistoMs)} · vinculação abre às ${vez.abreEmMs?.let(::hhmm) ?: "—"}"
         }
         val semAluna = pulseiras.filter { p ->
             p.bleId != null && p.numero !in naAula && ligadas.containsKey(chaveBle(p.bleId!!))

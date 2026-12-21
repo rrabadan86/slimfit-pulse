@@ -495,6 +495,8 @@ data class AulaDoDia(
     val id: String = "",
     /** Finalizada e ainda no horário previsto: dá para retomar ou recomeçar (D30). */
     val reabrivel: Boolean = false,
+    /** Passada que foi mesmo feita (finalizada). Agendada que passou do horário: não aconteceu. */
+    val feita: Boolean = true,
 )
 
 /**
@@ -598,7 +600,7 @@ private fun ColunaDia(titulo: String, aulas: List<AulaDoDia>, vazio: String, mod
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(titulo, color = Cores.TextoSuave, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (aulas.isEmpty()) Text(vazio, color = Cores.Apagado, fontSize = 14.sp)
-        aulas.forEach { a -> CartaoAulaDia(a, if (a.passada && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null) }
+        aulas.forEach { a -> CartaoAulaDia(a, if (a.passada && a.feita && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null) }
     }
 }
 
@@ -616,7 +618,8 @@ private fun CartaoAulaDia(a: AulaDoDia, aoClicar: (() -> Unit)? = null) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(a.hora, color = if (apagado) Cores.TextoSuave else Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            if (a.passada) Text("✓ feita", color = Cores.Ok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            if (a.passada && a.feita) Text("✓ feita", color = Cores.Ok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            else if (a.passada) Text("não aconteceu", color = Cores.Apagado, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             else a.zona?.let { z -> Box(Modifier.size(12.dp).background(Cores.zona(z), CircleShape)) }
         }
         Text(a.tipo, color = Cores.TextoSuave, fontSize = 15.sp, maxLines = 1)

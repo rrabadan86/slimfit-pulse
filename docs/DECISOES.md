@@ -370,3 +370,7 @@ com SDK.
   (mesma regra do banco: pontos, empate divide a posição) com pulseira, pontos, kcal, minutos na
   zona-alvo e minutos ativos. Se a aula ainda está no horário, o botão "Retomar ou recomeçar" fica nessa tela.
 - Migração `20261221000015` (`aluna_aulas.inicio` = início previsto).
+- Correção (0.6.2): na coluna "Hoje" da TV, aula da grade que passou do horário sem ser iniciada
+  aparecia como "✓ feita · não aconteceu". Agora mostra só "não aconteceu" (apagada, sem toque);
+  "✓ feita" e o resultado só para aulas finalizadas. A aula da vez de outro dia diz
+  "Amanhã às 07:00" (ou o dia da semana) em vez de "Começa às 07:00".

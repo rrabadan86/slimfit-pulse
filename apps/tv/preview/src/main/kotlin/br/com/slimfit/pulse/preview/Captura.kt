@@ -194,7 +194,8 @@ fun main(args: Array<String>) {
 
     // Mockup: aula da vez no centro, aulas do dia nas laterais.
     val feitas = listOf(
-        AulaDoDia("05:00", "SlimFit", 5, 9, "52 min", passada = true),
+        AulaDoDia("04:00", "SlimFit", 0, 9, "horário passou", passada = true, feita = false, id = "n"),
+        AulaDoDia("05:00", "SlimFit", 5, 9, "52 min", passada = true, id = "f"),
         AulaDoDia("06:00", "Funcional", 7, 9, "48 min", passada = true),
     )
     val proximas = listOf(
