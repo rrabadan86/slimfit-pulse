@@ -1,0 +1,25 @@
+@import 'tailwindcss';
+
+/* Paleta do mockup: fundo escuro e o rosa da SlimFit; cores das zonas iguais à TV. */
+@theme {
+  --color-fundo: #0b0b0c;
+  --color-superficie: #1a1a1d;
+  --color-borda: #3f3f46;
+  --color-texto: #f4f4f5;
+  --color-suave: #a1a1aa;
+  --color-rosa: #ec4899;
+  --color-z1: #cbd5e1;
+  --color-z2: #60a5fa;
+  --color-z3: #4ade80;
+  --color-z4: #fb923c;
+  --color-z5: #dc2626;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
+body {
+  background: var(--color-fundo);
+  color: var(--color-texto);
+}
