@@ -327,6 +327,26 @@ select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg
 select pg_temp.falha($$select public.tv_aula((select b from t_aulas))$$, 'aula não encontrada', 'aluna não lê os dados da TV');
 reset role;
 
+-- -------------------------------------------- D29: versões do app da TV
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005'); -- admin
+insert into public.versoes_tv (academia_id, version_code, versao, caminho, tamanho_bytes, sha256, notas)
+values ('00000000-0000-0000-0000-00000000a001', 8, '0.4.0', '00000000-0000-0000-0000-00000000a001/8-0.4.0.apk', 11000000, repeat('a', 64), 'teste');
+select pg_temp.ok((select publicada_por from public.versoes_tv where version_code = 8) is not null, 'admin publica versão (com autor)');
+select pg_temp.falha($$insert into public.versoes_tv (academia_id, version_code, versao, caminho, tamanho_bytes, sha256)
+  values ('00000000-0000-0000-0000-00000000a001', 8, '0.4.1', 'x', 1, repeat('b', 64))$$, 'versoes_tv_academia_id_version_code_key', 'não repete o número da versão');
+select pg_temp.falha($$insert into public.versoes_tv (academia_id, version_code, versao, caminho, tamanho_bytes, sha256)
+  values ('00000000-0000-0000-0000-00000000a001', 9, 'versão nova', 'x', 1, repeat('b', 64))$$, 'versoes_tv_versao_check', 'versão no formato 1.2.3');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach (a TV)
+select pg_temp.ok((select max(version_code) from public.versoes_tv) = 8, 'a TV (coach) lê a última versão');
+select pg_temp.falha($$insert into public.versoes_tv (academia_id, version_code, versao, caminho, tamanho_bytes, sha256)
+  values ('00000000-0000-0000-0000-00000000a001', 10, '0.5.0', 'x', 1, repeat('c', 64))$$, 'row-level security', 'coach não publica versão');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.ok((select count(*) from public.versoes_tv) = 0, 'aluna não vê versões da TV');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.ok((select count(*) from public.versoes_tv) = 0, 'outra academia não vê versões da SlimFit');
+reset role;
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');

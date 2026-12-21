@@ -10,6 +10,7 @@ const SECOES = [
 const SECOES_ADMIN = [
   { href: '/gestao/configuracoes/tipos-aula', rotulo: 'Tipos de aula' },
   { href: '/gestao/configuracoes/pulseiras', rotulo: 'Pulseiras' },
+  { href: '/gestao/configuracoes/app-tv', rotulo: 'App da TV' },
 ];
 
 export default async function LayoutGestao({ children }: { children: React.ReactNode }) {
