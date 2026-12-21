@@ -156,20 +156,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val perfil: StateFlow<PerfilTeste> = _perfil.asStateFlow()
     private var escopoTela: CoroutineScope? = null
 
-    init {
-        viewModelScope.launch { leiturasBle.collect { } }
-        _tela.value = inicio()
-        viewModelScope.launch {
-            while (isActive) {
-                montarPreAula()
-                montarAviso()
-                delay(1_000)
-            }
-        }
-        if (pronta()) iniciarSincronia()
-        if (cliente?.conectada == true) carregarConfiguracao()
-    }
-
     private fun pronta() = cliente?.conectada == true && config.salaId != null && config.receptorId != null
 
     private fun inicio(): Tela = if (pronta()) Tela.PreAula else Tela.Configuracao
@@ -797,6 +783,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         escopoTela?.cancel()
         escopoAula?.cancel()
+    }
+
+    // Fica no fim da classe de propósito: o laço da tela roda já na criação, e todas as
+    // propriedades acima (formatos de hora e data, mapas) precisam estar prontas antes.
+    init {
+        viewModelScope.launch { leiturasBle.collect { } }
+        _tela.value = inicio()
+        viewModelScope.launch {
+            while (isActive) {
+                // Um erro ao montar a tela não pode derrubar o app no meio da aula.
+                runCatching { montarPreAula() }
+                runCatching { montarAviso() }
+                delay(1_000)
+            }
+        }
+        if (pronta()) iniciarSincronia()
+        if (cliente?.conectada == true) carregarConfiguracao()
     }
 
     companion object {

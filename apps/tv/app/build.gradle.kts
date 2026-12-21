@@ -24,8 +24,8 @@ android {
         applicationId = "br.com.slimfit.pulse.tv"
         minSdk = 24 // D9: confirmar a versão do Android da TV box Intelbras
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.3.2"
+        versionCode = 7
+        versionName = "0.3.3"
         buildConfigField("String", "SUPABASE_URL", "\"${local("slimfit.supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CHAVE", "\"${local("slimfit.supabase.chave")}\"")
     }
@@ -43,6 +43,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         // java.time no Android 7 (minSdk 24).
         isCoreLibraryDesugaringEnabled = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric baixa o Android "de mentira" do Maven Central; ROBOLECTRIC_REPO troca o endereço.
+        unitTests.all { teste ->
+            System.getenv("ROBOLECTRIC_REPO")?.let { teste.systemProperty("robolectric.dependency.repo.url", it) }
+        }
     }
 
     buildFeatures {
@@ -69,4 +77,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+    testImplementation(libs.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
