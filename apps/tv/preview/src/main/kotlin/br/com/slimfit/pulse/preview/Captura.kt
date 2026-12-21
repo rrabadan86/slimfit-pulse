@@ -49,6 +49,7 @@ fun main(args: Array<String>) {
     salvar("03-ao-vivo-quadro-pisca", rodar(8 * 60 + 14, iniciar = true), quadroMs = 800)
     salvar("04-ao-vivo-1080p", rodar(19 * 60, iniciar = true), 1920, 1080, 1.5f)
     salvar("05-ao-vivo-4-alunas", rodar(6 * 60, iniciar = true, participantes = 4))
+    salvar("05b-ao-vivo-1-aluna", rodar(6 * 60, iniciar = true, participantes = 1))
 
     // Telas do teste com pulseira Bluetooth (dados fictícios).
     salvarTela("06-inicio") { TelaInicio({}, {}, "versão de testes 0.2.0") }

@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -106,29 +105,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Aula com a pulseira escolhida no card "Você" (pulseira 50) e 8 alunas simuladas
-     * (40–47). A pulseira 49 simulada continua aparecendo como "ligada sem aluna".
+     * Aula só com pulseiras reais: um card por pulseira Bluetooth conectada, sem
+     * simulador. A escolhida na lista é "Você" (pulseira 50); outras que estiverem
+     * conectadas entram como "Pulseira 51", "52"… com o mesmo perfil do teste.
      */
     fun abrirAulaComPulseira() {
-        val sensor = _selecionado.value ?: return
+        val escolhida = _selecionado.value ?: return
         val p = _perfil.value
+        val perfil = PerfilFisiologico(p.idade, p.pesoKg, p.sexo, p.fcMax)
+        val outras = ble.dispositivos.value.filter { it.conectado && it.sensor != escolhida }.map { it.sensor }
+        val participantes = (listOf(escolhida) + outras).mapIndexed { i, sensor ->
+            Participante(
+                numeroPulseira = NUMERO_PULSEIRA_TESTE + i,
+                sensor = sensor,
+                nome = if (i == 0) "Você" else "Pulseira ${NUMERO_PULSEIRA_TESTE + i}",
+                perfil = perfil,
+            )
+        }
+        val numeroPorSensor = participantes.associate { it.sensor to it.numeroPulseira }
         val escopo = novoEscopo()
-        val pulseira48 = IdSensor.Simulado(48)
-        val sim = SimulatedReceiver(pulseiras = DemoSimulacao.pulseiras.filter { it.sensor != pulseira48 })
-        val voce = Participante(
-            numeroPulseira = NUMERO_PULSEIRA_TESTE,
-            sensor = sensor,
-            nome = "Você",
-            perfil = PerfilFisiologico(p.idade, p.pesoKg, p.sexo, p.fcMax),
-        )
-        val participantes = DemoSimulacao.participantes.filter { it.sensor != pulseira48 } + voce
-        val numeroPorSensor = DemoSimulacao.numeroPorSensor - pulseira48 + (sensor to NUMERO_PULSEIRA_TESTE)
         val controlador = ControladorAula(
             escopo,
-            leituras = { merge(sim.leituras(), leiturasBle) },
-            novaAula = {
-                AulaAoVivo(DemoSimulacao.tipoSlimFit, participantes, numeroPorSensor, duracaoPrevistaMin = 50)
-            },
+            leituras = { leiturasBle },
+            novaAula = { AulaAoVivo(DemoSimulacao.tipoSlimFit, participantes, numeroPorSensor, duracaoPrevistaMin = 50) },
         )
         _tela.value = Tela.Aula(comPulseira = true, controlador = controlador)
     }

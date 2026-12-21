@@ -126,5 +126,7 @@ com SDK.
   ≥ −82 = 2, abaixo = 1 (a mesma dos cards).
 - Tela inicial provisória (simulador × pulseira Bluetooth) e "Teste de sinal" fora de Configurações,
   só para os testes. Na fase 3 a TV abre direto na aula da vez e o teste de sinal vai para Configurações.
-- No modo de teste, quem usa a pulseira vira o card "Você" na **pulseira 50**, com idade e sexo
-  escolhidos na tela (peso fixo de 70 kg, só para as kcal), junto de 8 alunas simuladas (40–47).
+- No modo de teste a aula mostra **só as pulseiras reais** (pedido do Rodrigo em 2026-12-21: 1 pulseira
+  = 1 card). A escolhida é "Você" (pulseira 50) e as outras conectadas viram "Pulseira 51", "52"…,
+  todas com a idade e o sexo escolhidos na tela (peso fixo de 70 kg, só para as kcal). O simulador
+  fica só na opção "Aula com simulador". Na fase 3 os cards serão as alunas vinculadas à aula.

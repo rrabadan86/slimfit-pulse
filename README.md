@@ -133,8 +133,8 @@ Nesta versão de testes o app abre numa tela inicial com duas opções:
 - **Teste com pulseira Bluetooth**: usa o receptor BLE real
   (`apps/tv/app/src/main/kotlin/br/com/slimfit/pulse/tv/receiver/android/AndroidBleHeartRateReceiver.kt`,
   perfil padrão Heart Rate 0x180D; testado com a Coospo HW9). Mostra a tela "Teste de sinal"
-  (bpm, bateria, RSSI) e abre uma aula com a pulseira no card "Você" (pulseira 50) ao lado de
-  8 alunas simuladas. Pede a permissão "Dispositivos próximos" (Android 12+) ou Localização
+  (bpm, bateria, RSSI) e abre uma aula só com as pulseiras reais: a escolhida vira o card "Você"
+  (pulseira 50) e cada outra conectada ganha o seu card. Pede a permissão "Dispositivos próximos" (Android 12+) ou Localização
   (Android ≤ 11). Feche outros apps conectados à pulseira (Coospo, Strava, relógio): ela aceita
   poucas conexões ao mesmo tempo.
 - **Aula com simulador**: 9 alunas fictícias nas pulseiras 40–48; a 49 liga sozinha entre 20 s

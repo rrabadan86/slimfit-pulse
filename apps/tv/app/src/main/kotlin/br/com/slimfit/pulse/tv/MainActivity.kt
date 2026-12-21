@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                     val estado by t.controlador.estado.collectAsStateWithLifecycle()
                     TelaAulaAoVivo(
                         estado = estado,
-                        titulo = if (t.comPulseira) "${estado.tipo.nome} · você + simulador" else "${estado.tipo.nome} · simulador",
+                        titulo = if (t.comPulseira) "${estado.tipo.nome} · pulseiras reais" else "${estado.tipo.nome} · simulador",
                         aoIniciar = t.controlador::iniciar,
                         aoFinalizar = t.controlador::finalizar,
                         aoNovaTurma = t.controlador::novaTurma,

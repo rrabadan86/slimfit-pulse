@@ -54,7 +54,7 @@ fun TelaInicio(aoSimulador: () -> Unit, aoTesteSinal: () -> Unit, versao: String
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 OpcaoInicio(
                     titulo = "Teste com pulseira Bluetooth",
-                    descricao = "Mostra batimentos, bateria e sinal da sua pulseira (ex.: Coospo HW9) e abre uma aula com você num card.",
+                    descricao = "Mostra batimentos, bateria e sinal da sua pulseira (ex.: Coospo HW9) e abre uma aula só com as pulseiras reais.",
                     aoClicar = aoTesteSinal,
                     modifier = Modifier.focusRequester(foco),
                     destaque = true,
@@ -237,7 +237,7 @@ private fun PainelPerfil(
         Text("FC máx (Tanaka): ${perfil.fcMax} bpm", color = Cores.Texto, fontSize = 17.sp)
         Box(Modifier.weight(1f))
         Text(
-            if (podeAbrir) "Abre a aula com você num card e 8 alunas simuladas." else "Toque numa pulseira da lista para escolher.",
+            if (podeAbrir) "Abre a aula só com as pulseiras reais: um card para cada uma conectada." else "Toque numa pulseira da lista para escolher.",
             color = Cores.TextoSuave, fontSize = 14.sp,
         )
         if (podeAbrir) {
