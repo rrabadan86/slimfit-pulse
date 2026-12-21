@@ -119,7 +119,7 @@ class SessaoAula(
     init {
         if (dados.status == StatusAula.EM_ANDAMENTO) {
             controlador.iniciar(dados.iniciadaEmMs ?: relogio())
-            retomarTotais()
+            retomarTotais(dados)
         }
         escopo.launch {
             var ultimoEnvio = relogio()
@@ -202,13 +202,23 @@ class SessaoAula(
         arq.gravar(json.toString())
     }
 
-    /** TV religou no meio da aula: soma o que já tinha contado antes de desligar. */
-    private fun retomarTotais() {
-        val texto = totais?.ler()?.takeIf { it.isNotBlank() } ?: return
-        val raiz = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(texto).obj }.getOrNull() ?: return
-        if (raiz.texto("aula") != aulaId) return
+    /**
+     * TV religou no meio da aula: soma o que já tinha contado antes de desligar. Sem nada
+     * guardado nesta TV para esta aula, usa os totais do banco (aula retomada depois de
+     * finalizada, D30; numa aula comum eles ainda são zero).
+     */
+    private fun retomarTotais(dados: DadosAula) {
+        if (retomarTotaisLocais()) return
+        val doBanco = dados.participantes.mapNotNull { p -> p.totais?.let { p.pulseiraNumero to it } }.toMap()
+        if (doBanco.isNotEmpty()) controlador.restaurar(doBanco)
+    }
+
+    private fun retomarTotaisLocais(): Boolean {
+        val texto = totais?.ler()?.takeIf { it.isNotBlank() } ?: return false
+        val raiz = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(texto).obj }.getOrNull() ?: return false
+        if (raiz.texto("aula") != aulaId) return false
         val numeroPorParticipacao = synchronized(participacaoPorNumero) { participacaoPorNumero.entries.associate { it.value to it.key } }
-        val alunas = raiz.objeto("alunas") ?: return
+        val alunas = raiz.objeto("alunas") ?: return false
         val restaurar = alunas.mapNotNull { (id, v) ->
             val numero = numeroPorParticipacao[id] ?: return@mapNotNull null
             val o = v as? JsonObject ?: return@mapNotNull null
@@ -222,6 +232,7 @@ class SessaoAula(
             )
         }.toMap()
         if (restaurar.isNotEmpty()) controlador.restaurar(restaurar)
+        return true
     }
 
     private fun coletar() {

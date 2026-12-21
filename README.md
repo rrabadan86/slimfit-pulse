@@ -224,6 +224,8 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
   Feche outros apps conectados à pulseira (Coospo, Strava, relógio).
 - **Simulador**: 9 alunas fictícias, sem banco.
 
+- **Retomar ou recomeçar** (aula finalizada, ainda no horário previsto): no fim da aula ou tocando
+  no card dela em "Hoje". Retomar continua com os pontos; recomeçar zera tudo (D30).
 - **Atualizar para x.y.z**: aparece quando há versão nova já baixada (ver abaixo).
 
 #### Atualizar a TV (sem reinstalar)
@@ -249,7 +251,7 @@ Sem a mesma chave o Android recusa a atualização. A primeira troca, da build d
 0.4.0, exige desinstalar o app uma vez e entrar de novo com o login da TV (D29).
 
 Voltar (controle remoto) retorna à tela anterior. Os receptores ANT+ ainda são stubs documentados
-em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D29
+em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D30
 em `docs/DECISOES.md`.
 
 ## Segurança e dados

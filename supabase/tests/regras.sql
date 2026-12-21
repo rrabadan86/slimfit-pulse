@@ -321,6 +321,36 @@ select pg_temp.ok((select status = 'em_andamento' and iniciada_em < now() - inte
 select pg_temp.ok((select status from public.tv_iniciar_aula((select b from t_aulas), now())) = 'em_andamento',
   'iniciar de novo (fila offline) não dá erro');
 
+-- ------------------------------ D30: retomar ou recomeçar aula finalizada
+select pg_temp.falha($$select public.tv_reabrir_aula((select a from t_aulas))$$,
+  'outra aula está em andamento', 'não reabre A com B em andamento na sala');
+select public.tv_finalizar_aula((select b from t_aulas), now(), '[]');
+select pg_temp.falha($$select public.tv_reabrir_aula('00000000-0000-0000-0000-00000000a0a2')$$,
+  'não foi iniciada', 'não reabre aula agendada');
+select pg_temp.ok((select status = 'em_andamento' and finalizada_em is null and iniciada_em = now() - interval '30 minutes'
+                     from public.tv_reabrir_aula((select a from t_aulas))), 'retomar: A volta a andar com o início original');
+select pg_temp.ok((select bool_and(pontos >= 10 and posicao is null) from public.participacoes where aula_id = (select a from t_aulas))
+  and (select count(*) from public.leituras_fc l join public.participacoes x on x.id = l.participacao_id where x.aula_id = (select a from t_aulas)) = 1,
+  '...mantém pontos e batimentos e limpa as posições');
+select pg_temp.ok((select (j -> 'participantes' -> 0 ->> 'pontos')::numeric >= 10 and (j -> 'participantes' -> 0 -> 'min_zona' ->> '4')::numeric = 30
+                   from (select public.tv_aula((select a from t_aulas)) j) x), 'tv_aula traz os totais para a TV continuar');
+select pg_temp.ok((select status from public.tv_reabrir_aula((select a from t_aulas))) = 'em_andamento', 'reabrir de novo não dá erro');
+select public.tv_finalizar_aula((select a from t_aulas), now(), (select j from t_res));
+select pg_temp.ok((select iniciada_em = now() and status = 'em_andamento' from public.tv_reabrir_aula((select a from t_aulas), true)),
+  'recomeçar: cronômetro do zero');
+select pg_temp.ok((select bool_and(pontos = 0 and calorias = 0 and min_alvo = 0 and (min_zona ->> '4')::numeric = 0)
+                   from public.participacoes where aula_id = (select a from t_aulas))
+  and (select count(*) from public.leituras_fc l join public.participacoes x on x.id = l.participacao_id where x.aula_id = (select a from t_aulas)) = 0,
+  '...zera os totais e apaga os batimentos');
+select public.tv_finalizar_aula((select a from t_aulas), now(), '[]');
+reset role;
+update public.aulas set inicio_previsto = now() - interval '2 hours' where id = (select a from t_aulas);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.tv_reabrir_aula((select a from t_aulas))$$, 'já acabou', 'fora do horário previsto não reabre');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.falha($$select public.tv_reabrir_aula((select b from t_aulas))$$, 'aula não encontrada', 'aluna não reabre aula');
+
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
 select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(48))$$,
   'aula não encontrada', 'aluna não usa o vínculo da equipe');

@@ -483,6 +483,9 @@ data class AulaDoDia(
     val detalhe: String,
     val passada: Boolean,
     val zona: Zona? = null,
+    val id: String = "",
+    /** Finalizada e ainda no horário previsto: dá para retomar ou recomeçar (D30). */
+    val reabrivel: Boolean = false,
 )
 
 /**
@@ -501,6 +504,8 @@ fun TelaPreAula(
     /** Versão nova já baixada, ex.: "0.4.1" (D29). */
     atualizacao: String? = null,
     aoAtualizar: () -> Unit = {},
+    /** Tocar numa aula feita hoje que ainda está no horário: retomar ou recomeçar (D30). */
+    aoTocarAulaDia: ((AulaDoDia) -> Unit)? = null,
 ) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(ui.podeIniciar, ui.titulo) { runCatching { foco.requestFocus() } }
@@ -517,7 +522,7 @@ fun TelaPreAula(
                 FaixaMensagem("⚠  $t — toque em Adicionar aluna")
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ColunaDia("Hoje", ui.anteriores, "Nenhuma aula antes desta", Modifier.width(210.dp).fillMaxHeight())
+                ColunaDia("Hoje", ui.anteriores, "Nenhuma aula antes desta", Modifier.width(210.dp).fillMaxHeight(), aoTocarAulaDia)
                 // Aula da vez
                 Column(
                     Modifier.weight(1f).fillMaxHeight()
@@ -577,20 +582,24 @@ fun TelaPreAula(
 }
 
 @Composable
-private fun ColunaDia(titulo: String, aulas: List<AulaDoDia>, vazio: String, modifier: Modifier) {
+private fun ColunaDia(titulo: String, aulas: List<AulaDoDia>, vazio: String, modifier: Modifier, aoTocar: ((AulaDoDia) -> Unit)? = null) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(titulo, color = Cores.TextoSuave, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (aulas.isEmpty()) Text(vazio, color = Cores.Apagado, fontSize = 14.sp)
-        aulas.forEach { a -> CartaoAulaDia(a) }
+        aulas.forEach { a -> CartaoAulaDia(a, if (a.reabrivel && aoTocar != null) ({ aoTocar(a) }) else null) }
     }
 }
 
 @Composable
-private fun CartaoAulaDia(a: AulaDoDia) {
-    val apagado = a.passada
+private fun CartaoAulaDia(a: AulaDoDia, aoClicar: (() -> Unit)? = null) {
+    val apagado = a.passada && aoClicar == null
+    val interacao = remember { MutableInteractionSource() }
+    val focado by interacao.collectIsFocusedAsState()
     Column(
-        Modifier.fillMaxWidth().background(Cores.Superficie.copy(alpha = if (apagado) 0.6f else 1f), RoundedCornerShape(14.dp))
-            .border(BorderStroke(1.dp, Cores.Borda), RoundedCornerShape(14.dp)).padding(14.dp),
+        Modifier.fillMaxWidth().background(if (focado) Cores.Rosa.copy(alpha = 0.18f) else Cores.Superficie.copy(alpha = if (apagado) 0.6f else 1f), RoundedCornerShape(14.dp))
+            .border(BorderStroke(if (focado) 3.dp else 1.dp, if (focado) Color.White else Cores.Borda), RoundedCornerShape(14.dp))
+            .then(if (aoClicar != null) Modifier.clickable(interactionSource = interacao, indication = null, onClick = aoClicar) else Modifier)
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -604,5 +613,68 @@ private fun CartaoAulaDia(a: AulaDoDia) {
             Text("alunas", color = Cores.TextoSuave, fontSize = 13.sp)
         }
         Text(a.detalhe, color = if (a.passada) Cores.TextoSuave else Cores.Alerta, fontSize = 13.sp)
+        if (aoClicar != null) Text("↻ retomar ou recomeçar", color = Cores.Rosa, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/**
+ * Aula finalizada que ainda está no horário previsto (D30): retomar com os totais ou
+ * recomeçar do zero. As duas pedem confirmação.
+ */
+@Composable
+fun TelaReabrirAula(
+    titulo: String,
+    mensagem: String?,
+    ocupado: Boolean,
+    aoRetomar: () -> Unit,
+    aoRecomecar: () -> Unit,
+    aoVoltar: () -> Unit,
+) {
+    val foco = remember { FocusRequester() }
+    var escolha by remember { mutableStateOf<Boolean?>(null) } // false = retomar, true = recomeçar
+    LaunchedEffect(escolha) { runCatching { foco.requestFocus() } }
+    PranchetaTv {
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Topo("Aula finalizada", aoVoltar)
+            if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.width(760.dp).background(Cores.Superficie, RoundedCornerShape(18.dp)).padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Text(titulo, color = Cores.Texto, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    when (escolha) {
+                        null -> {
+                            Text("Ainda está no horário desta aula. O que você quer fazer?", color = Cores.TextoSuave, fontSize = 18.sp, textAlign = TextAlign.Center)
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                BotaoTv("Retomar aula", { escolha = false }, Modifier.focusRequester(foco), destaque = true)
+                                BotaoTv("Recomeçar do zero", { escolha = true })
+                            }
+                        }
+                        false -> {
+                            Text(
+                                "A aula volta para a tela ao vivo com os pontos, calorias e minutos de cada aluna. O cronômetro continua do início.",
+                                color = Cores.Texto, fontSize = 18.sp, textAlign = TextAlign.Center,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                BotaoTv(if (ocupado) "Retomando…" else "Sim, retomar", { if (!ocupado) aoRetomar() }, Modifier.focusRequester(foco), destaque = true)
+                                BotaoTv("Cancelar", { escolha = null })
+                            }
+                        }
+                        true -> {
+                            Text(
+                                "Zera pontos, calorias e minutos de todas as alunas e apaga os batimentos desta aula. As alunas e as pulseiras continuam vinculadas.",
+                                color = Cores.Texto, fontSize = 18.sp, textAlign = TextAlign.Center,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                BotaoTv(if (ocupado) "Recomeçando…" else "Sim, recomeçar do zero", { if (!ocupado) aoRecomecar() }, Modifier.focusRequester(foco), destaque = true)
+                                BotaoTv("Cancelar", { escolha = null })
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

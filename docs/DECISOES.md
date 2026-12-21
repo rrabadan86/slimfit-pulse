@@ -240,3 +240,19 @@ com SDK.
   a atualização, e só desinstalando dá para trocar.
 - A troca da build debug (0.3.x) para a release (0.4.0) exige **desinstalar uma vez**, porque a
   assinatura é outra. Depois disso, as próximas versões chegam pelo botão.
+
+### D30. Retomar ou recomeçar uma aula finalizada (pedido do Rodrigo)
+- Vale só enquanto ainda está no **horário previsto** da aula (início + duração) e se **nenhuma
+  outra aula** estiver em andamento na sala. Precisa de internet. Na TV aparece em dois lugares:
+  no botão **Retomar ou recomeçar** do fim da aula e tocando no card da aula na coluna "Hoje".
+  As duas opções pedem confirmação.
+- **Retomar:** a aula volta a ficar em andamento com os pontos, calorias e minutos de cada aluna
+  (a TV os recebe do banco). O cronômetro segue do início original; o tempo em que ficou
+  finalizada não soma pontos porque não houve leitura. As posições são recalculadas no novo fim.
+- **Recomeçar do zero:** zera os totais, apaga os batimentos dessa aula e o cronômetro começa
+  no toque. Alunas e pulseiras continuam vinculadas.
+- Se o fim da aula ainda estiver na fila offline, a TV primeiro envia e só depois reabre (senão
+  a fila fecharia a aula de novo).
+- Função `tv_reabrir_aula(aula, zerar)`: é security definer só para apagar os batimentos, que a
+  equipe não apaga pela RLS. Ela confere se quem chama é da equipe da academia.
+- Com a aula reaberta, a próxima volta a ficar trancada para vinculação (regra 3, D28).

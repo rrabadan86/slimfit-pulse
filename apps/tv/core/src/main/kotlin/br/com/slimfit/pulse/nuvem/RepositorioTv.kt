@@ -1,5 +1,6 @@
 package br.com.slimfit.pulse.nuvem
 
+import br.com.slimfit.pulse.aula.TotaisAluna
 import br.com.slimfit.pulse.dominio.Sexo
 import br.com.slimfit.pulse.dominio.TipoAula
 import br.com.slimfit.pulse.dominio.Zona
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 data class PerfilTv(val id: String, val nome: String, val perfil: String, val academiaId: String)
 data class Receptor(val id: String, val nome: String, val salaId: String, val salaNome: String)
@@ -41,6 +43,8 @@ data class ParticipanteNuvem(
     val pulseiraId: String,
     val pulseiraNumero: Int,
     val bleId: String?,
+    /** Totais já gravados no banco (aula retomada depois de finalizada, D30). */
+    val totais: TotaisAluna? = null,
 )
 
 enum class StatusAula { AGENDADA, EM_ANDAMENTO, FINALIZADA }
@@ -205,6 +209,11 @@ class RepositorioTv(private val c: ClienteSupabase) {
         c.rpc("tv_iniciar_aula", buildJsonObject { put("p_aula", aulaId); put("p_iniciada_em", epochParaIso(quandoMs)) })
     }
 
+    /** Retomar (zerar = false) ou recomeçar do zero uma aula finalizada, no horário previsto (D30). */
+    suspend fun reabrir(aulaId: String, zerar: Boolean) {
+        c.rpc("tv_reabrir_aula", buildJsonObject { put("p_aula", aulaId); put("p_zerar", zerar) })
+    }
+
     suspend fun finalizar(aulaId: String, quandoMs: Long, resultados: List<ResultadoAluna>) {
         c.rpc("tv_finalizar_aula", buildJsonObject {
             put("p_aula", aulaId)
@@ -276,8 +285,25 @@ class RepositorioTv(private val c: ClienteSupabase) {
                         pulseiraId = p.texto("pulseira_id")!!,
                         pulseiraNumero = p.inteiro("pulseira_numero")!!,
                         bleId = p.texto("ble_id"),
+                        totais = lerTotais(p),
                     )
                 },
+            )
+        }
+
+        /** Totais da participação no banco; null se ainda não há nada contado. */
+        fun lerTotais(p: JsonObject): TotaisAluna? {
+            val pontos = p.numero("pontos") ?: 0.0
+            val calorias = p.numero("calorias") ?: 0.0
+            val ativos = p.numero("min_ativos") ?: 0.0
+            if (pontos <= 0.0 && calorias <= 0.0 && ativos <= 0.0) return null
+            val zonas = p.objeto("min_zona")
+            return TotaisAluna(
+                calorias = calorias,
+                pontos = pontos,
+                segundosAlvo = ((p.numero("min_alvo") ?: 0.0) * 60).roundToInt(),
+                segundosAtivos = (ativos * 60).roundToInt(),
+                segundosPorZona = Zona.entries.associateWith { z -> ((zonas?.numero(z.numero.toString()) ?: 0.0) * 60).roundToInt() },
             )
         }
 

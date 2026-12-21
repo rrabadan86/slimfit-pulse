@@ -77,6 +77,8 @@ sealed interface Tela {
     data class EscolherPulseira(val aluna: OpcaoAluna) : Tela
     /** Aluna já vinculada: trocar a pulseira ou tirar da aula. */
     data class OpcoesAluna(val aluna: AlunaPreAula) : Tela
+    /** Aula finalizada ainda no horário: retomar ou recomeçar (D30). */
+    data class ReabrirAula(val aulaId: String, val titulo: String) : Tela
     /** Aula real, com as alunas do banco. */
     data class AulaReal(val sessao: SessaoAula, val titulo: String) : Tela
     /** Aula de teste (simulador ou só pulseiras reais, sem banco). */
@@ -150,6 +152,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Aula real aberta; continua viva enquanto a professora adiciona aluna. */
     private var sessao: SessaoAula? = null
+    /** Dados da aula aberta em [sessao] (horário previsto, para oferecer retomar). */
+    private var aulaAberta: DadosAula? = null
     private var escopoAula: CoroutineScope? = null
     /** participacao_id → (número, ID Bluetooth) das alunas já no motor da aula. */
     private val noMotor = HashMap<String, Pair<Int, String?>>()
@@ -375,12 +379,75 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .takeLast(3)
             .map { a ->
                 val duracao = if (a.iniciadaEmMs != null && a.finalizadaEmMs != null) "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min" else "não aconteceu"
-                AulaDoDia(hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, duracao, passada = true)
+                AulaDoDia(
+                    hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, duracao, passada = true, id = a.id,
+                    reabrivel = a.status == StatusAula.FINALIZADA && podeReabrir(a.id, a.inicioPrevistoMs, a.duracaoMin),
+                )
             }
         val proximas = outras.filter { it.status == StatusAula.AGENDADA && it.inicioPrevistoMs > referencia && it.inicioPrevistoMs + it.duracaoMin * 60_000L > agora }
             .take(3)
             .map { a -> AulaDoDia(hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, "abre às ${hhmm(a.inicioPrevistoMs - 15 * 60_000L)}", passada = false, zona = a.zonaAlvo) }
         return anteriores to proximas
+    }
+
+    // ============================================== retomar / recomeçar (D30)
+
+    /** No horário previsto, com internet e sem outra aula em andamento na sala. */
+    private fun podeReabrir(aulaId: String, inicioMs: Long, duracaoMin: Int): Boolean =
+        repo != null && online && agora() <= inicioMs + duracaoMin * 60_000L &&
+            _dia.value.none { it.status == StatusAula.EM_ANDAMENTO && it.id != aulaId } &&
+            _vez.value?.let { it.estado == EstadoVez.EM_ANDAMENTO && it.aulaId != aulaId } != true
+
+    /** Botão no fim da aula ao vivo. */
+    fun podeReabrirAulaAberta(): Boolean {
+        val d = aulaAberta ?: return false
+        return podeReabrir(d.id, d.inicioPrevistoMs, d.duracaoMin)
+    }
+
+    fun abrirReabrirAulaAberta() {
+        val d = aulaAberta ?: return
+        _mensagem.value = null
+        _tela.value = Tela.ReabrirAula(d.id, tituloDe(d))
+    }
+
+    fun abrirReabrir(a: AulaDoDia) {
+        if (!a.reabrivel) return
+        _mensagem.value = null
+        _tela.value = Tela.ReabrirAula(a.id, "${a.tipo} · ${a.hora}")
+    }
+
+    /** zerar = false: retomar com os totais; true: recomeçar do zero. */
+    fun reabrir(zerar: Boolean) {
+        val t = _tela.value as? Tela.ReabrirAula ?: return
+        val r = repo ?: return
+        _ocupado.value = true
+        _mensagem.value = null
+        viewModelScope.launch {
+            try {
+                // O fim desta aula precisa ter chegado ao banco antes; senão a fila a fecharia de novo.
+                if (fila.temFinalizar(t.aulaId)) enviarFila()
+                if (fila.temFinalizar(t.aulaId)) {
+                    _mensagem.value = "Os resultados desta aula ainda estão sendo enviados. Confira a internet e tente de novo."
+                    return@launch
+                }
+                r.reabrir(t.aulaId, zerar)
+                online = true
+                encerradas.remove(t.aulaId)
+                totais.gravar("")
+                fecharAulaAberta(imediato = true)
+                val d = r.aula(t.aulaId)
+                _dados.value = d
+                assinarFotos(d.participantes.mapNotNull { it.fotoCaminho })
+                abrirAulaReal(d)
+                atualizarDia()
+                atualizarAula()
+            } catch (e: Exception) {
+                if (e is SemConexao) online = false
+                _mensagem.value = mensagemDe(e)
+            } finally {
+                _ocupado.value = false
+            }
+        }
     }
 
     private val formatoData = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale.forLanguageTag("pt-BR")).withZone(ZoneId.of("America/Sao_Paulo"))
@@ -535,6 +602,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         noMotor.clear()
         d.participantes.forEach { noMotor[it.participacaoId] = it.pulseiraNumero to it.bleId }
         sessao = s
+        aulaAberta = d
         _tela.value = Tela.AulaReal(s, tituloDe(d))
         return s
     }
@@ -567,15 +635,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Próxima aula": fecha a aula finalizada e volta para a aula da vez. */
     fun proximaAula() {
-        val escopo = escopoAula
         viewModelScope.launch { delay(6_000); atualizarDia() }
+        fecharAulaAberta(imediato = false)
+        _tela.value = Tela.PreAula
+        atualizarAgora()
+    }
+
+    private fun fecharAulaAberta(imediato: Boolean) {
+        val escopo = escopoAula
         sessao = null
+        aulaAberta = null
         noMotor.clear()
         escopoAula = null
         // Dá tempo de o fim da aula entrar na fila antes de desligar o motor.
-        viewModelScope.launch { delay(5_000); escopo?.cancel() }
-        _tela.value = Tela.PreAula
-        atualizarAgora()
+        if (imediato) escopo?.cancel() else viewModelScope.launch { delay(5_000); escopo?.cancel() }
     }
 
     // ===================================================== adicionar aluna
@@ -786,6 +859,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (ja) voltarDaEscolha() else _tela.value = Tela.EscolherAluna
             }
             is Tela.OpcoesAluna -> voltarDaEscolha()
+            is Tela.ReabrirAula -> {
+                _mensagem.value = null
+                val s = sessao
+                _tela.value = if (s != null && s.aulaId == t.aulaId) Tela.AulaReal(s, t.titulo) else Tela.PreAula
+            }
             is Tela.AulaReal -> if (t.sessao.estado.value.fase == FaseAula.FINALIZADA) proximaAula()
             Tela.PreAula -> Unit
         }

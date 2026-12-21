@@ -56,6 +56,8 @@ fun TelaAulaAoVivo(
     /** Faixa discreta no rodapé, ex.: "Sem internet · 240 batimentos guardados na TV". */
     aviso: String? = null,
     dicaSemAluna: String = "vincule pelo app",
+    /** Aula real finalizada ainda no horário: retomar ou recomeçar (D30). */
+    aoReabrir: (() -> Unit)? = null,
 ) {
     var confirmando by remember { mutableStateOf(false) }
     // "Finalizar aula?" automático 10 min após o previsto; "Continuar" adia até a próxima aula.
@@ -80,7 +82,7 @@ fun TelaAulaAoVivo(
                 aoContinuar = { confirmando = false; adiouPergunta = true },
             )
         }
-        if (estado.fase == FaseAula.FINALIZADA) AulaFinalizada(estado, aoNovaTurma, rotuloFim)
+        if (estado.fase == FaseAula.FINALIZADA) AulaFinalizada(estado, aoNovaTurma, rotuloFim, aoReabrir)
     }
 }
 
@@ -215,7 +217,7 @@ private fun ConfirmarFinalizar(passouDoHorario: Boolean, aoConfirmar: () -> Unit
 
 /** Fim de aula simples: o pódio animado (SPEC → Telas → 3) vem numa próxima etapa. */
 @Composable
-private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit, rotulo: String) {
+private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit, rotulo: String, aoReabrir: (() -> Unit)? = null) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     val podio = estado.cards.sortedByDescending { it.pontos }.take(3)
@@ -231,6 +233,9 @@ private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit, rotulo: 
                 color = Cores.Texto, fontSize = 22.sp, textAlign = TextAlign.Center,
             )
         }
-        BotaoTv(rotulo, aoNovaTurma, Modifier.focusRequester(foco), destaque = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            BotaoTv(rotulo, aoNovaTurma, Modifier.focusRequester(foco), destaque = true)
+            if (aoReabrir != null) BotaoTv("↻ Retomar ou recomeçar", aoReabrir)
+        }
     }
 }

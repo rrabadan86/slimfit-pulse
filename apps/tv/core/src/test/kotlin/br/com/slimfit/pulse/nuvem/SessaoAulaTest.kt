@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.delay
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
+import br.com.slimfit.pulse.aula.TotaisAluna
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -146,5 +147,44 @@ class SessaoAulaTest {
         e.advanceTimeBy(1_000)
         assertTrue(s.estado.value.cards.first { it.numeroPulseira == 43 }.pontos < 1.0)
         e.cancel()
+    }
+    @Test fun `aula retomada depois de finalizada continua com os totais do banco`() {
+        val doBanco = TotaisAluna(calorias = 120.0, pontos = 30.0, segundosAlvo = 600, segundosAtivos = 900,
+            segundosPorZona = Zona.entries.associateWith { if (it == Zona.Z4) 600 else 75 })
+        val d = dados(StatusAula.EM_ANDAMENTO, iniciada = inicio).let { x ->
+            x.copy(participantes = x.participantes.map { if (it.pulseiraNumero == 43) it.copy(totais = doBanco) else it })
+        }
+        val e = TestScope(StandardTestDispatcher())
+        val s = SessaoAula(
+            e, d, { leituras(e) }, emptyMap(), FilaOffline(FilaEmMemoria()), null,
+            relogio = { inicio + 1_200_000 + e.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22),
+            trilho = StandardTestDispatcher(e.testScheduler), totais = FilaEmMemoria(""),
+        )
+        e.advanceTimeBy(1_000)
+        val c = s.estado.value.cards.first { it.numeroPulseira == 43 }
+        assertTrue(c.pontos >= 30.0 && c.pontos < 31.0, "pontos ${c.pontos}")
+        assertTrue(c.segundosAlvo >= 600)
+        assertTrue(c.calorias >= 120.0)
+        assertEquals(0.0, s.estado.value.cards.first { it.numeroPulseira == 44 }.pontos)
+        e.cancel()
+    }
+
+    @Test fun `lerAula traz os totais da participacao`() {
+        val json = ClienteSupabase.JSON_LEITOR.parseToJsonElement(
+            """{"id":"a","sala_id":"s","status":"em_andamento","inicio_previsto":"2026-12-22T10:00:00Z","duracao_min":50,
+               "iniciada_em":"2026-12-22T10:00:00Z","vagas":9,"tipo":{"nome":"SlimFit","zona_alvo":4,"pontos_por_zona":{"4":3}},
+               "participantes":[
+                 {"participacao_id":"p1","usuario_id":"u1","nome":"Ana","pulseira_id":"pu1","pulseira_numero":43,
+                  "pontos":12.5,"calorias":80.1,"min_zona":{"1":0,"2":1,"3":2,"4":10,"5":0.5},"min_alvo":10,"min_ativos":13.5},
+                 {"participacao_id":"p2","usuario_id":"u2","nome":"Bia","pulseira_id":"pu2","pulseira_numero":44,
+                  "pontos":0,"calorias":0,"min_zona":{"1":0,"2":0,"3":0,"4":0,"5":0},"min_alvo":0,"min_ativos":0}]}"""
+        ).obj
+        val d = RepositorioTv.lerAula(json)
+        val t = d.participantes[0].totais!!
+        assertEquals(12.5, t.pontos)
+        assertEquals(600, t.segundosPorZona[Zona.Z4])
+        assertEquals(30, t.segundosPorZona[Zona.Z5])
+        assertEquals(810, t.segundosAtivos)
+        assertEquals(null, d.participantes[1].totais)
     }
 }

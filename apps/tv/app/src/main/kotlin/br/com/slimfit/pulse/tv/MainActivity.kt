@@ -25,6 +25,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver.Impedimento
@@ -35,6 +36,7 @@ import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
 import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
 import br.com.slimfit.pulse.tv.ui.TelaMenu
 import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
+import br.com.slimfit.pulse.tv.ui.TelaReabrirAula
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import kotlinx.coroutines.delay
@@ -85,6 +87,7 @@ class MainActivity : ComponentActivity() {
                     aoTocarAluna = if (ui.podeAdicionar) vm::abrirOpcoesAluna else null,
                     atualizacao = pronta?.versao,
                     aoAtualizar = { pronta?.let { instalar(it.arquivo) } },
+                    aoTocarAulaDia = vm::abrirReabrir,
                 )
             }
             Tela.Menu -> {
@@ -163,6 +166,15 @@ class MainActivity : ComponentActivity() {
                     aoVoltar = vm::voltar,
                 )
             }
+            is Tela.ReabrirAula -> {
+                val ocupado by vm.ocupado.collectAsStateWithLifecycle()
+                TelaReabrirAula(
+                    tela.titulo, mensagem, ocupado,
+                    aoRetomar = { vm.reabrir(zerar = false) },
+                    aoRecomecar = { vm.reabrir(zerar = true) },
+                    aoVoltar = vm::voltar,
+                )
+            }
             Tela.EscolherAluna -> {
                 val alunas by vm.alunas.collectAsStateWithLifecycle()
                 TelaEscolherAluna(alunas, mensagem, aoEscolher = vm::escolherAluna, aoVoltar = vm::voltar)
@@ -193,6 +205,7 @@ class MainActivity : ComponentActivity() {
                     rotuloFim = "Próxima aula",
                     aviso = aviso,
                     dicaSemAluna = "adicione a aluna",
+                    aoReabrir = if (estado.fase == FaseAula.FINALIZADA && vm.podeReabrirAulaAberta()) vm::abrirReabrirAulaAberta else null,
                 )
             }
             is Tela.Aula -> {

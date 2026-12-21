@@ -23,6 +23,7 @@ import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
 import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
+import br.com.slimfit.pulse.tv.ui.TelaReabrirAula
 import br.com.slimfit.pulse.tv.ui.AulaDoDia
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
 import br.com.slimfit.pulse.tv.ui.TelaInicio
@@ -178,5 +179,20 @@ fun main(args: Array<String>) {
     }
     salvarTela("18-aluna-trocar-ou-tirar") {
         TelaOpcoesAluna(AlunaPreAula(45, "Juliana Dias", null, comSinal = false, semId = true), null, false, {}, {}, {})
+    }
+    salvarTela("19-dia-com-aula-para-retomar") {
+        TelaPreAula(
+            preAula.copy(
+                data = "Segunda, 21 de dezembro",
+                anteriores = listOf(feitas[0], feitas[1].copy(hora = "06:30", detalhe = "41 min", reabrivel = true, id = "x")),
+                proximas = proximas, titulo = "SlimFit · 07:30", zonaAlvo = Zona.Z4, alunas = emptyList(),
+                pulseirasLivres = (41..52).toList(), semAluna = emptyList(), podeIniciar = false,
+                situacao = "Começa às 07:30 · vinculação abre às 07:15",
+            ),
+            {}, {}, {}, aoTocarAulaDia = {},
+        )
+    }
+    salvarTela("20-retomar-ou-recomecar") {
+        TelaReabrirAula("Funcional · 06:30", null, false, {}, {}, {})
     }
 }
