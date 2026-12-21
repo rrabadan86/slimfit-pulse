@@ -244,7 +244,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     carregando = false,
                 )
                 // Só uma TV cadastrada: escolhe sozinha.
-                if (lista.size == 1 && config.receptorId == null) escolherReceptor(lista[0].id)
+                val atual = config.receptorId?.takeIf { id -> lista.any { it.id == id } }
+                when {
+                    atual != null -> escolherReceptor(atual) // login refeito: volta para a aula da vez
+                    lista.size == 1 -> escolherReceptor(lista[0].id)
+                }
             } catch (e: Exception) {
                 _config.value = _config.value.copy(carregando = false, erro = mensagemDe(e))
             }
@@ -300,8 +304,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             null
         } catch (e: ErroSupabase) {
             online = true
-            if (e.status == 401) sair() // login revogado
             null
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null // resposta inesperada: tenta de novo no próximo ciclo
+        } finally {
+            // Login revogado (senha trocada, usuário removido): volta para Configurações.
+            if (cliente?.conectada == false && _tela.value == Tela.PreAula) {
+                sincronia?.cancel()
+                _config.value = ConfiguracaoUi(servidorConfigurado = servidorConfigurado, versao = versao, erro = "O login da TV expirou. Entre de novo.")
+                _tela.value = Tela.Configuracao
+            }
         }
     }
 
@@ -324,7 +338,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val s = sessao
         if (s != null && s.aulaId == d.id && s.estado.value.fase != FaseAula.FINALIZADA) {
             sincronizarMotor(s, d)
-        } else if (d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && _tela.value == Tela.PreAula && s == null) {
+        } else if (d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && !fila.temFinalizar(d.id) && _tela.value == Tela.PreAula && s == null) {
             abrirAulaReal(d) // a TV ligou no meio da aula: retoma
         }
     }
@@ -393,7 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
             return
         }
-        val encerrada = d.id in encerradas
+        val encerrada = d.id in encerradas || fila.temFinalizar(d.id)
         val situacao = when {
             encerrada -> "Aula finalizada · enviando os resultados"
             vez.estado == EstadoVez.EM_ANDAMENTO -> "Aula em andamento desde ${d.iniciadaEmMs?.let(::hhmm) ?: hhmm(d.inicioPrevistoMs)}"

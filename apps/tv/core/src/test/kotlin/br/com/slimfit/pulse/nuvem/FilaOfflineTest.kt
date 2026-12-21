@@ -19,6 +19,8 @@ class FilaOfflineTest {
         }
         val de = FilaOffline(arq)
         assertEquals(3, de.pendentes)
+        assertTrue(de.temFinalizar("a1")) // depois de religar a TV, não reabre a aula
+        assertFalse(de.temFinalizar("a2"))
         assertEquals(2, de.leiturasPendentes)
         val enviadas = mutableListOf<Operacao>()
         runTest { assertTrue(de.enviar { enviadas += it }) }
@@ -28,6 +30,7 @@ class FilaOfflineTest {
         assertEquals(12.34, f.resultados.single().pontos)
         assertEquals(1.5, f.resultados.single().minPorZona[Zona.Z3])
         assertEquals(0, FilaOffline(arq).pendentes)
+        assertFalse(de.temFinalizar("a1"))
     }
 
     @Test fun `para sem internet e continua depois, na mesma ordem`() = runTest {

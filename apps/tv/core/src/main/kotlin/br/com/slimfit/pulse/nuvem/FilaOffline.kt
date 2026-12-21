@@ -46,6 +46,10 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     val leiturasPendentes: Int
         get() = synchronized(itens) { itens.sumOf { (it as? Operacao.Leituras)?.leituras?.size ?: 0 } }
 
+    /** A aula já foi finalizada nesta TV e o fim ainda está na fila. */
+    fun temFinalizar(aulaId: String): Boolean =
+        synchronized(itens) { itens.any { it is Operacao.Finalizar && it.aulaId == aulaId } }
+
     fun adicionar(op: Operacao) {
         synchronized(itens) {
             itens.add(op)

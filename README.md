@@ -166,7 +166,7 @@ Ver a tela "Aula ao vivo" no computador, sem TV (janela 1280×720; Tab/Enter faz
 cd apps/tv && ./gradlew :preview:run
 ```
 
-Gerar capturas PNG das telas (aula em 720p, 1080p e 4 alunas; início; teste de sinal) em `apps/tv/preview/build/capturas`:
+Gerar capturas PNG das telas (aula ao vivo, teste de sinal, configurações, aula da vez, adicionar aluna) em `apps/tv/preview/build/capturas`:
 
 ```bash
 cd apps/tv && ./gradlew :preview:capturar
@@ -184,20 +184,49 @@ Instalar na TV box (com depuração USB/rede ativada):
 adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Nesta versão de testes o app abre numa tela inicial com duas opções:
+#### Conectar a TV ao banco (uma vez)
 
-- **Teste com pulseira Bluetooth**: usa o receptor BLE real
-  (`apps/tv/app/src/main/kotlin/br/com/slimfit/pulse/tv/receiver/android/AndroidBleHeartRateReceiver.kt`,
-  perfil padrão Heart Rate 0x180D; testado com a Coospo HW9). Mostra a tela "Teste de sinal"
-  (bpm, bateria, RSSI) e abre uma aula só com as pulseiras reais: a escolhida vira o card "Você"
-  (pulseira 50) e cada outra conectada ganha o seu card. Pede a permissão "Dispositivos próximos" (Android 12+) ou Localização
-  (Android ≤ 11). Feche outros apps conectados à pulseira (Coospo, Strava, relógio): ela aceita
-  poucas conexões ao mesmo tempo.
-- **Aula com simulador**: 9 alunas fictícias nas pulseiras 40–48; a 49 liga sozinha entre 20 s
-  e 80 s para mostrar o aviso "Pulseira 49 ligada sem aluna".
+1. Endereço e chave pública no `apps/tv/local.properties` (não vai para o git), antes de gerar o APK:
 
-Voltar (controle remoto ou gesto do celular) retorna à tela anterior. Os receptores ANT+ ainda
-são stubs documentados em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`.
+   ```properties
+   slimfit.supabase.url=https://SEU-PROJETO.supabase.co
+   slimfit.supabase.chave=sb_publishable_...
+   ```
+
+2. Login exclusivo da TV: no Supabase, **Authentication → Users → Add user → Create new user**,
+   com um e-mail só para a TV (ex.: `tv.sala@seudominio.com`), senha forte e "Auto Confirm User".
+3. Dar o perfil de professora a esse login (Supabase → SQL Editor), trocando o e-mail:
+
+   ```sql
+   insert into public.usuarios (academia_id, auth_user_id, perfil, nome, email)
+   select '00000000-0000-0000-0000-00000000a001', id, 'coach', 'TV da sala', email
+   from auth.users where email = 'tv.sala@seudominio.com';
+   ```
+
+4. Na TV: **Configurações → Login da TV** (e-mail e senha) e depois **Qual TV é esta**
+   (se só houver um receptor cadastrado, a TV escolhe sozinha).
+
+#### Telas
+
+- **Aula da vez** (tela normal): a aula da sala no horário, zona-alvo, alunas vinculadas com foto
+  e pulseira (bolinha verde = pulseira mandando sinal), pulseiras livres, aviso "Pulseira 47 ligada
+  sem aluna" e um único botão **Iniciar aula**. Se a aula já estiver em andamento (TV religada),
+  abre sozinha.
+- **Adicionar aluna** (antes ou durante a aula): escolhe a aluna e depois a pulseira; as
+  pulseiras ligadas perto da TV aparecem primeiro. Precisa de internet.
+- **Aula ao vivo**: cards em tempo real; 1 batimento a cada 5 s por aluna vai para o banco;
+  sem internet a aula continua e os dados ficam guardados na TV até voltar. **Finalizar aula**
+  grava pontos, calorias e minutos por zona; **Próxima aula** volta para a aula da vez.
+- **Menu**: Configurações, Teste de sinal e Simulador.
+- **Teste de sinal**: bpm, bateria e RSSI de cada pulseira Bluetooth (testado com a Coospo
+  HW9), com o número da pulseira quando o ID já está cadastrado e o botão **Vincular à pulseira
+  nº…** para gravar o ID. Pede "Dispositivos próximos" (Android 12+) ou Localização (Android ≤ 11).
+  Feche outros apps conectados à pulseira (Coospo, Strava, relógio).
+- **Simulador**: 9 alunas fictícias, sem banco.
+
+Voltar (controle remoto) retorna à tela anterior. Os receptores ANT+ ainda são stubs documentados
+em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 e D27
+em `docs/DECISOES.md`.
 
 ## Segurança e dados
 

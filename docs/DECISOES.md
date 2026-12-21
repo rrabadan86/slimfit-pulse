@@ -189,3 +189,26 @@ com SDK.
   chamada não dá erro. O banco aceita até 6 h no passado e 2 min no futuro.
 - O resultado (pontos, calorias, minutos por zona) é calculado na TV e gravado no fim; a posição
   é calculada no banco, por pontos.
+
+### D27. TV conectada ao banco: login próprio, cliente pequeno e fila offline
+- **Login exclusivo da TV** (escolha do Rodrigo): um usuário do Supabase Auth com perfil
+  `coach`, digitado uma vez em Configurações. A TV usa a RLS da equipe (`app.e_equipe`); a chave
+  `service_role` nunca vai para o aparelho. O login fica guardado e o token é renovado sozinho.
+- Endereço e chave **pública** do Supabase entram no APK pelo `apps/tv/local.properties`
+  (`slimfit.supabase.url`, `slimfit.supabase.chave`), que não vai para o git.
+- **Mudança do plano:** em vez da biblioteca supabase-kt, um cliente HTTP pequeno no `:core`
+  (OkHttp + JSON). Motivo: a supabase-kt precisa de inicialização Android e não dá para testar
+  no JVM puro; o cliente próprio tem testes com servidor falso e roda contra o banco real no
+  teste de integração opcional.
+- Em Configurações escolhe-se o **receptor** (qual TV/sala é esta); com um só, escolhe sozinha.
+- **Fila offline em arquivo**: início, batimentos (1 a cada 5 s por aluna) e fim da aula entram
+  numa fila gravada no aparelho e são enviados na ordem quando houver internet. Erro de regra do
+  banco descarta a operação para não travar a fila. Aula finalizada com o fim ainda na fila não
+  reabre sozinha.
+- Se a TV **reiniciar no meio da aula**, ela retoma o cronômetro pelo horário de início do banco,
+  mas pontos e calorias recomeçam a contar dali (o motor não reconstrói o acumulado). Os
+  batimentos já enviados ficam no banco.
+- Sincronia: aula da vez a cada 20 s, fila a cada 10 s, sinal de vida e bateria das pulseiras a
+  cada 30 s, cadastro das pulseiras a cada 2 min.
+- **Vincular ID Bluetooth pela TV** (Teste de sinal → "Vincular à pulseira nº…"): grava o
+  `ble_id` na pulseira escolhida e tira de outra que estivesse com o mesmo ID.
