@@ -16,6 +16,7 @@ export type Pulseira = {
   ultimo_sinal: string | null;
   ultima_aluna: string | null;
   ultima_aula: string | null;
+  ultimo_batimento: string | null;
   tem_historico: boolean;
   arquivada_em: string | null;
 };
@@ -133,10 +134,14 @@ export function TabelaPulseiras({ lista }: { lista: Pulseira[] }) {
                 <td className="p-4 text-suave">{p.ultimo_sinal ? QUANDO.format(new Date(p.ultimo_sinal)) : '—'}</td>
                 <td className="p-4">
                   {p.ultima_aluna ?? '—'}
-                  {p.ultima_aula && (
-                    <span className="block text-xs text-suave">
-                      {new Date(`${p.ultima_aula}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}
-                    </span>
+                  {p.ultimo_batimento ? (
+                    <span className="block text-xs text-suave">último batimento {QUANDO.format(new Date(p.ultimo_batimento))}</span>
+                  ) : (
+                    p.ultima_aula && (
+                      <span className="block text-xs text-suave">
+                        {new Date(`${p.ultima_aula}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}
+                      </span>
+                    )
                   )}
                 </td>
                 <td className="p-4">{p.status === 'ativa' ? <Selo cor="ok">ativa</Selo> : <Selo cor="alerta">manutenção</Selo>}</td>

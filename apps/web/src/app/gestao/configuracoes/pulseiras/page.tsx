@@ -67,7 +67,7 @@ export default async function Pulseiras({ searchParams }: { searchParams: Promis
       <p className="mt-4 text-sm text-suave">
         {arquivadas
           ? 'Arquivadas são pulseiras excluídas que já tinham sido usadas em aulas: o histórico continua nos relatórios. Elas não aparecem na TV nem no app das alunas.'
-          : 'Marque as caixinhas para excluir várias de uma vez. Pulseira nunca usada é apagada; se já foi usada em aulas, é arquivada e o histórico fica. Bateria e último sinal serão atualizados pela TV da sala (próxima etapa). Por enquanto, cadastre o ID Bluetooth copiando da tela Teste de sinal do app da TV.'}
+          : 'Marque as caixinhas para excluir várias de uma vez. Pulseira nunca usada é apagada; se já foi usada em aulas, é arquivada e o histórico fica. Bateria e último sinal vêm da TV da sala. Clique no número para ver o histórico de uso (quem usou, em que turma e o último batimento).'}
       </p>
     </>
   );

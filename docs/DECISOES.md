@@ -351,3 +351,13 @@ com SDK.
   sala. `tv_criar_aula_avulsa(sala, tipo, duração)`; `tv_aula` e `aluna_aulas` dizem se é avulsa.
   Avulsa não tem vagas da grade: o limite são as pulseiras ativas. Migração `20261221000013`.
 - Gestão (Horários e página da aula), app da aluna (resumo, histórico, card) e TV mostram "avulsa".
+
+### D40. Histórico de uso da pulseira (evitar perda de relógio)
+- Na página da pulseira (gestão → Configurações → Pulseiras → número): no topo, **última com** a aluna
+  (foto, turma e horário do último batimento) ou **em uso agora**; abaixo, o **histórico de uso**
+  com as últimas 20 vezes: aluna, turma (tipo, dia e hora, sala, "avulsa"), hora do vínculo e último batimento.
+- Aviso amarelo "confira se devolveu" quando a última aula terminou há menos de 24 h e a TV não viu a
+  pulseira depois do fim (+5 min). Se a pulseira aparecer de novo para a TV, o aviso some.
+- A lista de pulseiras mostra o último batimento ao lado da última aluna.
+- Banco: `pulseira_historico(pulseira, limite)` (só equipe) e `pulseiras_resumo.ultimo_batimento`.
+  Migração `20261221000014`.

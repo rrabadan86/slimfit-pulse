@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FormAcao } from '@/components/formulario';
-import { Campo, Cartao, Titulo, classeCampo } from '@/components/ui';
+import { Avatar, Campo, Cartao, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
-import { textoConfirmacao } from '@/lib/pulseiras';
+import { situacaoPulseira, textoConfirmacao, type UsoPulseira } from '@/lib/pulseiras';
+import { urlsDasFotos } from '../../../alunas/fotos';
 import { excluirPulseira, restaurarPulseira, salvarPulseira } from '../actions';
 
 export default async function Pulseira({ params }: { params: Promise<{ id: string }> }) {
@@ -16,10 +17,14 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
     ? { data: null }
     : await sb
         .from('pulseiras_resumo')
-        .select('id, numero, modelo, ble_id, ant_id, status, arquivada_em, tem_historico')
+        .select('id, numero, modelo, ble_id, ant_id, status, arquivada_em, tem_historico, ultimo_sinal')
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
+  const usos = nova ? [] : (((await sb.rpc('pulseira_historico', { p_pulseira: id, p_limite: 20 })).data ?? []) as UsoPulseira[]);
+  const fotos = await urlsDasFotos(usos.map((u) => u.foto_url));
+  const ultimo = usos[0];
+  const situacao = situacaoPulseira(ultimo, p?.ultimo_sinal ?? null);
 
   return (
     <>
@@ -34,6 +39,32 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
             histórico foi mantido. Não aparece na TV nem no app das alunas.
           </p>
           <FormAcao acao={restaurarPulseira.bind(null, id)} rotulo="Restaurar" rotuloEnviando="Restaurando…" />
+        </Cartao>
+      )}
+      {ultimo && (
+        <Cartao
+          className={`mb-4 max-w-2xl ${situacao?.tipo === 'conferir' ? 'border-yellow-500/50' : situacao?.tipo === 'em_uso' ? 'border-rosa/50' : ''}`}
+        >
+          <div className="flex items-center gap-4">
+            <Avatar nome={ultimo.nome} url={fotos.get(ultimo.foto_url ?? '')} tamanho={56} />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold uppercase tracking-wide text-suave">
+                {situacao?.tipo === 'em_uso' ? 'Em uso agora com' : 'Última com'}
+              </p>
+              <p className="text-lg font-bold">
+                <Link href={`/gestao/alunas/${ultimo.usuario_id}`} className="hover:text-rosa">{ultimo.nome}</Link>
+              </p>
+              <p className="text-sm text-suave">
+                {turma(ultimo)} · último batimento {ultimo.ultimo_batimento ? quando(ultimo.ultimo_batimento) : 'nenhum'}
+              </p>
+            </div>
+          </div>
+          {situacao?.tipo === 'conferir' && (
+            <p role="alert" className="mt-4 rounded-xl bg-yellow-400/10 px-4 py-3 text-sm font-semibold text-yellow-300">
+              ⚠ A TV não recebeu sinal desta pulseira depois da aula
+              {situacao.ultimoSinal ? ` (último sinal ${quando(situacao.ultimoSinal)})` : ''}. Confira se {situacao.nome.split(' ')[0]} devolveu.
+            </p>
+          )}
         </Cartao>
       )}
       <Cartao className="max-w-2xl">
@@ -64,6 +95,51 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
           </div>
         </FormAcao>
       </Cartao>
+      {p && (
+        <section className="mt-6 max-w-4xl">
+          <h2 className="mb-1 text-xl font-bold">Histórico de uso</h2>
+          <p className="mb-3 text-sm text-suave">Quem usou esta pulseira, da vez mais recente para a mais antiga (últimas 20).</p>
+          {usos.length === 0 ? (
+            <Vazio>Esta pulseira ainda não foi usada em nenhuma aula.</Vazio>
+          ) : (
+            <div className="overflow-x-auto rounded-2xl border border-borda bg-superficie">
+              <table className="w-full text-sm">
+                <thead className="text-left text-suave">
+                  <tr>
+                    <th className="p-4">Aluna</th>
+                    <th className="p-4">Turma</th>
+                    <th className="p-4">Vinculada</th>
+                    <th className="p-4">Último batimento</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-borda">
+                  {usos.map((u) => (
+                    <tr key={u.participacao_id}>
+                      <td className="p-4">
+                        <Link href={`/gestao/alunas/${u.usuario_id}`} className="flex items-center gap-3 font-semibold hover:text-rosa">
+                          <Avatar nome={u.nome} url={fotos.get(u.foto_url ?? '')} tamanho={32} />
+                          {u.nome}
+                        </Link>
+                      </td>
+                      <td className="p-4">
+                        <Link href={`/gestao/horarios/aula/${u.aula_id}`} className="hover:text-rosa">
+                          {turma(u)}
+                        </Link>
+                        <span className="block text-xs text-suave">{u.sala}</span>
+                      </td>
+                      <td className="p-4 text-suave">{hora(u.vinculada_em)}</td>
+                      <td className="p-4">
+                        {u.ultimo_batimento ? quando(u.ultimo_batimento) : <span className="text-suave">nenhum</span>}
+                        {u.status === 'em_andamento' && <> <Selo cor="rosa">ao vivo</Selo></>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
       {p && !p.arquivada_em && (
         <Cartao className="mt-6 max-w-2xl border-red-500/30">
           <h2 className="mb-1 font-bold">Excluir pulseira</h2>
@@ -84,3 +160,18 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
     </>
   );
 }
+
+const FUSO = 'America/Sao_Paulo';
+const DIA_HORA = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: FUSO });
+const SO_HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: FUSO });
+const SO_DIA = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', timeZone: FUSO });
+
+const hora = (iso: string) => SO_HORA.format(new Date(iso));
+/** "hoje às 17:48" ou "20/12 às 17:48". */
+function quando(iso: string) {
+  const d = new Date(iso);
+  const hoje = SO_DIA.format(new Date()) === SO_DIA.format(d);
+  return `${hoje ? 'hoje' : SO_DIA.format(d)} às ${SO_HORA.format(d)}`;
+}
+/** "SlimFit · seg., 21/12, 17:00" (+ avulsa). */
+const turma = (u: UsoPulseira) => `${u.tipo}${u.avulsa ? ' avulsa' : ''} · ${DIA_HORA.format(new Date(u.inicio))}`;

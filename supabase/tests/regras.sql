@@ -450,6 +450,26 @@ select pg_temp.falha($$select public.tv_criar_aula_avulsa((select sala from t_d3
   'sala não encontrada', 'outra academia não cria aula na sala da SlimFit');
 reset role;
 
+-- -------------------------------------------- D40: histórico de uso da pulseira
+insert into public.leituras_fc (participacao_id, ts, bpm)
+select id, now() - interval '5 minutes', 120 from public.participacoes
+ where aula_id = (select aula from t_d34) and pulseira_id = pg_temp.pu(41);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach
+select pg_temp.ok((select nome = 'Bruna Lima Exemplo' and batimentos = 1 and ultimo_batimento = now() - interval '5 minutes'
+                     and tipo is not null and sala is not null
+                   from public.pulseira_historico(pg_temp.pu(41)) where aula_id = (select aula from t_d34)),
+  'histórico da pulseira: quem usou, turma, sala e último batimento');
+select pg_temp.ok((select count(*) from public.pulseira_historico(pg_temp.pu(41), 1)) = 1, 'histórico respeita o limite');
+select pg_temp.ok((select r.ultimo_batimento is not distinct from (select h.ultimo_batimento from public.pulseira_historico(pg_temp.pu(41), 1) h)
+                   from public.pulseiras_resumo r where r.numero = 41),
+  'lista de pulseiras mostra o último batimento da última aluna');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.ok((select count(*) from public.pulseira_historico(pg_temp.pu(41))) = 0, 'aluna não vê o histórico da pulseira');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.ok((select count(*) from public.pulseira_historico(pg_temp.pu(41))) = 0, 'outra academia não vê o histórico');
+reset role;
+
 -- -------------------------------------------- servidor (service_role) liga o login ao cadastro
 -- Com nascimento, o gatilho chama app.fc_max_tanaka: era aí que o servidor batia em "permission denied for schema app".
 update public.usuarios set nascimento = '1990-05-10' where nome = 'Bruna Lima Exemplo';
