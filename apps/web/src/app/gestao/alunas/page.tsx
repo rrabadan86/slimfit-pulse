@@ -55,7 +55,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
             </Link>
           ))}
         </nav>
-        <form className="flex-1">
+        <form className="min-w-56 flex-1">
           <input type="hidden" name="ver" value={ver} />
           <input name="q" defaultValue={q} placeholder="Buscar pelo nome" className={`${classeCampo} max-w-sm`} />
         </form>
