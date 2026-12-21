@@ -102,7 +102,8 @@ Embutir as fontes (licença OFL) fica para a próxima iteração visual.
 - Alerta >95% por 2 min: borda amarela grossa e faixa superior vermelha com "ATENÇÃO >95%".
 - Bateria e sinal ficam vermelhos só com bateria ≤ 20% ou sinal fraco/ausente.
 - Tendência: média dos últimos 5 s contra os 5 s anteriores (±2 bpm = estável).
-- Mini gráfico: % da FC máx a cada 10 s nos últimos 5 min.
+- Mini gráfico: % da FC máx a cada 5 s nos últimos 5 min (60 pontos); só aparece depois de 30 s com sinal,
+  para não virar um tracinho no início (ajuste pedido após a primeira prévia).
 - Grade: 1 aluna → 1 coluna; 2–4 → 2; 5–9 → 3; 10+ → 4. O conteúdo do card escala com o espaço.
 - "Finalizar aula" pede confirmação (evita toque acidental no controle remoto).
 - Fim de aula: por enquanto um resumo simples com os 3 primeiros; a apresentação do pódio é fase 3.

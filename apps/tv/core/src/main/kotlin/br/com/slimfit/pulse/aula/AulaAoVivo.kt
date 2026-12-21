@@ -36,7 +36,7 @@ data class EstadoCard(
     val segundosAlvo: Int,
     val segundosAtivos: Int,
     val segundosPorZona: Map<Zona, Int>,
-    /** % da FC máx a cada 10 s nos últimos 5 min (null = sem sinal), para o mini gráfico. */
+    /** % da FC máx a cada [PASSO_HISTORICO_MS] nos últimos 5 min (null = sem sinal), para o mini gráfico. */
     val historicoPct: List<Double?>,
     val bateriaPct: Int?,
     /** 0 = sem sinal, 1 = fraco, 2 = médio, 3 = bom. */
@@ -49,6 +49,10 @@ data class EstadoCard(
     val minutosAlvo: Int get() = segundosAlvo / 60
     val bateriaBaixa: Boolean get() = (bateriaPct ?: 100) <= 20
 }
+
+/** Mini gráfico: um ponto a cada 5 s, janela de 5 min. */
+const val PASSO_HISTORICO_MS = 5_000L
+const val PONTOS_HISTORICO = 60
 
 data class EstadoAula(
     val fase: FaseAula,
@@ -163,9 +167,9 @@ class AulaAoVivo(
             val bpm = a.filtro.valorEm(t)
             a.ultimos.addLast(bpm)
             if (a.ultimos.size > 20) a.ultimos.removeFirst()
-            if (t % 10_000 == 0L) {
+            if (t % PASSO_HISTORICO_MS == 0L) {
                 a.historico.addLast(bpm?.let { Fisiologia.percentual(it, a.p.perfil.fcMax) })
-                if (a.historico.size > 30) a.historico.removeFirst()
+                if (a.historico.size > PONTOS_HISTORICO) a.historico.removeFirst()
             }
             if (bpm == null) {
                 a.segundosAcima95 = 0

@@ -15,6 +15,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import br.com.slimfit.pulse.aula.PONTOS_HISTORICO
+
+/** 6 pontos = 30 s de aula. */
+private const val MIN_PONTOS_GRAFICO = 6
 
 /** Bateria (26×14). Vermelha só quando ≤ 20%. */
 @Composable
@@ -48,13 +52,16 @@ fun IconeSinal(nivel: Int) {
     }
 }
 
-/** Mini gráfico dos últimos minutos (% da FC máx; nulos = sem sinal, interrompem a linha). */
+/**
+ * Mini gráfico dos últimos minutos (% da FC máx; nulos = sem sinal, interrompem a linha).
+ * Só aparece a partir de [MIN_PONTOS_GRAFICO] pontos com sinal, para não virar um tracinho no início.
+ */
 @Composable
 fun MiniGrafico(pontos: List<Double?>, cor: Color, modifier: Modifier = Modifier.size(150.dp, 22.dp)) {
     Canvas(modifier) {
-        if (pontos.size < 2) return@Canvas
-        val passo = size.width / (30 - 1).coerceAtLeast(1)
-        val desloc = (30 - pontos.size) * passo
+        if (pontos.count { it != null } < MIN_PONTOS_GRAFICO) return@Canvas
+        val passo = size.width / (PONTOS_HISTORICO - 1)
+        val desloc = (PONTOS_HISTORICO - pontos.size) * passo
         fun y(p: Double) = size.height * (1f - ((p - 50.0) / 50.0).coerceIn(0.0, 1.0).toFloat())
         var caminho: Path? = null
         pontos.forEachIndexed { i, p ->

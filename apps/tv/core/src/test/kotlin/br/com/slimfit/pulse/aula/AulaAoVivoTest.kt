@@ -135,6 +135,6 @@ class AulaAoVivoTest {
         assertTrue(viuSemAluna)
         assertTrue(e.cards.all { it.pontos > 0 && it.calorias > 0 })
         assertTrue(e.cards.count { it.segundosAlvo > 0 } >= 7)
-        assertEquals(30, e.cards.first().historicoPct.size)
+        assertEquals(PONTOS_HISTORICO, e.cards.first().historicoPct.size)
     }
 }
