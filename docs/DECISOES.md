@@ -34,7 +34,8 @@ ela prevalece.
 ### D5. Acumulação de pontos, calorias e minutos
 Tudo é calculado por segundo a partir das leituras (com o preenchimento de D4):
 pontos = Σ pontos_por_min(zona) × Δt/60. Abaixo de 50% da FC máx a aluna está
-"abaixo de Z1" e não pontua. Valores agregados são arredondados só na exibição
+"abaixo de Z1" e não pontua. "Minuto ativo" conta a partir de 60% inclusive
+(o mesmo limite onde começa Z2). Valores agregados são arredondados só na exibição
 e no fechamento da participação.
 
 ### D6. Calorias: Keytel et al. (2005), sem VO2máx
