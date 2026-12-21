@@ -304,3 +304,9 @@ com SDK.
   sem expor as outras alunas.
 - O aviso "Avisamos você quando abrir" (notificação push) fica para depois; por ora a tela se
   atualiza sozinha.
+
+### D35. Correção: "Gerar link de acesso" dava "Você não tem permissão"
+- O login era criado no Auth, mas o servidor (service_role) não tinha acesso ao schema `app`,
+  usado pelos gatilhos de `usuarios`; a ligação do login ao cadastro falhava com
+  "permission denied for schema app". Migração `20261221000011` dá o acesso; teste em `regras.sql`
+  (com `discard plans`, porque o plano em cache escondia o erro).

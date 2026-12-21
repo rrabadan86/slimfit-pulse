@@ -399,6 +399,16 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
 select pg_temp.ok((select count(*) from public.aluna_aulas((select aula from t_d34))) = 0, 'outra academia não lê a aula');
 reset role;
 
+-- -------------------------------------------- servidor (service_role) liga o login ao cadastro
+-- Com nascimento, o gatilho chama app.fc_max_tanaka: era aí que o servidor batia em "permission denied for schema app".
+update public.usuarios set nascimento = '1990-05-10' where nome = 'Bruna Lima Exemplo';
+discard plans; -- sem plano em cache: o gatilho é preparado de novo com as permissões do servidor
+set local role service_role;
+update public.usuarios set auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000002' where nome = 'Bruna Lima Exemplo';
+select pg_temp.ok((select auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000002' from public.usuarios where nome = 'Bruna Lima Exemplo'),
+  'service_role liga o login ao cadastro (gatilhos do schema app)');
+reset role;
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
