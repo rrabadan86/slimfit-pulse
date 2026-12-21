@@ -310,3 +310,10 @@ com SDK.
   usado pelos gatilhos de `usuarios`; a ligação do login ao cadastro falhava com
   "permission denied for schema app". Migração `20261221000011` dá o acesso; teste em `regras.sql`
   (com `discard plans`, porque o plano em cache escondia o erro).
+
+### D36. Link de acesso: botão "Criar minha senha" e sem "0.0.0.0:3000"
+- Na VPS, o `/auth/confirmar` redirecionava para `http://0.0.0.0:3000/definir-senha` (endereço
+  interno do contêiner): o login da aluna era confirmado, mas o celular não abria a página, e ao
+  recarregar o link já estava usado. Agora o redirecionamento é relativo.
+- O link de acesso abre uma página com o botão **Criar minha senha**; o token só é usado no toque.
+  Assim a prévia de link do WhatsApp (que abre o endereço sozinha) não gasta o link.
