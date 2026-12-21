@@ -35,6 +35,8 @@ import br.com.slimfit.pulse.tv.nuvem.FilaEmArquivo
 import br.com.slimfit.pulse.tv.nuvem.SessaoAndroid
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.ui.AlunaPreAula
+import br.com.slimfit.pulse.tv.ui.AulaDoDia
+import br.com.slimfit.pulse.nuvem.AulaResumo
 import br.com.slimfit.pulse.tv.ui.ConfiguracaoUi
 import br.com.slimfit.pulse.tv.ui.OpcaoAluna
 import br.com.slimfit.pulse.tv.ui.OpcaoPulseira
@@ -42,6 +44,8 @@ import br.com.slimfit.pulse.tv.ui.OpcaoReceptor
 import br.com.slimfit.pulse.tv.ui.PerfilTeste
 import br.com.slimfit.pulse.tv.ui.PreAulaUi
 import java.time.Instant
+import java.time.LocalDate
+import java.util.Locale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +73,8 @@ sealed interface Tela {
     data class VincularBle(val sensor: IdSensor.Ble) : Tela
     data object EscolherAluna : Tela
     data class EscolherPulseira(val aluna: OpcaoAluna) : Tela
+    /** Aluna já vinculada: trocar a pulseira ou tirar da aula. */
+    data class OpcoesAluna(val aluna: AlunaPreAula) : Tela
     /** Aula real, com as alunas do banco. */
     data class AulaReal(val sessao: SessaoAula, val titulo: String) : Tela
     /** Aula de teste (simulador ou só pulseiras reais, sem banco). */
@@ -124,6 +130,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _pulseiras = MutableStateFlow<List<PulseiraNuvem>>(emptyList())
     private val _vez = MutableStateFlow<AulaDaVez?>(null)
     private val _dados = MutableStateFlow<DadosAula?>(null)
+    private val _dia = MutableStateFlow<List<AulaResumo>>(emptyList())
     @Volatile private var online = true
     @Volatile private var jaSincronizou = false
 
@@ -288,6 +295,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sincronia = viewModelScope.launch {
             launch { while (isActive) { atualizarPulseiras(); delay(120_000) } }
             launch { while (isActive) { atualizarAula(); delay(20_000) } }
+            launch { while (isActive) { atualizarDia(); delay(60_000) } }
             launch { while (isActive) { enviarFila(); delay(10_000) } }
             launch { delay(5_000); while (isActive) { enviarSinal(); delay(30_000) } }
         }
@@ -332,6 +340,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val d = naNuvem { it.aula(vez.aulaId) } ?: return
+        if (_vez.value?.aulaId != vez.aulaId) atualizarDia()
         _vez.value = vez
         _dados.value = d
         jaSincronizou = true
@@ -344,6 +353,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             abrirAulaReal(d) // a TV ligou no meio da aula: retoma
         }
     }
+
+    private val fuso = ZoneId.of("America/Sao_Paulo")
+
+    private suspend fun atualizarDia() {
+        val sala = config.salaId ?: return
+        naNuvem { it.aulasDoDia(sala, LocalDate.now(fuso).toString()) }?.let { _dia.value = it }
+    }
+
+    /** Faixa lateral: aulas já feitas hoje (até 3) e as próximas (até 3), em volta da aula da vez. */
+    private fun montarFaixa(vezId: String?, vezInicio: Long?): Pair<List<AulaDoDia>, List<AulaDoDia>> {
+        val agora = agora()
+        val outras = _dia.value.filter { it.id != vezId }
+        val referencia = vezInicio ?: agora
+        val anteriores = outras.filter { it.status == StatusAula.FINALIZADA || it.inicioPrevistoMs < referencia }
+            .filter { it.status != StatusAula.EM_ANDAMENTO }
+            .takeLast(3)
+            .map { a ->
+                val duracao = if (a.iniciadaEmMs != null && a.finalizadaEmMs != null) "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min" else "não aconteceu"
+                AulaDoDia(hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, duracao, passada = true)
+            }
+        val proximas = outras.filter { it.status == StatusAula.AGENDADA && it.inicioPrevistoMs > referencia && it.inicioPrevistoMs + it.duracaoMin * 60_000L > agora }
+            .take(3)
+            .map { a -> AulaDoDia(hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, "abre às ${hhmm(a.inicioPrevistoMs - 15 * 60_000L)}", passada = false, zona = a.zonaAlvo) }
+        return anteriores to proximas
+    }
+
+    private val formatoData = DateTimeFormatter.ofPattern("EEEE, d 'de' MMMM", Locale.forLanguageTag("pt-BR")).withZone(ZoneId.of("America/Sao_Paulo"))
+    private fun hojeTexto() = formatoData.format(Instant.ofEpochMilli(agora())).replaceFirstChar { it.uppercase() }
 
     private suspend fun enviarFila() {
         val r = repo ?: return
@@ -401,7 +438,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             append(" · $versao")
         }
         if (d == null || vez == null) {
+            val (antes, depois) = montarFaixa(null, null)
             _preAula.value = PreAulaUi(
+                data = hojeTexto(), anteriores = antes, proximas = depois,
                 situacao = if (!jaSincronizou) "Buscando a aula da vez…" else "Nenhuma aula agendada para esta sala agora.",
                 rodape = rodape,
                 alerta = if (!online) "Sem internet: a TV mostra a aula assim que a conexão voltar." else null,
@@ -419,7 +458,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val semAluna = pulseiras.filter { p ->
             p.bleId != null && p.numero !in naAula && ligadas.containsKey(chaveBle(p.bleId!!))
         }.map { it.numero }
+        val (antes, depois) = montarFaixa(d.id, d.inicioPrevistoMs)
         _preAula.value = PreAulaUi(
+            data = hojeTexto(), anteriores = antes, proximas = depois,
             titulo = "${d.tipo.nome} · ${hhmm(d.inicioPrevistoMs)}",
             situacao = situacao,
             zonaAlvo = d.tipo.zonaAlvo,
@@ -430,6 +471,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     fotoUrl = urlDe(p.fotoCaminho),
                     comSinal = p.bleId?.let { ligadas.containsKey(chaveBle(it)) } == true,
                     semId = p.bleId == null,
+                    usuarioId = p.usuarioId,
                 )
             },
             vagas = d.vagas,
@@ -522,6 +564,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** "Próxima aula": fecha a aula finalizada e volta para a aula da vez. */
     fun proximaAula() {
         val escopo = escopoAula
+        viewModelScope.launch { delay(6_000); atualizarDia() }
         sessao = null
         noMotor.clear()
         escopoAula = null
@@ -587,6 +630,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 if (e is SemConexao) online = false
                 _mensagem.value = mensagemDe(e)
+            }
+        }
+    }
+
+    private val _ocupado = MutableStateFlow(false)
+    val ocupado: StateFlow<Boolean> = _ocupado.asStateFlow()
+
+    fun abrirOpcoesAluna(a: AlunaPreAula) {
+        _mensagem.value = null
+        _tela.value = Tela.OpcoesAluna(a)
+    }
+
+    fun trocarPulseira(a: AlunaPreAula) {
+        escolherAluna(OpcaoAluna(a.usuarioId, a.nome, a.fotoUrl))
+    }
+
+    /** Tira a aluna da aula (o banco recusa se ela já tiver batimentos gravados). */
+    fun tirarDaAula(a: AlunaPreAula) {
+        val d = _dados.value ?: return
+        val r = repo ?: return
+        _ocupado.value = true
+        viewModelScope.launch {
+            try {
+                r.desvincular(d.id, a.usuarioId)
+                online = true
+                val nova = r.aula(d.id)
+                _dados.value = nova
+                val s = sessao
+                if (s != null && s.aulaId == nova.id) sincronizarMotor(s, nova)
+                voltarDaEscolha()
+            } catch (e: Exception) {
+                if (e is SemConexao) online = false
+                _mensagem.value = mensagemDe(e)
+            } finally {
+                _ocupado.value = false
             }
         }
     }
@@ -698,7 +776,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Tela.Configuracao -> if (pronta()) _tela.value = Tela.PreAula
             is Tela.VincularBle -> _tela.value = Tela.TesteSinal
             Tela.EscolherAluna -> voltarDaEscolha()
-            is Tela.EscolherPulseira -> { _mensagem.value = null; _tela.value = Tela.EscolherAluna }
+            is Tela.EscolherPulseira -> {
+                _mensagem.value = null
+                val ja = _dados.value?.participantes?.any { it.usuarioId == t.aluna.id } == true
+                if (ja) voltarDaEscolha() else _tela.value = Tela.EscolherAluna
+            }
+            is Tela.OpcoesAluna -> voltarDaEscolha()
             is Tela.AulaReal -> if (t.sessao.estado.value.fase == FaseAula.FINALIZADA) proximaAula()
             Tela.PreAula -> Unit
         }

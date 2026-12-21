@@ -73,6 +73,20 @@ data class ResultadoAluna(
 /** Bateria de uma pulseira ouvida pela TV, para o sinal de vida. */
 data class SinalPulseira(val bleId: String, val bateria: Int?)
 
+/** Aula do dia para a faixa lateral da TV. */
+data class AulaResumo(
+    val id: String,
+    val inicioPrevistoMs: Long,
+    val duracaoMin: Int,
+    val status: StatusAula,
+    val iniciadaEmMs: Long?,
+    val finalizadaEmMs: Long?,
+    val tipoNome: String,
+    val zonaAlvo: Zona,
+    val vagas: Int,
+    val alunas: Int,
+)
+
 /** Tudo o que a TV pede ou manda ao Supabase, já em tipos do app. */
 class RepositorioTv(private val c: ClienteSupabase) {
 
@@ -101,6 +115,14 @@ class RepositorioTv(private val c: ClienteSupabase) {
     }
 
     suspend fun aula(aulaId: String): DadosAula = lerAula(c.rpc("tv_aula", buildJsonObject { put("p_aula", aulaId) }).obj)
+
+    /** Aulas da sala num dia (data local, AAAA-MM-DD), em ordem de horário. */
+    suspend fun aulasDoDia(salaId: String, data: String): List<AulaResumo> =
+        c.selecionar(
+            "aulas?select=id,inicio_previsto,duracao_min,status,iniciada_em,finalizada_em," +
+                "tipos_aula(nome,zona_alvo),grades(vagas),participacoes(count)" +
+                "&sala_id=eq.$salaId&data=eq.$data&order=inicio_previsto",
+        ).map { lerResumo(it.obj) }
 
     suspend fun alunasAtivas(): List<AlunaNuvem> =
         c.selecionar("usuarios?select=id,nome,foto_url&perfil=eq.aluna&ativo=eq.true&order=nome").map {
@@ -171,6 +193,26 @@ class RepositorioTv(private val c: ClienteSupabase) {
         c.urlsAssinadas("fotos", caminhos.distinct())
 
     companion object {
+        fun lerResumo(o: JsonObject): AulaResumo {
+            val tipo = o.objeto("tipos_aula")
+            return AulaResumo(
+                id = o.texto("id")!!,
+                inicioPrevistoMs = o.instante("inicio_previsto")!!,
+                duracaoMin = o.inteiro("duracao_min") ?: 50,
+                status = when (o.texto("status")) {
+                    "em_andamento" -> StatusAula.EM_ANDAMENTO
+                    "finalizada" -> StatusAula.FINALIZADA
+                    else -> StatusAula.AGENDADA
+                },
+                iniciadaEmMs = o.instante("iniciada_em"),
+                finalizadaEmMs = o.instante("finalizada_em"),
+                tipoNome = tipo?.texto("nome") ?: "Aula",
+                zonaAlvo = Zona.porNumero(tipo?.inteiro("zona_alvo") ?: 4),
+                vagas = o.objeto("grades")?.inteiro("vagas") ?: 9,
+                alunas = o.lista("participacoes").firstOrNull()?.let { (it as? JsonObject)?.inteiro("count") } ?: 0,
+            )
+        }
+
         fun lerAula(o: JsonObject): DadosAula {
             val tipo = o.objeto("tipo")!!
             val pontos = tipo.objeto("pontos_por_zona")

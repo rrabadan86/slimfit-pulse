@@ -28,5 +28,7 @@ class IntegracaoSupabaseTest {
         assertTrue(p.isNotEmpty())
         println("pulseiras: " + p.joinToString { "${it.numero}${it.bleId?.let { b -> "($b)" } ?: ""}" })
         println("alunas ativas: ${repo.alunasAtivas().size}")
+        val hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString()
+        println("aulas de hoje: " + repo.aulasDoDia(rec.first().salaId, hoje).joinToString { "${it.tipoNome} ${epochParaIso(it.inicioPrevistoMs)} ${it.status} ${it.alunas}/${it.vagas}" })
     }
 }

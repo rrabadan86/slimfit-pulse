@@ -214,3 +214,13 @@ com SDK.
   cada 30 s, cadastro das pulseiras a cada 2 min.
 - **Vincular ID Bluetooth pela TV** (Teste de sinal → "Vincular à pulseira nº…"): grava o
   `ble_id` na pulseira escolhida e tira de outra que estivesse com o mesmo ID.
+
+### D28. Regra 3 confirmada e a tela da aula da vez com o dia
+- Rodrigo confirmou: enquanto uma aula estiver em andamento, a próxima **não abre** para
+  vinculação, mesmo passando do horário. A TV **não finaliza sozinha**; quem finaliza é a
+  professora (a TV pergunta "Finalizar aula?" 10 min depois do fim previsto).
+- Tela da aula da vez (mockup aprovado): a aula da vez no centro; à esquerda as aulas que já
+  aconteceram hoje (alunas/vagas e duração real), à direita as próximas (alunas já vinculadas
+  e horário em que abrem).
+- Na TV, tocar no card de uma aluna abre **Trocar pulseira** ou **Tirar da aula** (antes
+  faltava; na gestão já existia). Tirar da aula só vale enquanto a aluna não tem batimentos.

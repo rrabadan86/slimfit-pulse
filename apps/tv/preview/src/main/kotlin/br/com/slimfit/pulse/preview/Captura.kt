@@ -22,6 +22,8 @@ import br.com.slimfit.pulse.tv.ui.TelaConfiguracao
 import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
 import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
+import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
+import br.com.slimfit.pulse.tv.ui.AulaDoDia
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
 import br.com.slimfit.pulse.tv.ui.TelaInicio
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
@@ -115,7 +117,7 @@ fun main(args: Array<String>) {
         podeIniciar = true, podeAdicionar = true,
         rodape = "TV box da sala · online · SlimFit Pulse 0.3.0",
     )
-    salvarTela("11-pre-aula") { TelaPreAula(preAula, {}, {}, {}) }
+    salvarTela("11-pre-aula") { TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro"), {}, {}, {}) }
     salvarTela("12-pre-aula-vazia") {
         TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", rodape = "TV box da sala · online"), {}, {}, {})
     }
@@ -138,5 +140,43 @@ fun main(args: Array<String>) {
             ),
             null, {}, {},
         )
+    }
+
+    // Mockup: aula da vez no centro, aulas do dia nas laterais.
+    val feitas = listOf(
+        AulaDoDia("05:00", "SlimFit", 5, 9, "52 min", passada = true),
+        AulaDoDia("06:00", "Funcional", 7, 9, "48 min", passada = true),
+    )
+    val proximas = listOf(
+        AulaDoDia("08:00", "SlimFit", 2, 9, "abre às 07:45", passada = false, zona = Zona.Z4),
+        AulaDoDia("09:00", "Funcional", 0, 9, "abre às 08:45", passada = false, zona = Zona.Z3),
+        AulaDoDia("18:00", "SlimFit", 0, 9, "abre às 17:45", passada = false, zona = Zona.Z4),
+    )
+    val nove = (nomes + listOf("Gabriela Dias", "Helena Martins", "Isabela Nunes"))
+    salvarTela("16-mockup-dia-aberta") {
+        TelaPreAula(
+            preAula.copy(
+                data = "Segunda, 21 de dezembro", anteriores = feitas, proximas = proximas,
+                titulo = "SlimFit · 07:00", zonaAlvo = Zona.Z4,
+                alunas = nove.take(7).mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, comSinal = i != 3, semId = false) },
+                pulseirasLivres = listOf(47, 48, 49, 51, 52), semAluna = listOf(50),
+                situacao = "Começa às 07:00 · 50 min · vinculação aberta",
+            ),
+            {}, {}, {},
+        )
+    }
+    salvarTela("17-mockup-dia-fechada") {
+        TelaPreAula(
+            preAula.copy(
+                data = "Segunda, 21 de dezembro", anteriores = feitas.take(1), proximas = proximas,
+                titulo = "SlimFit · 07:00", zonaAlvo = Zona.Z4, alunas = emptyList(),
+                pulseirasLivres = (41..52).toList(), semAluna = emptyList(), podeIniciar = false,
+                situacao = "Começa às 07:00 · vinculação abre às 06:45",
+            ),
+            {}, {}, {},
+        )
+    }
+    salvarTela("18-aluna-trocar-ou-tirar") {
+        TelaOpcoesAluna(AlunaPreAula(45, "Juliana Dias", null, comSinal = false, semId = true), null, false, {}, {}, {})
     }
 }

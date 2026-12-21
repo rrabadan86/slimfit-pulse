@@ -80,7 +80,7 @@ A professora só inicia e finaliza a aula; todo o resto acontece sozinho.
 
 1. A aluna só vincula a pulseira à aula da vez, pelo próprio app.
 2. Aula da vez = a que está acontecendo agora; se nenhuma estiver, a próxima, a partir de 15 min antes do início.
-3. Enquanto houver aula em andamento, a próxima não abre, mesmo faltando menos de 15 min (a confirmar).
+3. Enquanto houver aula em andamento, a próxima não abre, mesmo faltando menos de 15 min (confirmado, D28).
 4. Pulseira em uso numa aula não aparece para outra aluna.
 5. Pulseira em manutenção não aparece no app.
 
@@ -152,7 +152,7 @@ O Moovz só é cancelado depois do piloto em paralelo (fase 5).
 
 ### Pontos em aberto
 
-- [ ] Confirmar a regra 3 da vinculação (próxima aula trancada enquanto outra está em andamento).
+- [x] Confirmar a regra 3 da vinculação (próxima aula trancada enquanto outra está em andamento): confirmada, D28.
 - [ ] Definir zona-alvo e pontos por zona de cada tipo de aula.
 - [ ] Ver em Configurações → ANT+ e Múltiplos pontos de coleta como o Moovz está configurado.
 - [ ] Pedir ao Moovz a exportação do histórico das alunas (pontos, aulas, PAR-Q).

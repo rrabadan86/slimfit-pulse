@@ -31,6 +31,7 @@ import br.com.slimfit.pulse.tv.ui.TelaConfiguracao
 import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
 import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
 import br.com.slimfit.pulse.tv.ui.TelaMenu
+import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import kotlinx.coroutines.delay
@@ -73,7 +74,10 @@ class MainActivity : ComponentActivity() {
         when (tela) {
             Tela.PreAula -> {
                 val ui by vm.preAula.collectAsStateWithLifecycle()
-                TelaPreAula(ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoMenu = vm::abrirMenu)
+                TelaPreAula(
+                    ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoMenu = vm::abrirMenu,
+                    aoTocarAluna = if (ui.podeAdicionar) vm::abrirOpcoesAluna else null,
+                )
             }
             Tela.Menu -> TelaMenu(
                 aoConfiguracoes = vm::abrirConfiguracao,
@@ -128,6 +132,15 @@ class MainActivity : ComponentActivity() {
                     opcoes = opcoes,
                     mensagem = mensagem,
                     aoEscolher = { vm.vincularBle(tela.sensor, it) },
+                    aoVoltar = vm::voltar,
+                )
+            }
+            is Tela.OpcoesAluna -> {
+                val ocupado by vm.ocupado.collectAsStateWithLifecycle()
+                TelaOpcoesAluna(
+                    tela.aluna, mensagem, ocupado,
+                    aoTrocar = { vm.trocarPulseira(tela.aluna) },
+                    aoRemover = { vm.tirarDaAula(tela.aluna) },
                     aoVoltar = vm::voltar,
                 )
             }
