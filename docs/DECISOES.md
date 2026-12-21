@@ -224,3 +224,19 @@ com SDK.
   e horário em que abrem).
 - Na TV, tocar no card de uma aluna abre **Trocar pulseira** ou **Tirar da aula** (antes
   faltava; na gestão já existia). Tirar da aula só vale enquanto a aluna não tem batimentos.
+
+### D29. Atualização da TV sem reinstalar (pedido do Rodrigo)
+- O admin publica o APK em **Gestão → Configurações → App da TV**. O nome do arquivo segue
+  `x.y.z-vN.apk` (versão e número), e o número precisa ser maior que o da última versão. O
+  navegador calcula o SHA-256 e envia para o bucket privado `apps-tv`; a tabela `versoes_tv`
+  guarda versão, número, tamanho, hash e notas.
+- A TV procura versão nova 30 s depois de abrir e depois a cada 1 h, **nunca durante a aula**.
+  Ela baixa sozinha, confere o SHA-256 e mostra o botão **Atualizar para x.y.z** na aula da vez
+  e no Menu. Quem instala é a professora: o Android exige um toque em **Instalar** (sem
+  administrador de dispositivo, nenhum app instala sem confirmação). Na primeira vez o Android
+  pede para permitir "instalar apps desconhecidos" para o SlimFit.
+- O APK de produção é **release assinado** com a chave `slimfit-tv`, que fica fora do git (com o
+  Rodrigo). Toda versão nova precisa ser assinada com **a mesma chave**: sem ela o Android recusa
+  a atualização, e só desinstalando dá para trocar.
+- A troca da build debug (0.3.x) para a release (0.4.0) exige **desinstalar uma vez**, porque a
+  assinatura é outra. Depois disso, as próximas versões chegam pelo botão.

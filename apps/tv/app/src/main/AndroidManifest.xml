@@ -12,6 +12,8 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- D29: a TV baixa a versão nova e pede ao Android para instalar (um toque em Instalar). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Receptor Bluetooth LE (pulseiras 0x180D). Android ≤ 11: Bluetooth "clássico" + localização. -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -32,6 +34,16 @@
         android:label="@string/app_name"
         android:supportsRtl="false"
         android:theme="@style/Theme.SlimFitPulse">
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.arquivos"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/arquivos" />
+        </provider>
 
         <activity
             android:name=".MainActivity"

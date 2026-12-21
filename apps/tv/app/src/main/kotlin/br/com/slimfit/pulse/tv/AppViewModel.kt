@@ -37,6 +37,8 @@ import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.ui.AlunaPreAula
 import br.com.slimfit.pulse.tv.ui.AulaDoDia
 import br.com.slimfit.pulse.nuvem.AulaResumo
+import br.com.slimfit.pulse.nuvem.Atualizador
+import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
 import br.com.slimfit.pulse.tv.ui.ConfiguracaoUi
 import br.com.slimfit.pulse.tv.ui.OpcaoAluna
 import br.com.slimfit.pulse.tv.ui.OpcaoPulseira
@@ -107,6 +109,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val config = ConfigTv(app)
     val fotos: CarregadorFotos? = cliente?.let { CarregadorFotos(it, viewModelScope) }
     val versao = "SlimFit Pulse ${BuildConfig.VERSION_NAME}"
+
+    /** Atualização do app (D29): confere ao ligar e a cada hora, nunca com aula aberta. */
+    private val atualizador = repo?.let { Atualizador(it, java.io.File(app.cacheDir, "atualizacao"), BuildConfig.VERSION_CODE) }
+    private val _atualizacao = MutableStateFlow<EstadoAtualizacao>(EstadoAtualizacao.Nenhuma)
+    val atualizacao: StateFlow<EstadoAtualizacao> = _atualizacao.asStateFlow()
 
     private val _tela = MutableStateFlow<Tela>(Tela.PreAula)
     val tela: StateFlow<Tela> = _tela.asStateFlow()
@@ -284,6 +291,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             launch { while (isActive) { atualizarDia(); delay(60_000) } }
             launch { while (isActive) { enviarFila(); delay(10_000) } }
             launch { delay(5_000); while (isActive) { enviarSinal(); delay(30_000) } }
+            launch { delay(30_000); while (isActive) { verificarAtualizacao(); delay(60 * 60_000L) } }
         }
     }
 
@@ -338,6 +346,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } else if (d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && !fila.temFinalizar(d.id) && _tela.value == Tela.PreAula && s == null) {
             abrirAulaReal(d) // a TV ligou no meio da aula: retoma
         }
+    }
+
+    private suspend fun verificarAtualizacao() {
+        val a = atualizador ?: return
+        if (sessao != null) return // nunca durante a aula
+        naNuvem { a.verificar { _atualizacao.value = it } }
+    }
+
+    fun verificarAtualizacaoAgora() {
+        viewModelScope.launch { verificarAtualizacao() }
     }
 
     private val fuso = ZoneId.of("America/Sao_Paulo")

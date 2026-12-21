@@ -87,6 +87,16 @@ data class AulaResumo(
     val alunas: Int,
 )
 
+/** Versão do app publicada pela gestão (D29). */
+data class VersaoTv(
+    val versionCode: Int,
+    val versao: String,
+    val caminho: String,
+    val tamanhoBytes: Long,
+    val sha256: String,
+    val notas: String?,
+)
+
 /** Tudo o que a TV pede ou manda ao Supabase, já em tipos do app. */
 class RepositorioTv(private val c: ClienteSupabase) {
 
@@ -123,6 +133,25 @@ class RepositorioTv(private val c: ClienteSupabase) {
                 "tipos_aula(nome,zona_alvo),grades(vagas),participacoes(count)" +
                 "&sala_id=eq.$salaId&data=eq.$data&order=inicio_previsto",
         ).map { lerResumo(it.obj) }
+
+    /** A versão mais nova publicada, ou null se nenhuma. */
+    suspend fun ultimaVersao(): VersaoTv? =
+        c.selecionar("versoes_tv?select=version_code,versao,caminho,tamanho_bytes,sha256,notas&order=version_code.desc&limit=1")
+            .firstOrNull()?.obj?.let { o ->
+                VersaoTv(
+                    versionCode = o.inteiro("version_code")!!,
+                    versao = o.texto("versao")!!,
+                    caminho = o.texto("caminho")!!,
+                    tamanhoBytes = o.numero("tamanho_bytes")?.toLong() ?: 0L,
+                    sha256 = o.texto("sha256")!!,
+                    notas = o.texto("notas"),
+                )
+            }
+
+    /** URL temporária (15 min) para baixar o APK. */
+    suspend fun urlDoApk(caminho: String): String? = c.urlsAssinadas("apps-tv", listOf(caminho), segundos = 900)[caminho]
+
+    suspend fun baixarApk(url: String, destino: java.io.File, progresso: (Long, Long) -> Unit) = c.baixarPara(url, destino, progresso)
 
     suspend fun alunasAtivas(): List<AlunaNuvem> =
         c.selecionar("usuarios?select=id,nome,foto_url&perfil=eq.aluna&ativo=eq.true&order=nome").map {

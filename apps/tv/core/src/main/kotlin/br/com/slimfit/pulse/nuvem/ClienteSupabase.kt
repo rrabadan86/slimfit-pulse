@@ -125,6 +125,36 @@ class ClienteSupabase(
         }
     }
 
+    /**
+     * Baixa um arquivo grande (APK) direto para o disco, sem carregar na memória.
+     * [progresso] recebe (baixados, total; total = -1 se o servidor não informar).
+     */
+    suspend fun baixarPara(url: String, destino: java.io.File, progresso: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
+        try {
+            http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (!r.isSuccessful) throw ErroSupabase(r.code, null, "falha ao baixar arquivo (${r.code})")
+                val corpo = r.body ?: throw ErroSupabase(r.code, null, "resposta vazia")
+                val total = corpo.contentLength()
+                destino.parentFile?.mkdirs()
+                corpo.byteStream().use { entrada ->
+                    destino.outputStream().use { saida ->
+                        val buf = ByteArray(64 * 1024)
+                        var feitos = 0L
+                        while (true) {
+                            val n = entrada.read(buf)
+                            if (n < 0) break
+                            saida.write(buf, 0, n)
+                            feitos += n
+                            progresso(feitos, total)
+                        }
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            throw SemConexao(e)
+        }
+    }
+
     // ------------------------------------------------------------------ interno
 
     private suspend fun tokenValido(): String {

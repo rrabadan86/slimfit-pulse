@@ -224,8 +224,32 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
   Feche outros apps conectados à pulseira (Coospo, Strava, relógio).
 - **Simulador**: 9 alunas fictícias, sem banco.
 
+- **Atualizar para x.y.z**: aparece quando há versão nova já baixada (ver abaixo).
+
+#### Atualizar a TV (sem reinstalar)
+
+1. Uma vez: guarde a chave de assinatura `slimfit-tv.jks` (fora do git) e aponte para ela no
+   `apps/tv/local.properties`:
+   ```properties
+   slimfit.assinatura.arquivo=C:/caminho/seguro/slimfit-tv.jks
+   slimfit.assinatura.senha=...
+   ```
+2. Aumente `versionCode` e `versionName` em `apps/tv/app/build.gradle.kts` e gere o APK:
+   ```bash
+   cd apps/tv && ./gradlew :app:assembleRelease
+   ```
+   O APK sai em `apps/tv/app/build/outputs/apk/release/app-release.apk`. Renomeie para
+   `x.y.z-vN.apk` (ex.: `0.4.1-v9.apk`).
+3. Em **Gestão → Configurações → App da TV**, envie o arquivo (só admin).
+4. Em até 1 h (ou em Menu → Procurar atualização) a TV baixa e mostra **Atualizar para x.y.z**.
+   Um toque e depois **Instalar** no Android. Na primeira vez o Android pede para permitir
+   "instalar apps desconhecidos" para o SlimFit.
+
+Sem a mesma chave o Android recusa a atualização. A primeira troca, da build debug 0.3.x para a
+0.4.0, exige desinstalar o app uma vez e entrar de novo com o login da TV (D29).
+
 Voltar (controle remoto) retorna à tela anterior. Os receptores ANT+ ainda são stubs documentados
-em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 e D27
+em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D29
 em `docs/DECISOES.md`.
 
 ## Segurança e dados

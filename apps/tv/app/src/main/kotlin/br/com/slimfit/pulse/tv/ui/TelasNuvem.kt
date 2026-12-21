@@ -432,7 +432,17 @@ private fun Escolha(
 
 /** Menu da TV (botão Menu na tela antes da aula). */
 @Composable
-fun TelaMenu(aoConfiguracoes: () -> Unit, aoTesteSinal: () -> Unit, aoSimulador: () -> Unit, aoVoltar: () -> Unit, versao: String) {
+fun TelaMenu(
+    aoConfiguracoes: () -> Unit,
+    aoTesteSinal: () -> Unit,
+    aoSimulador: () -> Unit,
+    aoVoltar: () -> Unit,
+    versao: String,
+    /** ex.: "Versão 0.4.1 pronta para instalar", "Baixando 0.4.1… 40%", "App atualizado". */
+    situacaoAtualizacao: String = "",
+    aoAtualizar: (() -> Unit)? = null,
+    aoProcurarAtualizacao: (() -> Unit)? = null,
+) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     PranchetaTv {
@@ -448,6 +458,13 @@ fun TelaMenu(aoConfiguracoes: () -> Unit, aoTesteSinal: () -> Unit, aoSimulador:
                 BotaoTv("Teste de sinal", aoTesteSinal)
                 BotaoTv("Configurações", aoConfiguracoes)
                 BotaoTv("Simulador", aoSimulador)
+            }
+            if (situacaoAtualizacao.isNotEmpty() || aoAtualizar != null || aoProcurarAtualizacao != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(situacaoAtualizacao, color = Cores.TextoSuave, fontSize = 16.sp)
+                    if (aoAtualizar != null) BotaoTv("⬆  Instalar atualização", aoAtualizar, destaque = true)
+                    else if (aoProcurarAtualizacao != null) BotaoTv("Procurar atualização", aoProcurarAtualizacao)
+                }
             }
             Text(versao, color = Cores.Apagado, fontSize = 14.sp, modifier = Modifier.width(600.dp), textAlign = TextAlign.Center)
         }
@@ -481,6 +498,9 @@ fun TelaPreAula(
     aoMenu: () -> Unit,
     /** Tocar no card: trocar a pulseira ou tirar a aluna da aula. */
     aoTocarAluna: ((AlunaPreAula) -> Unit)? = null,
+    /** Versão nova já baixada, ex.: "0.4.1" (D29). */
+    atualizacao: String? = null,
+    aoAtualizar: () -> Unit = {},
 ) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(ui.podeIniciar, ui.titulo) { runCatching { foco.requestFocus() } }
@@ -489,6 +509,7 @@ fun TelaPreAula(
             Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(ui.data, color = Cores.TextoSuave, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                if (atualizacao != null) BotaoTv("⬆  Atualizar para $atualizacao", aoAtualizar, destaque = true)
                 BotaoTv("Menu", aoMenu)
             }
             if (ui.semAluna.isNotEmpty()) {

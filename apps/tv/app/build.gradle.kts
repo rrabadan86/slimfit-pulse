@@ -24,17 +24,34 @@ android {
         applicationId = "br.com.slimfit.pulse.tv"
         minSdk = 24 // D9: confirmar a versão do Android da TV box Intelbras
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.3.3"
+        versionCode = 8
+        versionName = "0.4.0"
         buildConfigField("String", "SUPABASE_URL", "\"${local("slimfit.supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CHAVE", "\"${local("slimfit.supabase.chave")}\"")
     }
 
+    // Assinatura fixa da TV (D29): o Android só aceita atualização assinada com a mesma chave.
+    // O arquivo .jks e a senha ficam fora do git, no local.properties:
+    //   slimfit.assinatura.arquivo=C:/caminho/slimfit-tv.jks
+    //   slimfit.assinatura.senha=...
+    val arquivoChave = local("slimfit.assinatura.arquivo")
+    signingConfigs {
+        if (arquivoChave.isNotEmpty()) {
+            create("slimfit") {
+                storeFile = file(arquivoChave)
+                storePassword = local("slimfit.assinatura.senha")
+                keyAlias = local("slimfit.assinatura.alias").ifEmpty { "slimfit-tv" }
+                keyPassword = local("slimfit.assinatura.senha")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
+            // Sem encolher o código por enquanto: menos risco de quebrar Bluetooth e JSON na TV.
+            isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Assinatura: configure um keystore local (fora do repositório) — ver README.
+            signingConfigs.findByName("slimfit")?.let { signingConfig = it }
         }
     }
 

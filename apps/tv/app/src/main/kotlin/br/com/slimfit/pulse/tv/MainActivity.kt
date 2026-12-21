@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -19,10 +20,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver.Impedimento
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
@@ -35,6 +38,7 @@ import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import kotlinx.coroutines.delay
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -74,18 +78,33 @@ class MainActivity : ComponentActivity() {
         when (tela) {
             Tela.PreAula -> {
                 val ui by vm.preAula.collectAsStateWithLifecycle()
+                val atualizacao by vm.atualizacao.collectAsStateWithLifecycle()
+                val pronta = atualizacao as? EstadoAtualizacao.Pronta
                 TelaPreAula(
                     ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoMenu = vm::abrirMenu,
                     aoTocarAluna = if (ui.podeAdicionar) vm::abrirOpcoesAluna else null,
+                    atualizacao = pronta?.versao,
+                    aoAtualizar = { pronta?.let { instalar(it.arquivo) } },
                 )
             }
-            Tela.Menu -> TelaMenu(
-                aoConfiguracoes = vm::abrirConfiguracao,
-                aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
-                aoSimulador = vm::abrirAulaSimulada,
-                aoVoltar = vm::voltar,
-                versao = vm.versao,
-            )
+            Tela.Menu -> {
+                val atualizacao by vm.atualizacao.collectAsStateWithLifecycle()
+                TelaMenu(
+                    aoConfiguracoes = vm::abrirConfiguracao,
+                    aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
+                    aoSimulador = vm::abrirAulaSimulada,
+                    aoVoltar = vm::voltar,
+                    versao = vm.versao,
+                    situacaoAtualizacao = when (val a = atualizacao) {
+                        is EstadoAtualizacao.Pronta -> "Versão ${a.versao} pronta para instalar" + (a.notas?.let { ": $it" } ?: "")
+                        is EstadoAtualizacao.Baixando -> "Baixando a versão ${a.versao}… ${a.pct}%"
+                        is EstadoAtualizacao.Erro -> "Atualização ${a.versao}: ${a.mensagem}"
+                        EstadoAtualizacao.Nenhuma -> ""
+                    },
+                    aoAtualizar = (atualizacao as? EstadoAtualizacao.Pronta)?.let { p -> { instalar(p.arquivo) } },
+                    aoProcurarAtualizacao = if (vm.podeVincularBle) vm::verificarAtualizacaoAgora else null,
+                )
+            }
             Tela.Configuracao -> {
                 val ui by vm.configuracao.collectAsStateWithLifecycle()
                 TelaConfiguracao(
@@ -187,6 +206,22 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * Abre o instalador do Android com o APK baixado (D29). Na primeira vez o Android pede
+     * para permitir "instalar apps desconhecidos" para o SlimFit; depois é um toque em Instalar.
+     */
+    private fun instalar(arquivo: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+            return
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.arquivos", arquivo)
+        val pedido = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(pedido) }
     }
 
     /** Pede o que falta para o Bluetooth funcionar: permissão, depois ligar o rádio. */
