@@ -60,3 +60,27 @@ praticamente todas as TV boxes atuais. Confirmar no aparelho.
 ### D10. Arquivo SPEC.md duplicado na raiz
 Havia uma cópia idêntica de `docs/SPEC.md` na raiz; foi removida para manter uma
 única fonte da verdade.
+
+### D11. A TV entra no Supabase com uma conta de perfil `coach`
+A spec só define os perfis admin, coach e aluna. A TV precisa iniciar/finalizar
+aulas e gravar leituras — exatamente o que o coach pode. Para não inventar um
+perfil novo, a TV usa uma conta própria com perfil `coach`. Se no futuro for
+preciso distinguir (ex.: auditoria), criar o perfil `tv`.
+
+### D12. Vinculação só por função no banco
+A aluna não insere em `participacoes` direto (RLS bloqueia). O app chama
+`vincular_pulseira(aula, pulseira)` / `desvincular_pulseira(aula)`, que aplicam a
+regra da aula da vez, pulseira ativa e livre, e vagas. A grade de pulseiras vem
+de `pulseiras_da_aula(aula)`, que não revela qual aluna está com cada pulseira.
+Se a aluna já estiver na aula, vincular de novo **troca** a pulseira.
+
+### D13. "Nunca duas aulas ao mesmo tempo" também no banco
+Além da restrição pedida na spec (uma pulseira por participação em aula
+`em_andamento`, via índice único parcial sobre `participacoes.aula_status`,
+espelho de `aulas.status` mantido por gatilho), há um índice único parcial que
+impede duas aulas `em_andamento` na mesma sala.
+
+### D14. Aulas são geradas a partir da grade
+`gerar_aulas(academia, de, até)` cria as aulas (idempotente) copiando sala, tipo,
+início previsto (no fuso da academia) e duração. Mudar a grade não reescreve
+aulas já geradas.

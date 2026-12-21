@@ -64,7 +64,7 @@ from auth.users where email = 'seu-email-de-teste@example.com';
 ```
 
 Para testar como aluna, faça o mesmo e atualize uma das alunas fictícias:
-`update usuarios set auth_user_id = '<id>' where nome = 'Ana Teste';`
+`update usuarios set auth_user_id = '<id>' where nome = 'Ana Paula Exemplo';`
 
 ### 5. Web app
 
@@ -74,7 +74,15 @@ pnpm dev
 
 Abre em http://localhost:3000. `/gestao` exige perfil admin ou coach; `/aluna`, perfil aluna.
 
-### 6. Testes das regras compartilhadas
+### 6. Testes
+
+Regras de negócio e RLS do banco (desfaz tudo ao final):
+
+```bash
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/regras.sql
+```
+
+Regras compartilhadas (TypeScript):
 
 ```bash
 pnpm --filter @slimfit/shared test
