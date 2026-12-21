@@ -17,7 +17,7 @@ estava em aberto estão em [`docs/DECISOES.md`](docs/DECISOES.md).
 
 - Node.js 20+ e pnpm 10 (`corepack enable`)
 - Docker (para o Supabase local)
-- Para a TV: JDK 17 e Android SDK (Android Studio Ladybug ou mais novo), ou só JDK 17 para os testes do `core`
+- Para a TV: **JDK 17 ou 21** (o Gradle 8.14 + Kotlin 2.1 do projeto não roda no JDK 25 que vem nas versões recentes do Android Studio; use, por exemplo, o Temurin 21) e Android SDK com a plataforma API 35
 
 ## Rodando localmente
 
@@ -98,7 +98,7 @@ Módulos em `apps/tv`:
 | `:preview` | A mesma tela em Compose Desktop, ligada ao simulador | não |
 | `:app` | O APK da TV box (entra no build só quando há SDK) | sim |
 
-Testes do núcleo (só JDK 17+):
+Testes do núcleo (só JDK 17 ou 21):
 
 ```bash
 cd apps/tv && ./gradlew :core:test

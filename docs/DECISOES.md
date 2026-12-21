@@ -106,3 +106,10 @@ Embutir as fontes (licença OFL) fica para a próxima iteração visual.
 - Grade: 1 aluna → 1 coluna; 2–4 → 2; 5–9 → 3; 10+ → 4. O conteúdo do card escala com o espaço.
 - "Finalizar aula" pede confirmação (evita toque acidental no controle remoto).
 - Fim de aula: por enquanto um resumo simples com os 3 primeiros; a apresentação do pódio é fase 3.
+
+### D18. Build da TV exige JDK 17–21
+Gradle 8.14.3 + Kotlin 2.1.0 + AGP 8.7.3 não rodam no JDK 25 (o que vem nas
+versões recentes do Android Studio): o build falha com o erro "25.0.4.1".
+Por ora, usar JDK 17 ou 21 (`JAVA_HOME`). Atualizar Gradle/Kotlin/AGP para
+versões compatíveis com o JDK 25 fica como tarefa separada, testada na máquina
+com SDK.
