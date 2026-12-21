@@ -1,80 +1,73 @@
 import Link from 'next/link';
-import { BotaoLink, Selo, Titulo, Vazio } from '@/components/ui';
+import { FormAcao } from '@/components/formulario';
+import { BotaoLink, Titulo, Vazio } from '@/components/ui';
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
+import { restaurarPulseira } from './actions';
+import { TabelaPulseiras, type Pulseira } from './tabela';
 
-type Pulseira = {
-  id: string;
-  numero: number;
-  modelo: string;
-  ble_id: string | null;
-  ant_id: number | null;
-  status: 'ativa' | 'manutencao';
-  bateria: number | null;
-  ultimo_sinal: string | null;
-  ultima_aluna: string | null;
-  ultima_aula: string | null;
-};
+const DIA = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
-const QUANDO = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
-
-export default async function Pulseiras() {
+export default async function Pulseiras({ searchParams }: { searchParams: Promise<{ ver?: string; aviso?: string }> }) {
   await exigirAdmin();
+  const { ver, aviso } = await searchParams;
+  const arquivadas = ver === 'arquivadas';
   const sb = await supabaseServidor();
   const { data } = await sb.from('pulseiras_resumo').select('*').order('numero');
-  const lista = (data ?? []) as Pulseira[];
+  const todas = (data ?? []) as Pulseira[];
+  const emUso = todas.filter((p) => !p.arquivada_em);
+  const arquivo = todas.filter((p) => p.arquivada_em);
+
+  const abas = [
+    { href: '/gestao/configuracoes/pulseiras', rotulo: `Em uso (${emUso.length})`, ativa: !arquivadas },
+    { href: '/gestao/configuracoes/pulseiras?ver=arquivadas', rotulo: `Arquivadas (${arquivo.length})`, ativa: arquivadas },
+  ];
 
   return (
     <>
       <Titulo acao={<BotaoLink href="/gestao/configuracoes/pulseiras/nova" destaque>+ Nova pulseira</BotaoLink>}>Pulseiras</Titulo>
-      {lista.length === 0 ? (
-        <Vazio>Nenhuma pulseira cadastrada.</Vazio>
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-borda bg-superficie">
-          <table className="w-full text-sm">
-            <thead className="text-left text-suave">
-              <tr>
-                <th className="p-4">Nº</th>
-                <th className="p-4">Modelo</th>
-                <th className="p-4">ID</th>
-                <th className="p-4">Bateria</th>
-                <th className="p-4">Último sinal</th>
-                <th className="p-4">Última aluna</th>
-                <th className="p-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-borda">
-              {lista.map((p) => (
-                <tr key={p.id} className="hover:bg-fundo">
-                  <td className="p-4 text-lg font-bold">
-                    <Link href={`/gestao/configuracoes/pulseiras/${p.id}`} className="hover:text-rosa">{p.numero}</Link>
-                  </td>
-                  <td className="p-4">{p.modelo}</td>
-                  <td className="p-4 font-mono text-xs">
-                    {p.ble_id && <div>BLE {p.ble_id}</div>}
-                    {p.ant_id != null && <div>ANT+ {p.ant_id}</div>}
-                    {!p.ble_id && p.ant_id == null && <span className="font-sans text-yellow-300">sem ID</span>}
-                  </td>
-                  <td className={`p-4 ${p.bateria != null && p.bateria <= 15 ? 'font-bold text-red-400' : ''}`}>
-                    {p.bateria != null ? `${p.bateria}%` : '—'}
-                  </td>
-                  <td className="p-4 text-suave">{p.ultimo_sinal ? QUANDO.format(new Date(p.ultimo_sinal)) : '—'}</td>
-                  <td className="p-4">
-                    {p.ultima_aluna ?? '—'}
-                    {p.ultima_aula && (
-                      <span className="block text-xs text-suave">{new Date(`${p.ultima_aula}T12:00:00Z`).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}</span>
-                    )}
-                  </td>
-                  <td className="p-4">{p.status === 'ativa' ? <Selo cor="ok">ativa</Selo> : <Selo cor="alerta">manutenção</Selo>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <nav className="mb-4 flex w-fit gap-1 rounded-xl border border-borda p-1">
+        {abas.map((a) => (
+          <Link
+            key={a.href}
+            href={a.href}
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${a.ativa ? 'bg-rosa text-fundo' : 'text-suave'}`}
+          >
+            {a.rotulo}
+          </Link>
+        ))}
+      </nav>
+      {aviso && !arquivadas && <p className="mb-3 text-sm font-semibold text-green-400">{aviso}</p>}
+
+      {!arquivadas &&
+        (emUso.length === 0 ? <Vazio>Nenhuma pulseira cadastrada.</Vazio> : <TabelaPulseiras lista={emUso} />)}
+
+      {arquivadas &&
+        (arquivo.length === 0 ? (
+          <Vazio>Nenhuma pulseira arquivada.</Vazio>
+        ) : (
+          <ul className="divide-y divide-borda rounded-2xl border border-borda bg-superficie">
+            {arquivo.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
+                <span className="w-12 text-lg font-bold">{p.numero}</span>
+                <div className="min-w-48 flex-1">
+                  <p className="font-semibold">{p.modelo}</p>
+                  <p className="text-xs text-suave">
+                    Arquivada em {DIA.format(new Date(p.arquivada_em!))}
+                    {p.ultima_aluna && ` · última aluna: ${p.ultima_aluna}`}
+                    {p.ble_id && ` · BLE ${p.ble_id}`}
+                  </p>
+                </div>
+                <FormAcao acao={restaurarPulseira.bind(null, p.id)} rotulo="Restaurar" rotuloEnviando="Restaurando…" className="flex items-center gap-3" />
+              </li>
+            ))}
+          </ul>
+        ))}
+
       <p className="mt-4 text-sm text-suave">
-        Bateria e último sinal serão atualizados pela TV da sala (próxima etapa). Por enquanto, cadastre o ID Bluetooth
-        copiando da tela <strong>Teste de sinal</strong> do app da TV.
+        {arquivadas
+          ? 'Arquivadas são pulseiras excluídas que já tinham sido usadas em aulas: o histórico continua nos relatórios. Elas não aparecem na TV nem no app das alunas.'
+          : 'Marque as caixinhas para excluir várias de uma vez. Pulseira nunca usada é apagada; se já foi usada em aulas, é arquivada e o histórico fica. Bateria e último sinal serão atualizados pela TV da sala (próxima etapa). Por enquanto, cadastre o ID Bluetooth copiando da tela Teste de sinal do app da TV.'}
       </p>
     </>
   );

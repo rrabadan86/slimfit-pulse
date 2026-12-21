@@ -165,3 +165,13 @@ com SDK.
   geradas de novo até a data já gerada. Aulas com alunas vinculadas não mudam sozinhas.
 - "Gerar aulas" cria a partir de hoje, de 2 a 12 semanas, sem duplicar.
 
+
+### D25. Excluir pulseira: apaga ou arquiva
+- Pedido do Rodrigo: excluir em lote na lista e excluir dentro da pulseira.
+- Pulseira **nunca usada** em aulas é apagada de vez. Pulseira **com histórico** é arquivada
+  (`pulseiras.arquivada_em`): some da lista, da TV e do app das alunas, mas as participações,
+  bpm e pontos das aulas antigas continuam. Escolha do Rodrigo entre arquivar, bloquear ou apagar tudo.
+- Não exclui pulseira que esteja numa aula **em andamento** (recusa o lote inteiro).
+- Número, ID Bluetooth e ID ANT+ só são únicos entre as não arquivadas: dá para cadastrar outra
+  "40" depois de arquivar a antiga. Restaurar falha se o número ou um ID já estiver em outra.
+- Só admin (`excluir_pulseiras`, `restaurar_pulseira`, rodando com a RLS de quem chamou).

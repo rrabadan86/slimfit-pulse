@@ -197,6 +197,51 @@ select pg_temp.ok((select count(*) from public.pulseiras_resumo) = (select count
   'aluna não vê pulseiras em manutenção no resumo');
 reset role;
 
+-- ------------------------------------- excluir / arquivar pulseiras (D25)
+insert into auth.users (id, email) values ('aaaaaaaa-0000-0000-0000-000000000005', 'admin@exemplo.test');
+insert into public.usuarios (academia_id, auth_user_id, perfil, nome)
+values ('00000000-0000-0000-0000-00000000a001', 'aaaaaaaa-0000-0000-0000-000000000005', 'admin', 'Admin Exemplo');
+-- 45 ganha histórico (aula agendada na sala 2); 51 nunca foi usada.
+insert into public.participacoes (aula_id, usuario_id, pulseira_id)
+select '00000000-0000-0000-0000-00000000a0a2', (select id from public.usuarios where nome = 'Daniela Reis Exemplo'),
+       (select id from t_pulseiras where numero = 45);
+create temp table t_em_uso on commit drop as
+  select pulseira_id as id from public.participacoes where aula_id = (select a from t_aulas) limit 1;
+grant select on t_em_uso to authenticated;
+
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select pg_temp.falha($$select * from public.excluir_pulseiras(array[(select id from t_pulseiras where numero = 51)])$$,
+  'só o admin', 'professora não exclui pulseira');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005'); -- admin
+select pg_temp.falha($$select * from public.excluir_pulseiras(array[(select id from t_em_uso), (select id from t_pulseiras where numero = 51)])$$,
+  'aula em andamento', 'não exclui pulseira em aula em andamento (e não mexe nas outras)');
+select pg_temp.ok(exists (select 1 from public.pulseiras where numero = 51), '...a 51 continua lá');
+select pg_temp.ok((select apagadas || '/' || arquivadas from public.excluir_pulseiras(
+    array[(select id from t_pulseiras where numero = 45), (select id from t_pulseiras where numero = 51)])) = '1/1',
+  'exclusão em lote: 51 apagada, 45 (com histórico) arquivada');
+select pg_temp.ok(not exists (select 1 from public.pulseiras where numero = 51)
+  and (select arquivada_em is not null and tem_historico from public.pulseiras_resumo where numero = 45),
+  'resumo mostra a 45 arquivada e com histórico');
+select pg_temp.ok((select count(*) from public.participacoes where pulseira_id = (select id from t_pulseiras where numero = 45)) >= 1,
+  'histórico da arquivada continua');
+insert into public.pulseiras (academia_id, numero, modelo) values ('00000000-0000-0000-0000-00000000a001', 45, 'Coospo HW807');
+select pg_temp.ok((select count(*) from public.pulseiras where numero = 45) = 2, 'número da arquivada pode ser reusado');
+select pg_temp.falha($$select public.restaurar_pulseira((select id from t_pulseiras where numero = 45))$$,
+  'pulseiras_numero_unico', 'não restaura se o número já está em outra pulseira');
+delete from public.pulseiras where numero = 45 and arquivada_em is null;
+select pg_temp.ok(public.restaurar_pulseira((select id from t_pulseiras where numero = 45)), 'admin restaura a 45');
+select pg_temp.ok((select apagadas = 0 and arquivadas = 1 from public.excluir_pulseiras(array[(select id from t_pulseiras where numero = 45)])),
+  'arquiva de novo');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.ok(not exists (select 1 from public.pulseiras where numero = 45), 'aluna não vê pulseira arquivada');
+select pg_temp.ok(not exists (select 1 from public.pulseiras_da_aula((select a from t_aulas)) where numero = 45), '...nem na grade da aula');
+reset role;
+select pg_temp.falha($$insert into public.participacoes (aula_id, usuario_id, pulseira_id)
+  select (select b from t_aulas), (select id from public.usuarios where nome = 'Daniela Reis Exemplo'),
+         (select id from t_pulseiras where numero = 45)$$,
+  'arquivada', 'banco recusa vincular pulseira arquivada');
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');

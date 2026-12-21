@@ -122,7 +122,7 @@ Gestão (fase 2):
 | Alunas | admin e professora | Cadastro com foto, nascimento, peso, altura, sexo e FC máx (idade ou manual); link de acesso ao app. O admin também cadastra a equipe. |
 | Horários | admin edita, professora vê | Grade semanal, "Gerar aulas" e próximos 7 dias. |
 | Tipos de aula | admin | Zona-alvo e pontos por minuto em cada zona. |
-| Pulseiras | admin | Número, modelo, ID Bluetooth/ANT+, manutenção, última aluna. |
+| Pulseiras | admin | Número, modelo, ID Bluetooth/ANT+, manutenção, última aluna; excluir em lote ou pela ficha (com histórico, arquiva — D25). |
 
 PAR-Q está em espera (D20): o sistema novo da academia já tem o PAR-Q.
 

@@ -11,7 +11,7 @@ export default async function Gestao() {
   const [alunas, aulasHoje, manutencao, ultimaAula] = await Promise.all([
     sb.from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'aluna').eq('ativo', true),
     sb.from('aulas').select('id', { count: 'exact', head: true }).eq('data', hoje),
-    sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao'),
+    sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao').is('arquivada_em', null),
     sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle(),
   ]);
 

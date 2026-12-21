@@ -20,7 +20,7 @@ on conflict (id) do nothing;
 insert into public.pulseiras (academia_id, numero, modelo)
 select '00000000-0000-0000-0000-00000000a001', n, case when n < 50 then 'Coospo HW807' else 'Coospo HW9' end
 from generate_series(40, 52) n
-on conflict (academia_id, numero) do nothing;
+on conflict (academia_id, numero) where arquivada_em is null do nothing;
 
 insert into public.receptores (academia_id, sala_id, tipo, nome)
 select '00000000-0000-0000-0000-00000000a001', '00000000-0000-0000-0000-0000000005a1', 'ble', 'TV box da sala'
