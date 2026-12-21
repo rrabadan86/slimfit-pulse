@@ -65,6 +65,12 @@ fun main(args: Array<String>) {
     salvar("05-ao-vivo-4-alunas", rodar(6 * 60, iniciar = true, participantes = 4))
     salvar("05b-ao-vivo-1-aluna", rodar(6 * 60, iniciar = true, participantes = 1))
 
+    // Fim da aula: um quadro de cada passo do mockup TV-Podio.
+    val fim = rodar(50 * 60, iniciar = true).copy(fase = br.com.slimfit.pulse.aula.FaseAula.FINALIZADA)
+    listOf("21-fim-totais", "22-fim-suspense", "23-fim-3o-lugar", "24-fim-2o-lugar", "25-fim-1o-lugar", "26-fim-podio").forEachIndexed { i, nome ->
+        salvarTela(nome) { br.com.slimfit.pulse.tv.ui.ApresentacaoFimAula(fim, "SlimFit · 09:30", "Próxima aula", {}, {}, passoFixo = i) }
+    }
+
     // Telas do teste com pulseira Bluetooth (dados fictícios).
     salvarTela("06-inicio") { TelaInicio({}, {}, "SlimFit Pulse 0.3.0") }
     val agora = 100_000L

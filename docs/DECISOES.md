@@ -106,7 +106,7 @@ Embutir as fontes (licença OFL) fica para a próxima iteração visual.
   para não virar um tracinho no início (ajuste pedido após a primeira prévia).
 - Grade: 1 aluna → 1 coluna; 2–4 → 2; 5–9 → 3; 10+ → 4. O conteúdo do card escala com o espaço.
 - "Finalizar aula" pede confirmação (evita toque acidental no controle remoto).
-- Fim de aula: por enquanto um resumo simples com os 3 primeiros; a apresentação do pódio é fase 3.
+- Fim de aula: por enquanto um resumo simples com os 3 primeiros; a apresentação do pódio é fase 3 (feita em D31).
 
 ### D18. Build da TV exige JDK 17–21
 Gradle 8.14.3 + Kotlin 2.1.0 + AGP 8.7.3 não rodam no JDK 25 (o que vem nas
@@ -256,3 +256,12 @@ com SDK.
 - Função `tv_reabrir_aula(aula, zerar)`: é security definer só para apagar os batimentos, que a
   equipe não apaga pela RLS. Ela confere se quem chama é da equipe da academia.
 - Com a aula reaberta, a próxima volta a ficar trancada para vinculação (regra 3, D28).
+
+### D31. Apresentação do fim da aula (pódio)
+- Segue o mockup TV-Podio. Cada passo dura 3,2 s: "Aula finalizada!" com kcal da turma, média
+  de minutos na zona-alvo e duração → "E o pódio de hoje é…" → 3º, 2º e 1º em tela cheia na cor
+  do lugar (laranja, prata, rosa), com foto grande → pódio final. O confete começa no 1º lugar.
+- Pódio por **pontos**, com desempate por calorias. Só entra quem mandou batimento. Com menos de
+  3 alunas, revela só as que há. Sem nenhuma, vai direto ao resumo.
+- A SPEC diz "sem controle", mas a TV mostra um **Pular** discreto, para quando a próxima turma
+  já está entrando. No final ficam **Próxima aula**, **Retomar ou recomeçar** (D30) e **Rever**.

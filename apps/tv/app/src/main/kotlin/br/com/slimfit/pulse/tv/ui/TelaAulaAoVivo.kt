@@ -35,7 +35,6 @@ import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.tela.LayoutTv
 import kotlin.math.ceil
-import kotlin.math.roundToInt
 
 /**
  * Tela "Aula ao vivo" da TV (SPEC → Telas → TV da sala → 2), desenhada na prancheta
@@ -82,7 +81,7 @@ fun TelaAulaAoVivo(
                 aoContinuar = { confirmando = false; adiouPergunta = true },
             )
         }
-        if (estado.fase == FaseAula.FINALIZADA) AulaFinalizada(estado, aoNovaTurma, rotuloFim, aoReabrir)
+        if (estado.fase == FaseAula.FINALIZADA) ApresentacaoFimAula(estado, titulo, rotuloFim, aoNovaTurma, aoReabrir)
     }
 }
 
@@ -211,31 +210,6 @@ private fun ConfirmarFinalizar(passouDoHorario: Boolean, aoConfirmar: () -> Unit
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             BotaoTv("Continuar aula", aoContinuar)
             BotaoTv("Finalizar aula", aoConfirmar, Modifier.focusRequester(foco), destaque = true)
-        }
-    }
-}
-
-/** Fim de aula simples: o pódio animado (SPEC → Telas → 3) vem numa próxima etapa. */
-@Composable
-private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit, rotulo: String, aoReabrir: (() -> Unit)? = null) {
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-    val podio = estado.cards.sortedByDescending { it.pontos }.take(3)
-    Sobreposicao {
-        Text("Aula finalizada!", color = Cores.Rosa, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "${estado.cards.sumOf { it.calorias }.roundToInt()} kcal da turma · ${LayoutTv.cronometro(estado.decorridoMs)} de aula",
-            color = Cores.Texto, fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
-        )
-        podio.forEachIndexed { i, c ->
-            Text(
-                "${i + 1}º  ${c.primeiroNome} · ${c.pontos.roundToInt()} pts",
-                color = Cores.Texto, fontSize = 22.sp, textAlign = TextAlign.Center,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            BotaoTv(rotulo, aoNovaTurma, Modifier.focusRequester(foco), destaque = true)
-            if (aoReabrir != null) BotaoTv("↻ Retomar ou recomeçar", aoReabrir)
         }
     }
 }

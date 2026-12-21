@@ -251,7 +251,7 @@ Sem a mesma chave o Android recusa a atualização. A primeira troca, da build d
 0.4.0, exige desinstalar o app uma vez e entrar de novo com o login da TV (D29).
 
 Voltar (controle remoto) retorna à tela anterior. Os receptores ANT+ ainda são stubs documentados
-em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D30
+em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D31
 em `docs/DECISOES.md`.
 
 ## Segurança e dados
