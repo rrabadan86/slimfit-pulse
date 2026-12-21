@@ -136,12 +136,17 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
   ]);
 
   const numeros = [
-    { rotulo: 'Alunas ativas', valor: alunas.count ?? 0, href: '/gestao/alunas' },
-    { rotulo: listaHoje.length ? `Aulas hoje · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje', valor: listaHoje.length, href: '/gestao/horarios' },
+    { rotulo: 'Alunas ativas', curto: 'Alunas', valor: alunas.count ?? 0, href: '/gestao/alunas' },
+    {
+      rotulo: listaHoje.length ? `Aulas hoje · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje',
+      curto: listaHoje.length ? `Aulas · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje',
+      valor: listaHoje.length,
+      href: '/gestao/horarios',
+    },
     ...(conferir.length
-      ? [{ rotulo: conferir.length === 1 ? 'Pulseira para conferir' : 'Pulseiras para conferir', valor: conferir.length, href: admin ? `/gestao/configuracoes/pulseiras/${conferir[0]!.id}` : undefined, alerta: true }]
+      ? [{ rotulo: conferir.length === 1 ? 'Pulseira para conferir' : 'Pulseiras para conferir', curto: 'Conferir', valor: conferir.length, href: admin ? `/gestao/configuracoes/pulseiras/${conferir[0]!.id}` : undefined, alerta: true }]
       : []),
-    { rotulo: 'Pulseiras em manutenção', valor: manutencao.count ?? 0, href: admin ? '/gestao/configuracoes/pulseiras' : undefined },
+    { rotulo: 'Pulseiras em manutenção', curto: 'Manutenção', valor: manutencao.count ?? 0, href: admin ? '/gestao/configuracoes/pulseiras' : undefined },
   ];
 
   const filtro = (m: Metrica, p: Periodo) => `/gestao?metrica=${m}&periodo=${p}`;
@@ -162,12 +167,18 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* No celular, os números ficam numa faixa só, com rótulos curtos. */}
+      <div className={`grid gap-1.5 sm:gap-3 ${numeros.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
         {numeros.map((n) => {
           const conteudo = (
-            <div className={`h-full rounded-2xl border bg-superficie px-4 py-3 ${'alerta' in n ? 'border-yellow-700' : 'border-borda'}`}>
-              <p className={`text-3xl font-bold ${'alerta' in n ? 'text-yellow-300' : ''}`}>{n.valor}</p>
-              <p className="text-sm text-suave">{n.rotulo}</p>
+            <div
+              className={`h-full rounded-xl border bg-superficie px-2 py-2 text-center sm:rounded-2xl sm:px-4 sm:py-3 sm:text-left ${'alerta' in n ? 'border-yellow-700' : 'border-borda'}`}
+            >
+              <p className={`text-xl font-bold leading-tight sm:text-3xl ${'alerta' in n ? 'text-yellow-300' : ''}`}>{n.valor}</p>
+              <p className="text-[11px] leading-tight text-suave sm:text-sm">
+                <span className="sm:hidden">{n.curto}</span>
+                <span className="hidden sm:inline">{n.rotulo}</span>
+              </p>
             </div>
           );
           return n.href ? (
@@ -181,7 +192,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
       </div>
 
       {conferir.map((c) => (
-        <div key={c.id} role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-yellow-400 px-4 py-3 text-sm font-semibold text-stone-900">
+        <div key={c.id} role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-yellow-400 px-3 py-2 text-sm font-semibold text-stone-900 sm:px-4 sm:py-3">
           <span>
             Pulseira {c.numero} com {c.nome}: a TV não recebe sinal desde {c.ultimoSinal ? hora(c.ultimoSinal) : 'o fim da aula'}, depois da aula das{' '}
             {hora(c.aula.inicio_previsto)}. Confira se foi devolvida.
@@ -353,11 +364,11 @@ function AulaDaVez({
         : maiuscula(s.texto);
   const corSelo = s.tom === 'vivo' ? 'bg-green-950 text-green-300' : s.tom === 'aberta' ? 'bg-yellow-400/15 text-yellow-300' : 'bg-fundo text-zinc-300';
   return (
-    <section aria-label="Aula da vez" className="flex flex-col gap-4 rounded-2xl border border-rosa bg-superficie p-5">
+    <section aria-label="Aula da vez" className="flex flex-col gap-3 rounded-2xl border border-rosa bg-superficie p-4 sm:gap-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold tracking-widest text-pink-300">AULA DA VEZ{aula.salas ? ` · ${aula.salas.nome.toUpperCase()}` : ''}</p>
-          <p className="text-3xl font-bold">
+          <p className="text-2xl font-bold sm:text-3xl">
             {aula.tipos_aula?.nome ?? 'Aula'} · {hora(aula.inicio_previsto)}
             {aula.grade_id === null && <span className="ml-2 align-middle"><Selo>avulsa</Selo></span>}
           </p>
