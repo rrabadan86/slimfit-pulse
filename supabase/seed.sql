@@ -10,7 +10,7 @@ insert into public.academias (id, nome, fuso, configuracoes) values
 insert into public.salas (id, academia_id, nome) values
   ('00000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-00000000a001', 'Sala principal');
 
--- Zona-alvo e pontos PROVISÓRIOS (D2): editáveis na gestão.
+-- Zona-alvo confirmada (SlimFit Z4, Circuito Z3); pontos por zona PROVISÓRIOS (D2).
 insert into public.tipos_aula (id, academia_id, nome, zona_alvo, pontos_por_zona) values
   ('00000000-0000-0000-0000-0000000071a1', '00000000-0000-0000-0000-00000000a001', 'SlimFit', 4, '{"1":0,"2":1,"3":2,"4":3,"5":4}'),
   ('00000000-0000-0000-0000-0000000071a2', '00000000-0000-0000-0000-00000000a001', 'Circuito', 3, '{"1":0,"2":1,"3":2,"4":3,"5":4}');

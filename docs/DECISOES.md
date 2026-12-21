@@ -10,9 +10,9 @@ Enquanto houver aula `em_andamento` na sala, a próxima **não** abre para vincu
 mesmo faltando menos de 15 min. Nunca há duas "aulas da vez" ao mesmo tempo.
 Aprovado pelo Rodrigo nesta sessão. Implementado em `packages/shared/src/aulaDaVez.ts`.
 
-### D2. Zona-alvo e pontos por zona: **provisórios**
+### D2. Zona-alvo confirmada; pontos por zona **provisórios**
 - SlimFit: zona-alvo **Z4** (como no mockup).
-- Circuito: zona-alvo **Z3** — *provisório, sem definição na spec; confirmar*.
+- Circuito: zona-alvo **Z3** — confirmado pelo Rodrigo em 2026-12-21.
 - Pontos por minuto, ambos os tipos: Z1=0, Z2=1, Z3=2, Z4=3, Z5=4 — *provisório*.
 Os valores ficam no banco (`tipos_aula.pontos_por_zona`) e são editáveis na gestão;
 nenhum valor fica fixo no código.
