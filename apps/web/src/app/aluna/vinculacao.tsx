@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { supabaseNavegador } from '@/lib/supabase/client';
-import { contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
+import { textoAbre, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
 import { carregarVez, type DadosVez, type InfoAula } from '@/lib/alunaDados';
 
 const ATUALIZA_MS = 5000;
@@ -82,7 +82,7 @@ export function Vinculacao({ salaId, inicial }: { salaId: string; inicial: Dados
         </section>
       ) : dados.estado === 'fechada' ? (
         <Bloqueado
-          titulo={`Vinculação abre às ${hora(dados.abreEm!)}`}
+          titulo={textoAbre(dados.abreEm!, new Date(agora))}
           texto={`a partir de 15 minutos antes da aula de ${dados.aula.tipo} das ${hora(dados.aula.inicio_previsto)}`}
           contagemTexto={contagem(faltaMs ?? 0)}
         />

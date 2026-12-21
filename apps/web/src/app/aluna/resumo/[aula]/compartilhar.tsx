@@ -5,6 +5,7 @@ export type DadosCard = {
   titulo: string; quando: string; lugar: string; turma: number;
   kcal: number; pontos: number; ativos: number;
   zonas: { zona: number; min: number; fracao: number }[]; zonaAlvo: number;
+  foto?: string | null;
 };
 
 const ROSA = '#EC4899';
@@ -18,7 +19,7 @@ function arredondado(c: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** Desenha o card no formato Story do Instagram (1080×1920). */
-export function desenharCard(d: DadosCard): HTMLCanvasElement {
+export function desenharCard(d: DadosCard, foto: HTMLImageElement | null = null): HTMLCanvasElement {
   const cv = document.createElement('canvas');
   cv.width = 1080;
   cv.height = 1920;
@@ -36,14 +37,31 @@ export function desenharCard(d: DadosCard): HTMLCanvasElement {
 
   c.fillStyle = ROSA;
   arredondado(c, 90, 380, 900, 640, 64);
+  // Com foto: lugar à esquerda e foto redonda à direita; sem foto, lugar centralizado.
+  const cx = foto ? 345 : 540;
+  if (foto) {
+    const r = 140, fx = 760, fy = 590;
+    c.save();
+    c.beginPath();
+    c.arc(fx, fy, r, 0, Math.PI * 2);
+    c.clip();
+    const lado = Math.min(foto.naturalWidth, foto.naturalHeight);
+    c.drawImage(foto, (foto.naturalWidth - lado) / 2, (foto.naturalHeight - lado) / 2, lado, lado, fx - r, fy - r, 2 * r, 2 * r);
+    c.restore();
+    c.strokeStyle = 'rgba(255,255,255,0.85)';
+    c.lineWidth = 12;
+    c.beginPath();
+    c.arc(fx, fy, r, 0, Math.PI * 2);
+    c.stroke();
+  }
   c.fillStyle = '#FFFFFF';
   c.font = `800 180px ${FONTE}`;
-  c.fillText(d.lugar.replace(' lugar', ''), 540, 600);
+  c.fillText(d.lugar.replace(' lugar', ''), cx, 600);
   c.font = `700 56px ${FONTE}`;
-  c.fillText(d.lugar.includes('º') ? 'lugar' : '', 540, 680);
+  c.fillText(d.lugar.includes('º') ? 'lugar' : '', cx, 680);
   c.globalAlpha = 0.85;
   c.font = `500 36px ${FONTE}`;
-  c.fillText(`de ${d.turma} ${d.turma === 1 ? 'aluna' : 'alunas'}`, 540, 735);
+  c.fillText(`de ${d.turma} ${d.turma === 1 ? 'aluna' : 'alunas'}`, cx, 735);
   c.globalAlpha = 1;
   const nums: [number, string][] = [[d.kcal, 'kcal'], [d.pontos, 'pontos'], [d.ativos, 'min ativos']];
   nums.forEach(([v, r], i) => {
@@ -86,13 +104,25 @@ export function desenharCard(d: DadosCard): HTMLCanvasElement {
   return cv;
 }
 
+/** Carrega a foto para o canvas; se falhar, o card sai sem foto. */
+function carregarImagem(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((ok) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => ok(img);
+    img.onerror = () => ok(null);
+    img.src = url;
+  });
+}
+
 /** Botão "Compartilhar no Instagram": abre o compartilhamento do celular com a imagem; sem suporte, baixa a imagem. */
 export function Compartilhar({ dados }: { dados: DadosCard }) {
   const [msg, setMsg] = useState<string | null>(null);
 
   async function compartilhar() {
     setMsg(null);
-    const blob = await new Promise<Blob | null>((ok) => desenharCard(dados).toBlob(ok, 'image/png'));
+    const foto = dados.foto ? await carregarImagem(dados.foto) : null;
+    const blob = await new Promise<Blob | null>((ok) => desenharCard(dados, foto).toBlob(ok, 'image/png'));
     if (!blob) return setMsg('Não deu para gerar a imagem.');
     const arquivo = new File([blob], 'slimfit-aula.png', { type: 'image/png' });
     if (navigator.canShare?.({ files: [arquivo] })) {

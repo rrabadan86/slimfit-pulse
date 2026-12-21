@@ -317,3 +317,11 @@ com SDK.
   recarregar o link já estava usado. Agora o redirecionamento é relativo.
 - O link de acesso abre uma página com o botão **Criar minha senha**; o token só é usado no toque.
   Assim a prévia de link do WhatsApp (que abre o endereço sozinha) não gasta o link.
+
+### D37. Foto no resumo e navegação mais rápida
+- O card rosa do resumo (e a imagem para os Stories) mostra a **foto da aluna**; sem foto, as iniciais.
+- Cada clique fazia 6 a 8 consultas ao Supabase em sequência. Agora o login é conferido
+  localmente (`getClaims`, chave ES256 do projeto; se falhar, volta a consultar o Supabase), o
+  cadastro é lido uma vez por página (layout e página dividem a consulta) e aparece um
+  "carregando" na hora do toque (app da aluna e gestão).
+- A vinculação de outro dia diz "abre **amanhã** às 06:45".

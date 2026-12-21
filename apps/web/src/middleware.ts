@@ -27,10 +27,14 @@ export async function middleware(req: NextRequest) {
   });
 
   const caminho = req.nextUrl.pathname;
-  const { data } = await sb.auth.getUser();
+  // getClaims confere o token localmente (chave assimétrica) e renova a sessão quando precisa:
+  // evita uma ida ao Supabase a cada clique.
+  const { data } = await sb.auth.getClaims();
+  // Plano B: se a verificação local não der certo, confere no Supabase como antes.
+  const sub = data?.claims?.sub ?? (await sb.auth.getUser()).data.user?.id;
   let perfil: Perfil | null = null;
-  if (data.user && decidirAcesso(caminho, 'admin').tipo !== 'livre') {
-    const { data: u } = await sb.from('usuarios').select('perfil').eq('auth_user_id', data.user.id).maybeSingle();
+  if (sub && decidirAcesso(caminho, 'admin').tipo !== 'livre') {
+    const { data: u } = await sb.from('usuarios').select('perfil').eq('auth_user_id', sub).maybeSingle();
     perfil = (u?.perfil as Perfil | undefined) ?? null;
   }
 

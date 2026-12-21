@@ -5,7 +5,9 @@ import { Compartilhar } from './compartilhar';
 const COR_ZONA = ['', 'bg-z1', 'bg-z2', 'bg-z3', 'bg-z4', 'bg-z5'];
 
 /** Corpo do resumo (mockup Aluna-Resumo). A meta semanal fica para a integração com o plano (D34). */
-export function CorpoResumo({ a, aulasSemana, agora }: { a: AulaAluna; aulasSemana: number; agora?: Date }) {
+export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
+  a: AulaAluna; aulasSemana: number; agora?: Date; nome?: string; foto?: string | null;
+}) {
   const titulo = `${a.tipo} · ${hora(a.inicio)}`;
   const quando = dataCurta(a.inicio, agora);
 
@@ -33,8 +35,13 @@ export function CorpoResumo({ a, aulasSemana, agora }: { a: AulaAluna; aulasSema
         <p className="text-xs font-bold tracking-widest opacity-80">
           {quando.toUpperCase()} · {titulo.toUpperCase()}
         </p>
-        <p className="mt-3 text-5xl font-extrabold">{lugar(a.posicao)}</p>
-        <p className="text-sm opacity-80">de {a.turma} {a.turma === 1 ? 'aluna' : 'alunas'} na turma</p>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-5xl font-extrabold">{lugar(a.posicao)}</p>
+            <p className="text-sm opacity-80">de {a.turma} {a.turma === 1 ? 'aluna' : 'alunas'} na turma</p>
+          </div>
+          <FotoAluna nome={nome} url={foto} />
+        </div>
         <div className="mt-6 grid grid-cols-3 gap-2 text-center">
           <Numero valor={Math.round(num(a.calorias))} rotulo="kcal" />
           <Numero valor={Math.round(num(a.pontos))} rotulo="pontos" />
@@ -77,7 +84,7 @@ export function CorpoResumo({ a, aulasSemana, agora }: { a: AulaAluna; aulasSema
         dados={{
           titulo, quando, lugar: lugar(a.posicao), turma: a.turma,
           kcal: Math.round(num(a.calorias)), pontos: Math.round(num(a.pontos)), ativos: Math.round(num(a.min_ativos)),
-          zonas: zonas.map((z) => ({ zona: z.zona, min: z.min, fracao: z.fracao })), zonaAlvo: a.zona_alvo,
+          zonas: zonas.map((z) => ({ zona: z.zona, min: z.min, fracao: z.fracao })), zonaAlvo: a.zona_alvo, foto,
         }}
       />
       <Link href="/aluna/historico" className="text-center text-sm font-semibold text-suave underline">
@@ -101,5 +108,19 @@ function Voltar() {
     <Link href="/aluna" className="-mb-2 text-sm font-semibold text-suave">
       ← Voltar
     </Link>
+  );
+}
+
+/** Foto da aluna no card rosa; sem foto, as iniciais. */
+function FotoAluna({ nome, url }: { nome: string; url: string | null }) {
+  const iniciais = nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
+  const classe = 'h-24 w-24 shrink-0 rounded-full border-4 border-white/80 shadow-lg';
+  return url ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={url} alt="" className={`${classe} object-cover`} />
+  ) : (
+    <span aria-hidden className={`${classe} flex items-center justify-center bg-white/20 text-3xl font-extrabold`}>
+      {iniciais}
+    </span>
   );
 }

@@ -125,3 +125,12 @@ export function erroVinculo(msg: string | undefined) {
   if (/indisponível/.test(msg)) return 'Essa pulseira não está disponível. Escolha outra.';
   return 'Não deu para vincular. Tente de novo.';
 }
+
+/** "Vinculação abre às 06:45" ou, se for outro dia, "Vinculação abre amanhã às 06:45". */
+export function textoAbre(abreIso: string, agora = new Date()) {
+  const d = new Date(abreIso);
+  const dia = diaLocal(d);
+  if (dia === diaLocal(agora)) return `Vinculação abre às ${hora(abreIso)}`;
+  if (dia === diaLocal(new Date(agora.getTime() + 86_400_000))) return `Vinculação abre amanhã às ${hora(abreIso)}`;
+  return `Vinculação abre ${dataCurta(abreIso, agora).toLowerCase()} às ${hora(abreIso)}`;
+}
