@@ -1,0 +1,111 @@
+# SlimFit Pulse
+
+Sistema de frequencímetro da SlimFit (substitui o Moovz). A especificação, fonte
+da verdade, está em [`docs/SPEC.md`](docs/SPEC.md); decisões tomadas onde a spec
+estava em aberto estão em [`docs/DECISOES.md`](docs/DECISOES.md).
+
+## Estrutura
+
+| Pasta | O que é |
+| --- | --- |
+| `apps/web` | Next.js (App Router) + TypeScript + Tailwind. Gestão (admin/coach) e app da aluna (PWA instalável). |
+| `apps/tv` | App Android nativo (Kotlin + Jetpack Compose) para a TV box. `core/` é Kotlin puro (receptores, simulador, regras); `app/` é a interface. |
+| `packages/shared` | Tipos e regras de negócio em TypeScript: zonas, pontos, calorias (Keytel), minutos ativos, limpeza de batimentos, "aula da vez". |
+| `supabase` | Migrations SQL (schema + RLS por perfil e academia), seed com dados fictícios. |
+
+## Pré-requisitos
+
+- Node.js 20+ e pnpm 10 (`corepack enable`)
+- Docker (para o Supabase local)
+- Para a TV: JDK 17 e Android SDK (Android Studio Ladybug ou mais novo), ou só JDK 17 para os testes do `core`
+
+## Rodando localmente
+
+### 1. Dependências
+
+```bash
+pnpm install
+```
+
+### 2. Banco (Supabase local)
+
+```bash
+pnpm db:start
+```
+
+```bash
+pnpm db:reset
+```
+
+`db:reset` aplica as migrations de `supabase/migrations` e o `supabase/seed.sql`
+(1 academia, 1 sala, tipos SlimFit e Circuito, pulseiras 40–49, 12 alunas
+fictícias e a grade semanal). O Studio fica em http://127.0.0.1:54323.
+
+### 3. Variáveis de ambiente
+
+```bash
+cp .env.example apps/web/.env.local
+```
+
+Preencha `NEXT_PUBLIC_SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` com o que
+`supabase status` mostrar. Nunca commite esse arquivo.
+
+### 4. Criar um usuário admin local
+
+O seed não cria logins nem senhas. Para entrar na gestão:
+
+1. No Studio, em **Authentication → Users → Add user**, crie um usuário com seu e-mail de teste.
+2. No **SQL Editor**, ligue-o à academia como admin:
+
+```sql
+insert into public.usuarios (academia_id, auth_user_id, perfil, nome)
+select '00000000-0000-0000-0000-00000000a001', id, 'admin', 'Admin Local'
+from auth.users where email = 'seu-email-de-teste@example.com';
+```
+
+Para testar como aluna, faça o mesmo e atualize uma das alunas fictícias:
+`update usuarios set auth_user_id = '<id>' where nome = 'Ana Teste';`
+
+### 5. Web app
+
+```bash
+pnpm dev
+```
+
+Abre em http://localhost:3000. `/gestao` exige perfil admin ou coach; `/aluna`, perfil aluna.
+
+### 6. Testes das regras compartilhadas
+
+```bash
+pnpm --filter @slimfit/shared test
+```
+
+### 7. App da TV
+
+Testes do núcleo (só JDK 17, sem Android SDK):
+
+```bash
+cd apps/tv && ./gradlew :core:test
+```
+
+APK de debug (precisa do Android SDK; defina `sdk.dir` em `apps/tv/local.properties` ou `ANDROID_HOME`):
+
+```bash
+cd apps/tv && ./gradlew :app:assembleDebug
+```
+
+Instalar na TV box (com depuração USB/rede ativada):
+
+```bash
+adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
+```
+
+O app abre direto na tela "Aula ao vivo" usando o **receptor simulado** (9 alunas
+fictícias). Os receptores Bluetooth e ANT+ ainda são stubs documentados em
+`apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/`.
+
+## Segurança e dados
+
+- Nada de chaves, senhas ou dados reais de alunas no repositório. Todos os nomes do seed e do simulador são fictícios.
+- Toda tabela tem `academia_id` e RLS ativa; ver `supabase/migrations`.
+- A chave `service_role` nunca vai para o navegador nem para a TV.

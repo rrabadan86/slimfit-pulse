@@ -1,0 +1,61 @@
+# Decisões
+
+Registro das decisões tomadas onde a [SPEC](SPEC.md) estava em aberto ou ambígua.
+Cada item diz o que foi decidido, por quê e se ainda precisa de confirmação.
+
+## 2026-12-21 — Sessão de fundação
+
+### D1. Regra 3 da vinculação: confirmada
+Enquanto houver aula `em_andamento` na sala, a próxima **não** abre para vinculação,
+mesmo faltando menos de 15 min. Nunca há duas "aulas da vez" ao mesmo tempo.
+Aprovado pelo Rodrigo nesta sessão. Implementado em `packages/shared/src/aulaDaVez.ts`.
+
+### D2. Zona-alvo e pontos por zona: **provisórios**
+- SlimFit: zona-alvo **Z4** (como no mockup).
+- Circuito: zona-alvo **Z3** — *provisório, sem definição na spec; confirmar*.
+- Pontos por minuto, ambos os tipos: Z1=0, Z2=1, Z3=2, Z4=3, Z5=4 — *provisório*.
+Os valores ficam no banco (`tipos_aula.pontos_por_zona`) e são editáveis na gestão;
+nenhum valor fica fixo no código.
+
+### D3. FC máxima pela idade: Tanaka
+`FCmáx = 208 − 0,7 × idade`, arredondada. Quando `fc_max_manual` estiver preenchida,
+ela prevalece.
+
+### D4. Limpeza de dados de batimento
+- Leituras fora de **30–230 bpm** são descartadas.
+- Variação acima de **25 bpm por segundo** em relação à última leitura aceita é
+  descartada como salto impossível (ex.: 90 → 190 em 1 s).
+- Depois de 3 leituras seguidas rejeitadas por salto que concordam entre si
+  (±10 bpm), o novo patamar é aceito — evita travar a aluna num valor antigo
+  depois de um reposicionamento da pulseira.
+- Quedas de até **10 s**: repete-se o último valor (o card não pisca).
+- Acima de 10 s sem leitura válida: "sem sinal" — não conta ponto, caloria nem minuto.
+
+### D5. Acumulação de pontos, calorias e minutos
+Tudo é calculado por segundo a partir das leituras (com o preenchimento de D4):
+pontos = Σ pontos_por_min(zona) × Δt/60. Abaixo de 50% da FC máx a aluna está
+"abaixo de Z1" e não pontua. Valores agregados são arredondados só na exibição
+e no fechamento da participação.
+
+### D6. Calorias: Keytel et al. (2005), sem VO2máx
+kcal/min = (−55,0969 + 0,6309·FC + 0,1988·peso + 0,2017·idade) / 4,184 (homens)
+kcal/min = (−20,4022 + 0,4472·FC − 0,1263·peso + 0,074·idade) / 4,184 (mulheres).
+Valores negativos (FC muito baixa) contam como zero.
+
+### D7. `academia_id` em todas as tabelas
+A spec omite o campo em algumas tabelas (`pulseiras`, `tipos_aula`, `parq`,
+`participacoes`, `leituras_fc`...). Seguindo a regra geral, **todas** levam
+`academia_id`, e um gatilho valida que ele bate com o da tabela-mãe.
+
+### D8. Login das alunas fictícias
+`usuarios.auth_user_id` é opcional e único. O seed **não** cria contas de login
+nem senhas. O README explica como criar um admin local pelo Supabase Studio e
+ligá-lo a um `usuarios`.
+
+### D9. TV box: minSdk 24 (Android 7.0)
+Versão do Android da TV box Intelbras não confirmada. `minSdk 24` cobre
+praticamente todas as TV boxes atuais. Confirmar no aparelho.
+
+### D10. Arquivo SPEC.md duplicado na raiz
+Havia uma cópia idêntica de `docs/SPEC.md` na raiz; foi removida para manter uma
+única fonte da verdade.
