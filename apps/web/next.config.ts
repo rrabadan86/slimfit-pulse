@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const config: NextConfig = {
   // packages/shared é TypeScript puro, sem build próprio.
   transpilePackages: ['@slimfit/shared'],
+  // Fotos das alunas (até 5 MB, igual ao limite do bucket).
+  experimental: { serverActions: { bodySizeLimit: '6mb' } },
   async headers() {
     return [
       {
