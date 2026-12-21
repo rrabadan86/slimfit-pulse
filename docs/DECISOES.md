@@ -282,3 +282,25 @@ com SDK.
   `deploy/.env` da VPS, fora do git.
 - Testado aqui: a imagem é construída e sobe, e `/login` responde 200 (355 MB). O teste dentro da
   VPS e com o Caddy fica com o Rodrigo.
+
+### D34. App da aluna (fase 4)
+- Fica no próprio web app, em `/aluna` (celular, menu embaixo: Aula, Histórico, Sair), e sobe
+  junto com a gestão na VPS (D33). Segue os mockups Aluna-Vincular, Aluna-Bloqueado e Aluna-Resumo.
+- **Início** (atualiza a cada 5 s):
+  - vinculação fechada: cadeado, hora em que abre e contagem regressiva; abre sozinha na hora;
+  - aula em andamento e a aluna fora dela: aviso "Aula das X em andamento… A das Y libera
+    depois" (regra 3, D28) e o botão "Cheguei atrasada", que mostra a grade da aula em curso;
+  - aberta: grade das pulseiras (livre, em uso, minha), vincular, trocar e desvincular;
+  - já na aula em andamento: a pulseira dela em destaque;
+  - depois de uma aula de hoje: atalho para o resumo.
+- **Resumo:** posição e tamanho da turma, kcal, pontos, minutos ativos, tempo em cada zona,
+  aulas na semana. A **meta semanal e a sequência ficam desligadas** (Rodrigo): a meta virá do
+  plano contratado, na integração com o sistema.
+- **Compartilhar:** imagem 1080×1920 (Stories) desenhada no celular; abre o compartilhamento do
+  aparelho e, sem suporte, baixa a imagem.
+- **Histórico:** calorias e pontos das últimas 8 semanas (semana de segunda a domingo, fuso de
+  Goiânia) e a lista das aulas finalizadas.
+- Banco: `aluna_aulas(aula, limite)` devolve só as aulas da própria aluna, com o tamanho da turma,
+  sem expor as outras alunas.
+- O aviso "Avisamos você quando abrir" (notificação push) fica para depois; por ora a tela se
+  atualiza sozinha.

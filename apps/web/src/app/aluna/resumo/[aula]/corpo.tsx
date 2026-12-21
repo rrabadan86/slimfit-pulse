@@ -1,0 +1,105 @@
+import Link from 'next/link';
+import { barrasZonas, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
+import { Compartilhar } from './compartilhar';
+
+const COR_ZONA = ['', 'bg-z1', 'bg-z2', 'bg-z3', 'bg-z4', 'bg-z5'];
+
+/** Corpo do resumo (mockup Aluna-Resumo). A meta semanal fica para a integração com o plano (D34). */
+export function CorpoResumo({ a, aulasSemana, agora }: { a: AulaAluna; aulasSemana: number; agora?: Date }) {
+  const titulo = `${a.tipo} · ${hora(a.inicio)}`;
+  const quando = dataCurta(a.inicio, agora);
+
+  if (a.status !== 'finalizada') {
+    return (
+      <>
+        <Voltar />
+        <section className="rounded-3xl bg-superficie p-6">
+          <p className="text-xs font-bold tracking-widest text-suave">{quando.toUpperCase()}</p>
+          <h1 className="mt-2 text-2xl font-bold">{titulo}</h1>
+          <p className="mt-3 text-suave">
+            {a.status === 'em_andamento' ? 'A aula está em andamento. O resumo aparece quando ela terminar.' : 'Esta aula ainda não aconteceu.'}
+          </p>
+        </section>
+      </>
+    );
+  }
+
+  const zonas = barrasZonas(a.min_zona);
+
+  return (
+    <>
+      <Voltar />
+      <section className="rounded-3xl bg-rosa p-6 text-white">
+        <p className="text-xs font-bold tracking-widest opacity-80">
+          {quando.toUpperCase()} · {titulo.toUpperCase()}
+        </p>
+        <p className="mt-3 text-5xl font-extrabold">{lugar(a.posicao)}</p>
+        <p className="text-sm opacity-80">de {a.turma} {a.turma === 1 ? 'aluna' : 'alunas'} na turma</p>
+        <div className="mt-6 grid grid-cols-3 gap-2 text-center">
+          <Numero valor={Math.round(num(a.calorias))} rotulo="kcal" />
+          <Numero valor={Math.round(num(a.pontos))} rotulo="pontos" />
+          <Numero valor={Math.round(num(a.min_ativos))} rotulo="min ativos" />
+        </div>
+      </section>
+
+      <section className="rounded-3xl bg-superficie p-5">
+        <div className="mb-4">
+          <h2 className="font-bold">Tempo em cada zona</h2>
+          {a.zona_alvo > 0 && <p className="text-sm text-suave">{minutos(a.min_alvo)} na zona-alvo Z{a.zona_alvo}</p>}
+        </div>
+        <ul className="flex flex-col gap-3">
+          {zonas.map((z) => (
+            <li key={z.zona} className="flex items-center gap-3">
+              <span className={`w-8 text-sm font-bold ${z.zona === a.zona_alvo ? 'text-rosa' : 'text-suave'}`}>Z{z.zona}</span>
+              <span className="h-3 flex-1 overflow-hidden rounded-full bg-fundo">
+                <span className={`block h-full rounded-full ${COR_ZONA[z.zona]}`} style={{ width: `${Math.max(z.min > 0 ? 3 : 0, z.fracao * 100)}%` }} />
+              </span>
+              <span className="w-14 text-right text-sm tabular-nums">{minutos(z.min)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="grid grid-cols-2 gap-3">
+        <div className="rounded-3xl bg-superficie p-5">
+          <p className="text-xs font-bold tracking-widest text-suave">ESTA SEMANA</p>
+          <p className="mt-2 text-2xl font-bold">
+            {aulasSemana} {aulasSemana === 1 ? 'aula' : 'aulas'}
+          </p>
+        </div>
+        <div className="rounded-3xl bg-superficie p-5">
+          <p className="text-xs font-bold tracking-widest text-suave">PULSEIRA</p>
+          <p className="mt-2 text-2xl font-bold">{a.pulseira}</p>
+        </div>
+      </section>
+
+      <Compartilhar
+        dados={{
+          titulo, quando, lugar: lugar(a.posicao), turma: a.turma,
+          kcal: Math.round(num(a.calorias)), pontos: Math.round(num(a.pontos)), ativos: Math.round(num(a.min_ativos)),
+          zonas: zonas.map((z) => ({ zona: z.zona, min: z.min, fracao: z.fracao })), zonaAlvo: a.zona_alvo,
+        }}
+      />
+      <Link href="/aluna/historico" className="text-center text-sm font-semibold text-suave underline">
+        Ver histórico de aulas
+      </Link>
+    </>
+  );
+}
+
+function Numero({ valor, rotulo }: { valor: number; rotulo: string }) {
+  return (
+    <div className="rounded-2xl bg-white/15 py-3">
+      <p className="text-2xl font-extrabold tabular-nums">{valor}</p>
+      <p className="text-xs opacity-80">{rotulo}</p>
+    </div>
+  );
+}
+
+function Voltar() {
+  return (
+    <Link href="/aluna" className="-mb-2 text-sm font-semibold text-suave">
+      ← Voltar
+    </Link>
+  );
+}
