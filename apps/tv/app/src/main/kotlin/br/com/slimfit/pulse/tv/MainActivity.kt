@@ -38,6 +38,10 @@ import br.com.slimfit.pulse.tv.ui.TelaMenu
 import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
 import br.com.slimfit.pulse.tv.ui.TelaReabrirAula
 import br.com.slimfit.pulse.tv.ui.TelaAulaAvulsa
+import br.com.slimfit.pulse.tv.ui.TelaResultadoAula
+import br.com.slimfit.pulse.tv.ui.LinhaResultadoUi
+import br.com.slimfit.pulse.nuvem.resultadoPorPosicao
+import kotlin.math.roundToInt
 import br.com.slimfit.pulse.tv.ui.OpcaoTipoAula
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
@@ -89,7 +93,7 @@ class MainActivity : ComponentActivity() {
                     aoTocarAluna = if (ui.podeAdicionar) vm::abrirOpcoesAluna else null,
                     atualizacao = pronta?.versao,
                     aoAtualizar = { pronta?.let { instalar(it.arquivo) } },
-                    aoTocarAulaDia = vm::abrirReabrir,
+                    aoTocarAulaDia = vm::abrirResultado,
                     aoAulaAvulsa = vm::abrirAulaAvulsa,
                 )
             }
@@ -167,6 +171,30 @@ class MainActivity : ComponentActivity() {
                     tela.aluna, mensagem, ocupado,
                     aoTrocar = { vm.trocarPulseira(tela.aluna) },
                     aoRemover = { vm.tirarDaAula(tela.aluna) },
+                    aoVoltar = vm::voltar,
+                )
+            }
+            is Tela.ResultadoAula -> {
+                val d by vm.resultado.collectAsStateWithLifecycle()
+                val a = tela.aula
+                TelaResultadoAula(
+                    titulo = "${a.tipo} · ${a.hora}",
+                    detalhe = listOfNotNull(
+                        d?.let { "${it.participantes.size} ${if (it.participantes.size == 1) "aluna" else "alunas"}" },
+                        a.detalhe.takeIf { it.endsWith("min") },
+                        d?.tipo?.zonaAlvo?.let { "zona-alvo Z${it.numero}" },
+                    ).joinToString(" · "),
+                    zonaAlvo = d?.tipo?.zonaAlvo,
+                    linhas = d?.let { dados ->
+                        resultadoPorPosicao(dados.participantes).map { l ->
+                            LinhaResultadoUi(
+                                l.posicao, l.participante.nome, vm.fotoDe(l.participante.fotoCaminho), l.participante.pulseiraNumero,
+                                l.pontos.roundToInt(), l.calorias.roundToInt(), l.minutosAlvo, l.minutosAtivos,
+                            )
+                        }
+                    },
+                    aviso = mensagem ?: if (vm.resultadoPendente(a.id)) "Os números desta aula ainda estão sendo enviados pela TV; podem aparecer zerados por alguns instantes." else null,
+                    aoReabrir = if (a.reabrivel) ({ vm.abrirReabrir(a) }) else null,
                     aoVoltar = vm::voltar,
                 )
             }

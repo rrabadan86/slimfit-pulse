@@ -81,6 +81,8 @@ sealed interface Tela {
     /** Aula finalizada ainda no horário: retomar ou recomeçar (D30). */
     /** Criar aula avulsa agora, fora da grade (D39). */
     data object AulaAvulsa : Tela
+    /** Resultado de uma aula já feita hoje: quem fez e os números, por posição (D41). */
+    data class ResultadoAula(val aula: AulaDoDia) : Tela
     data class ReabrirAula(val aulaId: String, val titulo: String) : Tela
     /** Aula real, com as alunas do banco. */
     data class AulaReal(val sessao: SessaoAula, val titulo: String) : Tela
@@ -462,6 +464,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _mensagem.value = null
         _tela.value = Tela.ReabrirAula(d.id, tituloDe(d))
     }
+
+    private val _resultado = MutableStateFlow<DadosAula?>(null)
+    /** Aula aberta na tela de resultado; null enquanto carrega. */
+    val resultado: StateFlow<DadosAula?> = _resultado.asStateFlow()
+
+    fun abrirResultado(a: AulaDoDia) {
+        if (!a.passada || a.id.isEmpty()) return
+        _mensagem.value = null
+        _resultado.value = null
+        _tela.value = Tela.ResultadoAula(a)
+        viewModelScope.launch {
+            val d = naNuvem { it.aula(a.id) }
+            if (d == null) {
+                _mensagem.value = if (!online) "Sem internet: não dá para ver o resultado agora." else "Não foi possível carregar o resultado."
+                return@launch
+            }
+            assinarFotos(d.participantes.mapNotNull { it.fotoCaminho })
+            _resultado.value = d
+        }
+    }
+
+    /** Os números desta aula ainda estão na fila da TV (sem internet ou acabou de finalizar). */
+    fun resultadoPendente(aulaId: String): Boolean = fila.temFinalizar(aulaId)
+
+    fun fotoDe(caminho: String?): String? = urlDe(caminho)
 
     fun abrirReabrir(a: AulaDoDia) {
         if (!a.reabrivel) return
@@ -936,6 +963,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             is Tela.OpcoesAluna -> voltarDaEscolha()
             Tela.AulaAvulsa -> { _mensagem.value = null; _tela.value = Tela.PreAula }
+            is Tela.ResultadoAula -> { _mensagem.value = null; _tela.value = Tela.PreAula }
             is Tela.ReabrirAula -> {
                 _mensagem.value = null
                 val s = sessao

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 export type DadosCard = {
-  titulo: string; quando: string; lugar: string; turma: number;
+  titulo: string; quando: string; lugar: string;
   kcal: number; pontos: number; ativos: number;
   zonas: { zona: number; min: number; fracao: number }[]; zonaAlvo: number;
   foto?: string | null;
@@ -59,10 +59,6 @@ export function desenharCard(d: DadosCard, foto: HTMLImageElement | null = null)
   c.fillText(d.lugar.replace(' lugar', ''), cx, 600);
   c.font = `700 56px ${FONTE}`;
   c.fillText(d.lugar.includes('º') ? 'lugar' : '', cx, 680);
-  c.globalAlpha = 0.85;
-  c.font = `500 36px ${FONTE}`;
-  c.fillText(`de ${d.turma} ${d.turma === 1 ? 'aluna' : 'alunas'}`, cx, 735);
-  c.globalAlpha = 1;
   const nums: [number, string][] = [[d.kcal, 'kcal'], [d.pontos, 'pontos'], [d.ativos, 'min ativos']];
   nums.forEach(([v, r], i) => {
     const x = 150 + i * 270;

@@ -38,7 +38,6 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
         <div className="mt-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-5xl font-extrabold">{lugar(a.posicao)}</p>
-            <p className="text-sm opacity-80">de {a.turma} {a.turma === 1 ? 'aluna' : 'alunas'} na turma</p>
           </div>
           <FotoAluna nome={nome} url={foto} />
         </div>
@@ -82,7 +81,7 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
 
       <Compartilhar
         dados={{
-          titulo, quando, lugar: lugar(a.posicao), turma: a.turma,
+          titulo, quando, lugar: lugar(a.posicao),
           kcal: Math.round(num(a.calorias)), pontos: Math.round(num(a.pontos)), ativos: Math.round(num(a.min_ativos)),
           zonas: zonas.map((z) => ({ zona: z.zona, min: z.min, fracao: z.fracao })), zonaAlvo: a.zona_alvo, foto,
         }}

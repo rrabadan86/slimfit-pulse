@@ -361,3 +361,12 @@ com SDK.
 - A lista de pulseiras mostra o último batimento ao lado da última aluna.
 - Banco: `pulseira_historico(pulseira, limite)` (só equipe) e `pulseiras_resumo.ultimo_batimento`.
   Migração `20261221000014`.
+
+### D41. Horário da turma no resumo e resultado das aulas feitas na TV
+- Resumo e card para Stories da aluna mostram o **horário da turma** (início previsto, ex.: 19:15),
+  não a hora em que a professora tocou em Iniciar (19:18). Também no histórico.
+- O resumo e o card **não mostram mais quantas alunas** havia na turma ("de 1 aluna").
+- TV: tocar numa aula **feita** na coluna "Hoje" abre o resultado: todas as alunas por posição
+  (mesma regra do banco: pontos, empate divide a posição) com pulseira, pontos, kcal, minutos na
+  zona-alvo e minutos ativos. Se a aula ainda está no horário, o botão "Retomar ou recomeçar" fica nessa tela.
+- Migração `20261221000015` (`aluna_aulas.inicio` = início previsto).

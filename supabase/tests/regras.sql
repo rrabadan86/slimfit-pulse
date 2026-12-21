@@ -390,6 +390,8 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- Ana
 select pg_temp.ok((select pontos = 20 and calorias = 310.5 and posicao = 2 and turma = 2 and pulseira = 40 and tipo is not null
                    from public.aluna_aulas((select aula from t_d34))), 'resumo: a aluna vê os próprios totais, posição e tamanho da turma');
 select pg_temp.ok((select count(*) from public.aluna_aulas() where pontos = 30) = 0, '...e nunca os números da colega');
+select pg_temp.ok((select r.inicio = a.inicio_previsto from public.aluna_aulas((select aula from t_d34)) r
+                   join public.aulas a on a.id = r.aula_id), 'resumo mostra o horário da turma (início previsto, D41)');
 select pg_temp.ok((select count(*) from public.aluna_aulas()) >= 1
   and (select bool_and(true) from public.aluna_aulas(null, 1)) and (select count(*) from public.aluna_aulas(null, 1)) = 1,
   'histórico respeita o limite');

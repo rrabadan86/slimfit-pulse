@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items as itensLista
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -511,7 +513,7 @@ fun TelaPreAula(
     /** Versão nova já baixada, ex.: "0.4.1" (D29). */
     atualizacao: String? = null,
     aoAtualizar: () -> Unit = {},
-    /** Tocar numa aula feita hoje que ainda está no horário: retomar ou recomeçar (D30). */
+    /** Tocar numa aula feita hoje: resultado da turma (D41) e, no horário, retomar ou recomeçar (D30). */
     aoTocarAulaDia: ((AulaDoDia) -> Unit)? = null,
     /** Criar aula avulsa (D39). */
     aoAulaAvulsa: () -> Unit = {},
@@ -596,7 +598,7 @@ private fun ColunaDia(titulo: String, aulas: List<AulaDoDia>, vazio: String, mod
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(titulo, color = Cores.TextoSuave, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         if (aulas.isEmpty()) Text(vazio, color = Cores.Apagado, fontSize = 14.sp)
-        aulas.forEach { a -> CartaoAulaDia(a, if (a.reabrivel && aoTocar != null) ({ aoTocar(a) }) else null) }
+        aulas.forEach { a -> CartaoAulaDia(a, if (a.passada && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null) }
     }
 }
 
@@ -623,7 +625,7 @@ private fun CartaoAulaDia(a: AulaDoDia, aoClicar: (() -> Unit)? = null) {
             Text("alunas", color = Cores.TextoSuave, fontSize = 13.sp)
         }
         Text(a.detalhe, color = if (a.passada) Cores.TextoSuave else Cores.Alerta, fontSize = 13.sp)
-        if (aoClicar != null) Text("↻ retomar ou recomeçar", color = Cores.Rosa, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        if (aoClicar != null) Text(if (a.reabrivel) "ver resultado · retomar" else "ver resultado ›", color = Cores.Rosa, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -774,4 +776,99 @@ private fun Escolha(texto: String, marcada: Boolean, aoClicar: () -> Unit, modif
             fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+// ------------------------------------------------------------- resultado da aula (D41)
+
+data class LinhaResultadoUi(
+    val posicao: Int,
+    val nome: String,
+    val fotoUrl: String?,
+    val pulseira: Int,
+    val pontos: Int,
+    val kcal: Int,
+    val minAlvo: Int,
+    val minAtivos: Int,
+)
+
+/** Quem fez uma aula já realizada hoje, com os números de cada aluna, por posição. */
+@Composable
+fun TelaResultadoAula(
+    titulo: String,
+    detalhe: String,
+    zonaAlvo: Zona?,
+    linhas: List<LinhaResultadoUi>?,
+    aviso: String?,
+    aoReabrir: (() -> Unit)?,
+    aoVoltar: () -> Unit,
+) {
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+    PranchetaTv {
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Text(titulo, color = Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (detalhe.isNotEmpty()) Text(detalhe, color = Cores.TextoSuave, fontSize = 14.sp, maxLines = 1)
+                }
+                if (aoReabrir != null) BotaoTv("↻ Retomar ou recomeçar", aoReabrir)
+                BotaoTv("← Voltar", aoVoltar, Modifier.focusRequester(foco), destaque = true)
+            }
+            if (aviso != null) FaixaMensagem(aviso)
+            val alvo = zonaAlvo?.let { "MIN Z${it.numero}" } ?: "MIN ALVO"
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Cabecalho("", Modifier.width(56.dp))
+                Cabecalho("ALUNA", Modifier.weight(1f))
+                Cabecalho("PULSEIRA", Modifier.width(90.dp))
+                Cabecalho("PONTOS", Modifier.width(100.dp))
+                Cabecalho("KCAL", Modifier.width(100.dp))
+                Cabecalho(alvo, Modifier.width(100.dp))
+                Cabecalho("MIN ATIVOS", Modifier.width(110.dp))
+            }
+            when {
+                linhas == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("Carregando…", color = Cores.TextoSuave, fontSize = 18.sp)
+                }
+                linhas.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("Nenhuma aluna fez esta aula.", color = Cores.TextoSuave, fontSize = 18.sp)
+                }
+                else -> LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    itensLista(linhas, key = { it.pulseira }) { l -> LinhaResultado(l) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Cabecalho(texto: String, modifier: Modifier) {
+    Text(texto, color = Cores.TextoSuave, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, modifier = modifier, textAlign = if (texto == "ALUNA") TextAlign.Start else TextAlign.End)
+}
+
+@Composable
+private fun LinhaResultado(l: LinhaResultadoUi) {
+    val podio = l.posicao <= 3 && l.pontos > 0
+    Row(
+        Modifier.fillMaxWidth().height(54.dp)
+            .background(if (podio) Cores.Rosa.copy(alpha = 0.14f) else Cores.Superficie, RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${l.posicao}º", color = if (podio) Cores.Rosa else Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(56.dp))
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AvatarTv(l.nome, l.fotoUrl, 38.dp)
+            Text(l.nome, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Numero("#${l.pulseira}", Modifier.width(90.dp), Cores.TextoSuave)
+        Numero("${l.pontos}", Modifier.width(100.dp))
+        Numero("${l.kcal}", Modifier.width(100.dp))
+        Numero("${l.minAlvo}", Modifier.width(100.dp))
+        Numero("${l.minAtivos}", Modifier.width(110.dp))
+    }
+}
+
+@Composable
+private fun Numero(texto: String, modifier: Modifier, cor: Color = Cores.Texto) {
+    Text(texto, color = cor, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = modifier, textAlign = TextAlign.End)
 }

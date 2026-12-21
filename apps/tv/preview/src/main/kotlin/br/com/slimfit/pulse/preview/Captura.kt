@@ -161,6 +161,16 @@ fun main(args: Array<String>) {
             null, false, { _, _ -> }, {},
         )
     }
+    salvarTela("23-resultado-aula") {
+        val nomesR = listOf("Juliana Prado", "Beatriz Lima", "Carla Souza", "Daniela Rocha", "Elaine Costa")
+        br.com.slimfit.pulse.tv.ui.TelaResultadoAula(
+            "SlimFit · 16:15", "5 alunas · 52 min · zona-alvo Z4", br.com.slimfit.pulse.dominio.Zona.Z4,
+            nomesR.mapIndexed { i, n ->
+                br.com.slimfit.pulse.tv.ui.LinhaResultadoUi(if (i == 2) 2 else i + 1, n, null, 40 + i, 98 - i * 9 + if (i == 2) 9 else 0, 420 - i * 30, 22 - i * 2, 48 - i)
+            },
+            null, {}, {},
+        )
+    }
     salvarTela("13-escolher-aluna") {
         TelaEscolherAluna(
             (nomes + listOf("Gabriela Dias", "Helena Martins", "Isabela Nunes", "Juliana Prado")).map { OpcaoAluna(it, it, null) },
