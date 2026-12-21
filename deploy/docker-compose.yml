@@ -1,0 +1,17 @@
+# Gestão SlimFit Pulse em sfpulse.paineis.tech (D33).
+# O Caddy da VPS faz o HTTPS e repassa para 127.0.0.1:3010.
+services:
+  gestao:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL}
+    image: slimfit-pulse-gestao
+    container_name: slimfit-pulse-gestao
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3010:3000"

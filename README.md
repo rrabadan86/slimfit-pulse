@@ -254,6 +254,57 @@ Voltar (controle remoto) retorna à tela anterior. Os receptores ANT+ ainda são
 em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D31
 em `docs/DECISOES.md`.
 
+## Publicar a gestão na VPS (sfpulse.paineis.tech)
+
+A gestão roda num contêiner Docker na VPS. O Caddy, que já atende os outros painéis, faz o HTTPS e
+repassa para ela. Os arquivos estão em `deploy/`; decisão D33.
+
+**0. Ver como a VPS está montada** (uma vez):
+```bash
+docker ps --format '{{.Names}}  {{.Image}}  {{.Ports}}'
+systemctl is-active caddy
+```
+- Se `systemctl` responder `active`, o Caddy roda direto na VPS e o Caddyfile fica em `/etc/caddy/Caddyfile`.
+- Se ele não responder e o Caddy aparecer no `docker ps`, ele roda num contêiner. Use a variante do passo 4.
+- Sem Docker instalado: `curl -fsSL https://get.docker.com | sudo sh`.
+
+**1. DNS:** no painel do domínio paineis.tech, crie um registro **A** `sfpulse` com o IP da VPS.
+
+**2. Código e variáveis:**
+```bash
+cd /opt && sudo git clone https://github.com/rrabadan86/slimfit-pulse.git && cd slimfit-pulse
+sudo git checkout claude/upbeat-faraday-zcit0v
+sudo cp deploy/env.exemplo deploy/.env && sudo nano deploy/.env
+```
+Preencha as 4 linhas. A `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API keys →
+secret) fica só nesse arquivo, que não vai para o git.
+
+**3. Subir:**
+```bash
+sudo docker compose -f deploy/docker-compose.yml up -d --build
+curl -I http://127.0.0.1:3010/login
+```
+A gestão escuta só em `127.0.0.1:3010`: de fora, ela só é acessível pelo Caddy.
+
+**4. Caddy:** acrescente o bloco de `deploy/Caddyfile.exemplo` ao Caddyfile e recarregue:
+```bash
+sudo systemctl reload caddy
+```
+O certificado HTTPS sai sozinho em alguns segundos, desde que o DNS já aponte para a VPS.
+*Caddy em contêiner:* troque `127.0.0.1:3010` por `host.docker.internal:3010` (com
+`extra_hosts: ["host.docker.internal:host-gateway"]` no compose do Caddy), ou coloque os dois
+contêineres na mesma rede Docker e use `slimfit-pulse-gestao:3000`. Depois, `docker exec <caddy> caddy reload --config /etc/caddy/Caddyfile`.
+
+**5. Supabase → Authentication → URL Configuration:** em *Site URL*, ponha `https://sfpulse.paineis.tech`
+e, em *Redirect URLs*, acrescente `https://sfpulse.paineis.tech/**`. Sem isso, os links de convite e de
+acesso das alunas apontam para o endereço antigo.
+
+**Atualizar depois:**
+```bash
+cd /opt/slimfit-pulse && sudo git pull && sudo docker compose -f deploy/docker-compose.yml up -d --build
+```
+Logs: `sudo docker logs -f slimfit-pulse-gestao`.
+
 ## Segurança e dados
 
 - Nada de chaves, senhas ou dados reais de alunas no repositório. Todos os nomes do seed e do simulador são fictícios.

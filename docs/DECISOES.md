@@ -273,3 +273,12 @@ com SDK.
 - Agora o card fica **cinza-escuro** com **REPOUSO**, os bpm e "abaixo de 50%". "SEM SINAL"
   (cinza claro) só aparece quando não chega batimento há mais de 10 s. Abaixo de 50% continua
   sem contar pontos nem minutos ativos (D5).
+
+### D33. Gestão na VPS do Rodrigo (sfpulse.paineis.tech) em vez do Vercel
+- Pedido do Rodrigo: a gestão fica na VPS Ubuntu que já roda os outros painéis atrás do **Caddy**.
+- Contêiner Docker (Next.js `standalone`, Node 22 Alpine, usuário sem root) publicado só em
+  `127.0.0.1:3010`. O Caddy faz o HTTPS e repassa. Arquivos em `deploy/`.
+- As `NEXT_PUBLIC_*` entram no build (argumentos do compose); a `SUPABASE_SERVICE_ROLE_KEY` só no
+  `deploy/.env` da VPS, fora do git.
+- Testado aqui: a imagem é construída e sobe, e `/login` responde 200 (355 MB). O teste dentro da
+  VPS e com o Caddy fica com o Rodrigo.

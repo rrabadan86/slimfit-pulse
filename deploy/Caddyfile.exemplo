@@ -1,0 +1,6 @@
+# Acrescente ao Caddyfile da VPS (normalmente /etc/caddy/Caddyfile) e rode:
+#   sudo systemctl reload caddy
+sfpulse.paineis.tech {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3010
+}
