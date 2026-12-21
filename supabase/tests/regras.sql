@@ -242,6 +242,91 @@ select pg_temp.falha($$insert into public.participacoes (aula_id, usuario_id, pu
          (select id from t_pulseiras where numero = 45)$$,
   'arquivada', 'banco recusa vincular pulseira arquivada');
 
+-- --------------------------------------- TV e vínculo pela equipe (D26)
+create temp table t_rec on commit drop as select id from public.receptores
+  where academia_id = '00000000-0000-0000-0000-00000000a001' limit 1;
+grant select on t_rec to authenticated;
+create temp table t_al on commit drop as select nome, id from public.usuarios
+  where academia_id = '00000000-0000-0000-0000-00000000a001';
+grant select on t_al to authenticated;
+create function pg_temp.al(n text) returns uuid language sql as $$ select id from t_al where nome = n $$;
+create function pg_temp.pu(n int) returns uuid language sql as $$ select id from t_pulseiras where numero = n $$;
+-- Tira de B quem o seed tiver colocado, para partir do zero.
+delete from public.participacoes where aula_id = (select b from t_aulas);
+
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select pg_temp.ok((select pulseira_id from public.equipe_vincular((select b from t_aulas), pg_temp.al('Carla Souza Exemplo'), pg_temp.pu(43)))
+  = pg_temp.pu(43), 'professora vincula Carla à aula agendada B com a 43');
+select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(43))$$,
+  'já está com Carla', 'mesma pulseira não vai para duas alunas');
+select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(49))$$,
+  'manutenção', 'pulseira em manutenção recusada');
+select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(45))$$,
+  'não encontrada', 'pulseira arquivada recusada');
+select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Professora Exemplo'), pg_temp.pu(44))$$,
+  'aluna não encontrada', 'só alunas entram na aula');
+select public.equipe_vincular((select b from t_aulas), pg_temp.al('Carla Souza Exemplo'), pg_temp.pu(44));
+select pg_temp.ok((select count(*) = 1 and min(pulseira_id::text) = pg_temp.pu(44)::text from public.participacoes
+  where aula_id = (select b from t_aulas) and usuario_id = pg_temp.al('Carla Souza Exemplo')), 'vincular de novo troca a pulseira');
+select pg_temp.ok((select count(*) from public.equipe_vincular((select a from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(47))
+  where aula_status = 'em_andamento') = 1, 'aluna atrasada entra na aula em andamento');
+select pg_temp.ok(public.equipe_desvincular((select a from t_aulas), pg_temp.al('Daniela Reis Exemplo')), 'professora tira aluna sem batimentos');
+reset role;
+insert into public.leituras_fc (participacao_id, ts, bpm)
+select id, now(), 120 from public.participacoes where aula_id = (select a from t_aulas) order by vinculada_em limit 1;
+-- Os testes rodam numa transação (now() fixo): A "começou" há 30 min.
+update public.aulas set iniciada_em = now() - interval '30 minutes' where id = (select a from t_aulas);
+create temp table t_comleitura on commit drop as select usuario_id as id from public.participacoes
+  where id = (select participacao_id from public.leituras_fc limit 1);
+grant select on t_comleitura to authenticated;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.equipe_desvincular((select a from t_aulas), (select id from t_comleitura))$$,
+  'já tem batimentos', 'não tira aluna que já tem batimentos');
+
+-- Dados da aula para a TV.
+select pg_temp.ok((select (j -> 'tipo' ->> 'zona_alvo')::int between 1 and 5
+                     and jsonb_array_length(j -> 'participantes') = (select count(*) from public.participacoes where aula_id = (select a from t_aulas))
+                     and (j -> 'participantes' -> 0 ->> 'pulseira_numero') is not null
+                   from (select public.tv_aula((select a from t_aulas)) j) x), 'tv_aula traz tipo e participantes com pulseira');
+
+-- Sinal de vida.
+select pg_temp.ok(public.tv_sinal((select id from t_rec), '0.3.0', '[{"ble_id":"c4:8a:1f:00:00:50","bateria":77},{"ble_id":"00:00:00:00:00:00","bateria":5}]') = 1,
+  'tv_sinal atualiza só pulseira cadastrada');
+select pg_temp.ok((select bateria = 77 and ultimo_sinal > now() - interval '1 minute' from public.pulseiras where numero = 50)
+  and (select online and versao_app = '0.3.0' from public.receptores where id = (select id from t_rec)), '...bateria, último sinal e receptor online');
+
+-- Fim da aula com resultados e horário da TV.
+select pg_temp.falha($$select public.tv_finalizar_aula((select b from t_aulas))$$, 'não foi iniciada', 'não finaliza aula agendada');
+create temp table t_res on commit drop as
+select jsonb_agg(jsonb_build_object('participacao_id', id, 'pontos', 10 + k, 'calorias', 200.44,
+         'min_zona', '{"1":1,"2":2,"3":3,"4":30,"5":1}'::jsonb, 'min_alvo', 30, 'min_ativos', 36)) as j
+from (select id, row_number() over () as k from public.participacoes where aula_id = (select a from t_aulas)) x;
+select pg_temp.ok((select status = 'finalizada' and finalizada_em < now() - interval '50 seconds'
+                     from public.tv_finalizar_aula((select a from t_aulas), now() - interval '1 minute', (select j from t_res))),
+  'TV finaliza com o horário em que a professora tocou');
+select pg_temp.ok((select bool_and(calorias = 200.4 and min_alvo = 30 and posicao is not null) and min(posicao) = 1
+                   from public.participacoes where aula_id = (select a from t_aulas)), 'resultados gravados e posições calculadas');
+select pg_temp.ok((select status from public.tv_finalizar_aula((select a from t_aulas), now(), (select j from t_res))) = 'finalizada',
+  'finalizar de novo (fila offline) não dá erro');
+select pg_temp.falha($$select public.equipe_vincular((select a from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(48))$$,
+  'já terminou', 'não vincula em aula finalizada');
+
+-- Início com horário da TV.
+select pg_temp.falha($$select public.tv_iniciar_aula((select b from t_aulas), now() + interval '1 hour')$$,
+  'horário inválido', 'recusa horário no futuro');
+select pg_temp.ok((select status = 'em_andamento' and iniciada_em < now() - interval '50 seconds'
+                     from public.tv_iniciar_aula((select b from t_aulas), now() - interval '1 minute')), 'TV inicia B com o horário do toque');
+select pg_temp.ok((select status from public.tv_iniciar_aula((select b from t_aulas), now())) = 'em_andamento',
+  'iniciar de novo (fila offline) não dá erro');
+
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(48))$$,
+  'aula não encontrada', 'aluna não usa o vínculo da equipe');
+select pg_temp.falha($$select public.tv_aula((select b from t_aulas))$$, 'aula não encontrada', 'aluna não lê os dados da TV');
+reset role;
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');

@@ -175,3 +175,17 @@ com SDK.
 - Número, ID Bluetooth e ID ANT+ só são únicos entre as não arquivadas: dá para cadastrar outra
   "40" depois de arquivar a antiga. Restaurar falha se o número ou um ID já estiver em outra.
 - Só admin (`excluir_pulseiras`, `restaurar_pulseira`, rodando com a RLS de quem chamou).
+
+### D26. A professora também vincula alunas (pela TV e pela gestão)
+- Exceção à regra 1 da vinculação ("a aluna só vincula pelo próprio app"), pedida pelo Rodrigo:
+  serve enquanto o app da aluna não existe e depois como plano B (aluna sem celular).
+- `equipe_vincular(aula, aluna, pulseira)`: mesmas regras do app (pulseira em manutenção ou
+  arquivada, pulseira com outra aluna, turma cheia). Vincular de novo troca a pulseira.
+  - Na **gestão** vale para qualquer aula agendada que ainda não terminou (montar a turma antes).
+  - Na **TV** vale para a aula da vez, inclusive em andamento (aluna atrasada).
+- `equipe_desvincular`: com a aula em andamento, só tira quem ainda não tem batimentos.
+- Início e fim pela TV (`tv_iniciar_aula`, `tv_finalizar_aula`) levam o horário em que a
+  professora tocou no botão, para a TV poder mandar depois se estiver sem internet. Repetir a
+  chamada não dá erro. O banco aceita até 6 h no passado e 2 min no futuro.
+- O resultado (pontos, calorias, minutos por zona) é calculado na TV e gravado no fim; a posição
+  é calculada no banco, por pontos.
