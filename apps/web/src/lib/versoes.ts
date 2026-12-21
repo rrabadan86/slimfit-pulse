@@ -2,10 +2,11 @@ import { z } from 'zod';
 
 /**
  * Lê versão e número do nome do APK que a TV gera: slimfit-pulse-tv-0.4.0-v8.apk.
- * Devolve null quando o nome não segue o padrão (aí o admin digita).
+ * Aceita o que vier depois do número, como o " (1)" que o navegador põe em arquivo baixado
+ * duas vezes. Devolve null quando o nome não segue o padrão (aí o admin digita).
  */
 export function lerNomeApk(nome: string): { versao: string; versionCode: number } | null {
-  const m = /(\d+\.\d+\.\d+)-v(\d+)(?:-[a-z]+)?\.apk$/i.exec(nome.trim());
+  const m = /(\d+\.\d+\.\d+)-v(\d+)(?!\d)[^/\\]*\.apk$/i.exec(nome.trim());
   if (!m) return null;
   return { versao: m[1]!, versionCode: Number(m[2]) };
 }

@@ -73,10 +73,10 @@ export function EnviarVersao({ academiaId, ultimoCodigo }: { academiaId: string;
       </Campo>
       <div className="grid gap-5 sm:grid-cols-2">
         <Campo rotulo="Versão" dica="Lida do nome do arquivo.">
-          <input value={versao} onChange={(e) => setVersao(e.target.value.trim())} placeholder="0.4.1" className={classeCampo} />
+          <input value={versao} onChange={(e) => setVersao(e.target.value.trim())} placeholder="ex.: 0.4.1" className={classeCampo} />
         </Campo>
         <Campo rotulo="Número da versão" dica={`Maior que ${ultimoCodigo}.`}>
-          <input value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="9" className={classeCampo} />
+          <input value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="ex.: 9" className={classeCampo} />
         </Campo>
       </div>
       <Campo rotulo="O que mudou (opcional)">
