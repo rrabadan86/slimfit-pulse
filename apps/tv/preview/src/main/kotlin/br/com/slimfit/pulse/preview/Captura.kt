@@ -10,7 +10,18 @@ import br.com.slimfit.pulse.simulacao.SimuladorBatimentos
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.tv.ui.AlunaPreAula
+import br.com.slimfit.pulse.tv.ui.ConfiguracaoUi
+import br.com.slimfit.pulse.tv.ui.OpcaoAluna
+import br.com.slimfit.pulse.tv.ui.OpcaoPulseira
+import br.com.slimfit.pulse.tv.ui.OpcaoReceptor
 import br.com.slimfit.pulse.tv.ui.PerfilTeste
+import br.com.slimfit.pulse.tv.ui.PreAulaUi
+import br.com.slimfit.pulse.tv.ui.TelaConfiguracao
+import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
+import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
+import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
 import br.com.slimfit.pulse.tv.ui.TelaInicio
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
@@ -52,19 +63,80 @@ fun main(args: Array<String>) {
     salvar("05b-ao-vivo-1-aluna", rodar(6 * 60, iniciar = true, participantes = 1))
 
     // Telas do teste com pulseira Bluetooth (dados fictícios).
-    salvarTela("06-inicio") { TelaInicio({}, {}, "versão de testes 0.2.0") }
+    salvarTela("06-inicio") { TelaInicio({}, {}, "SlimFit Pulse 0.3.0") }
     val agora = 100_000L
     val pulseiras = listOf(
         DispositivoDetectado(IdSensor.Ble("C4:8A:1F:00:00:01"), "COOSPO HW9 000001", -58, 132, 80, conectado = true, ultimoSinalMs = agora),
         DispositivoDetectado(IdSensor.Ble("C4:8A:1F:00:00:02"), "HW9 000002", -84, null, null, conectado = false, ultimoSinalMs = agora),
     )
     salvarTela("07-teste-sinal") {
-        TelaTesteSinal(EstadoReceptor.Ativo(1), pulseiras, pulseiras[0].sensor, PerfilTeste(), {}, {}, {}, {}, {}, agora)
+        TelaTesteSinal(
+            EstadoReceptor.Ativo(1), pulseiras, pulseiras[0].sensor, PerfilTeste(), {}, {}, {}, {}, {}, agora,
+            numeroDe = { if (it == pulseiras[0].sensor) 47 else null }, aoVincular = {},
+        )
     }
     salvarTela("08-teste-sinal-sem-permissao", 2400, 1080, 2.5f) {
         TelaTesteSinal(
             EstadoReceptor.Indisponivel("Falta a permissão de Bluetooth (Dispositivos próximos)."),
             emptyList(), null, PerfilTeste(), {}, {}, {}, {}, {}, agora,
+        )
+    }
+
+    salvarTela("15-aula-real-sem-internet") {
+        TelaAulaAoVivo(
+            rodar(12 * 60, iniciar = true, participantes = 6), "SlimFit · 07:00", {}, {}, {},
+            aoAdicionar = {}, rotuloFim = "Próxima aula",
+            aviso = "Sem internet · 864 batimentos guardados na TV (envio automático)", dicaSemAluna = "adicione a aluna",
+        )
+    }
+    // Fase 3: telas com o banco (dados fictícios).
+    salvarTela("09-configuracao-login") {
+        TelaConfiguracao(ConfiguracaoUi(versao = "SlimFit Pulse 0.3.0"), { _, _ -> }, {}, {}, {}, {}, null)
+    }
+    salvarTela("10-configuracao-receptor") {
+        TelaConfiguracao(
+            ConfiguracaoUi(
+                conectadaComo = "tv.sala@exemplo.com · TV da sala",
+                receptores = listOf(OpcaoReceptor("r1", "TV box da sala", "Sala principal")),
+                receptorAtual = "r1", versao = "SlimFit Pulse 0.3.0",
+            ),
+            { _, _ -> }, {}, {}, {}, {}, {},
+        )
+    }
+    val nomes = listOf("Ana Paula", "Beatriz Lima", "Carla Souza", "Daniela Rocha", "Elaine Costa", "Fernanda Alves")
+    val preAula = PreAulaUi(
+        titulo = "SlimFit · 07:00",
+        situacao = "Começa às 07:00 · 50 min · vinculação aberta",
+        zonaAlvo = Zona.Z3,
+        alunas = nomes.mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, comSinal = i % 3 != 2, semId = i == 5) },
+        vagas = 9,
+        pulseirasLivres = listOf(46, 48, 49, 51, 52),
+        semAluna = listOf(47),
+        podeIniciar = true, podeAdicionar = true,
+        rodape = "TV box da sala · online · SlimFit Pulse 0.3.0",
+    )
+    salvarTela("11-pre-aula") { TelaPreAula(preAula, {}, {}, {}) }
+    salvarTela("12-pre-aula-vazia") {
+        TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", rodape = "TV box da sala · online"), {}, {}, {})
+    }
+    salvarTela("13-escolher-aluna") {
+        TelaEscolherAluna(
+            (nomes + listOf("Gabriela Dias", "Helena Martins", "Isabela Nunes", "Juliana Prado")).map { OpcaoAluna(it, it, null) },
+            null, {}, {},
+        )
+    }
+    salvarTela("14-escolher-pulseira") {
+        TelaEscolherPulseira(
+            "Pulseira para Gabriela",
+            "A pulseira ligada mais perto da TV aparece primeiro. Coloque a pulseira na aluna e escolha o número.",
+            listOf(
+                OpcaoPulseira("47", 47, ligada = true, semId = false),
+                OpcaoPulseira("49", 49, ligada = true, semId = false),
+                OpcaoPulseira("46", 46, ligada = false, semId = false),
+                OpcaoPulseira("48", 48, ligada = false, semId = true),
+                OpcaoPulseira("51", 51, ligada = false, semId = false),
+            ),
+            null, {}, {},
         )
     }
 }

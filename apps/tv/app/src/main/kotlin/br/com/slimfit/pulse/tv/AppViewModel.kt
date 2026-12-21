@@ -5,77 +5,592 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.slimfit.pulse.aula.AulaAoVivo
 import br.com.slimfit.pulse.aula.ControladorAula
-import br.com.slimfit.pulse.aula.EstadoAula
+import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.aula.Participante
 import br.com.slimfit.pulse.dominio.PerfilFisiologico
+import br.com.slimfit.pulse.nuvem.AulaDaVez
+import br.com.slimfit.pulse.nuvem.ClienteSupabase
+import br.com.slimfit.pulse.nuvem.DadosAula
+import br.com.slimfit.pulse.nuvem.ErroSupabase
+import br.com.slimfit.pulse.nuvem.EstadoVez
+import br.com.slimfit.pulse.nuvem.FilaOffline
+import br.com.slimfit.pulse.nuvem.NaoConectada
+import br.com.slimfit.pulse.nuvem.ParticipanteNuvem
+import br.com.slimfit.pulse.nuvem.PulseiraNuvem
+import br.com.slimfit.pulse.nuvem.Receptor
+import br.com.slimfit.pulse.nuvem.RepositorioTv
+import br.com.slimfit.pulse.nuvem.SemConexao
+import br.com.slimfit.pulse.nuvem.SessaoAula
+import br.com.slimfit.pulse.nuvem.SinalPulseira
+import br.com.slimfit.pulse.nuvem.StatusAula
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.receiver.LeituraPulseira
 import br.com.slimfit.pulse.simulacao.DemoSimulacao
 import br.com.slimfit.pulse.simulacao.SimulatedReceiver
+import br.com.slimfit.pulse.tv.nuvem.CarregadorFotos
+import br.com.slimfit.pulse.tv.nuvem.ConfigTv
+import br.com.slimfit.pulse.tv.nuvem.FilaEmArquivo
+import br.com.slimfit.pulse.tv.nuvem.SessaoAndroid
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
+import br.com.slimfit.pulse.tv.ui.AlunaPreAula
+import br.com.slimfit.pulse.tv.ui.ConfiguracaoUi
+import br.com.slimfit.pulse.tv.ui.OpcaoAluna
+import br.com.slimfit.pulse.tv.ui.OpcaoPulseira
+import br.com.slimfit.pulse.tv.ui.OpcaoReceptor
 import br.com.slimfit.pulse.tv.ui.PerfilTeste
+import br.com.slimfit.pulse.tv.ui.PreAulaUi
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
-/** Telas desta versão de testes. Configurações e login entram na fase 3. */
 sealed interface Tela {
-    data object Inicio : Tela
+    /** Tela normal da TV: a aula da vez da sala (SPEC → TV da sala → antes da aula). */
+    data object PreAula : Tela
+    data object Menu : Tela
+    data object Configuracao : Tela
     data object TesteSinal : Tela
+    /** "Vincular à pulseira nº…": grava o ID Bluetooth de [sensor] numa pulseira (D26). */
+    data class VincularBle(val sensor: IdSensor.Ble) : Tela
+    data object EscolherAluna : Tela
+    data class EscolherPulseira(val aluna: OpcaoAluna) : Tela
+    /** Aula real, com as alunas do banco. */
+    data class AulaReal(val sessao: SessaoAula, val titulo: String) : Tela
+    /** Aula de teste (simulador ou só pulseiras reais, sem banco). */
     data class Aula(val comPulseira: Boolean, val controlador: ControladorAula) : Tela
 }
 
 /**
- * Liga receptores, motor da aula e telas. A turma ainda é a de demonstração; a turma
- * do Supabase e a escolha do receptor em Configurações entram na fase 3.
+ * Liga o Bluetooth, o banco (login exclusivo da TV, D11/D27), a fila offline e as telas.
+ * Laços de sincronia: aula da vez a cada 20 s, fila a cada 10 s, sinal de vida e
+ * bateria a cada 30 s, cadastro das pulseiras a cada 2 min.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val ble = AndroidBleHeartRateReceiver(app)
 
-    /** Uma única busca Bluetooth, compartilhada entre o teste de sinal e a aula. */
+    /** Uma única busca Bluetooth, sempre ligada: a TV precisa ver as pulseiras antes da aula. */
     private val leiturasBle: Flow<LeituraPulseira> =
         ble.leituras().shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000))
-
-    private val _tela = MutableStateFlow<Tela>(Tela.Inicio)
-    val tela: StateFlow<Tela> = _tela.asStateFlow()
-
-    private val _selecionado = MutableStateFlow<IdSensor?>(null)
-    val selecionado: StateFlow<IdSensor?> = _selecionado.asStateFlow()
-
-    private val _perfil = MutableStateFlow(PerfilTeste())
-    val perfil: StateFlow<PerfilTeste> = _perfil.asStateFlow()
 
     val estadoBle: StateFlow<EstadoReceptor> = ble.estado
     val dispositivos: StateFlow<List<DispositivoDetectado>> = ble.dispositivos
 
-    /** Escopo da tela atual; cancelado ao trocar de tela (desliga simulador e busca). */
+    // ------------------------------------------------------------------ nuvem
+    val servidorConfigurado = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_CHAVE.isNotBlank()
+    private val cliente: ClienteSupabase? =
+        if (servidorConfigurado) ClienteSupabase(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CHAVE, SessaoAndroid(app)) else null
+    private val repo: RepositorioTv? = cliente?.let(::RepositorioTv)
+    private val fila = FilaOffline(FilaEmArquivo(app))
+    private val config = ConfigTv(app)
+    val fotos: CarregadorFotos? = cliente?.let { CarregadorFotos(it, viewModelScope) }
+    val versao = "SlimFit Pulse ${BuildConfig.VERSION_NAME}"
+
+    private val _tela = MutableStateFlow<Tela>(Tela.PreAula)
+    val tela: StateFlow<Tela> = _tela.asStateFlow()
+
+    private val _config = MutableStateFlow(ConfiguracaoUi(servidorConfigurado = servidorConfigurado, versao = versao))
+    val configuracao: StateFlow<ConfiguracaoUi> = _config.asStateFlow()
+
+    private val _preAula = MutableStateFlow(PreAulaUi(carregando = true))
+    val preAula: StateFlow<PreAulaUi> = _preAula.asStateFlow()
+
+    private val _alunas = MutableStateFlow<List<OpcaoAluna>>(emptyList())
+    val alunas: StateFlow<List<OpcaoAluna>> = _alunas.asStateFlow()
+
+    /** Erro ou aviso das telas de escolha e do teste de sinal. */
+    private val _mensagem = MutableStateFlow<String?>(null)
+    val mensagem: StateFlow<String?> = _mensagem.asStateFlow()
+
+    private val _avisoAula = MutableStateFlow<String?>(null)
+    val avisoAula: StateFlow<String?> = _avisoAula.asStateFlow()
+
+    private val _pulseiras = MutableStateFlow<List<PulseiraNuvem>>(emptyList())
+    private val _vez = MutableStateFlow<AulaDaVez?>(null)
+    private val _dados = MutableStateFlow<DadosAula?>(null)
+    @Volatile private var online = true
+    @Volatile private var jaSincronizou = false
+
+    /** caminho da foto → URL temporária. */
+    private val urls = HashMap<String, String>()
+    private var urlsAssinadasEm = 0L
+
+    /** Aulas finalizadas nesta TV cujo fim ainda pode estar na fila (não reabrir sozinha). */
+    private val encerradas = HashSet<String>()
+
+    /** Aula real aberta; continua viva enquanto a professora adiciona aluna. */
+    private var sessao: SessaoAula? = null
+    private var escopoAula: CoroutineScope? = null
+    /** participacao_id → (número, ID Bluetooth) das alunas já no motor da aula. */
+    private val noMotor = HashMap<String, Pair<Int, String?>>()
+
+    private var sincronia: Job? = null
+
+    // ------------------------------------------------------------------ teste
+    private val _selecionado = MutableStateFlow<IdSensor?>(null)
+    val selecionado: StateFlow<IdSensor?> = _selecionado.asStateFlow()
+    private val _perfil = MutableStateFlow(PerfilTeste())
+    val perfil: StateFlow<PerfilTeste> = _perfil.asStateFlow()
     private var escopoTela: CoroutineScope? = null
 
-    private fun novoEscopo(): CoroutineScope {
-        escopoTela?.cancel()
-        return CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
-            .also { escopoTela = it }
+    init {
+        viewModelScope.launch { leiturasBle.collect { } }
+        _tela.value = inicio()
+        viewModelScope.launch {
+            while (isActive) {
+                montarPreAula()
+                montarAviso()
+                delay(1_000)
+            }
+        }
+        if (pronta()) iniciarSincronia()
+        if (cliente?.conectada == true) carregarConfiguracao()
     }
 
-    fun irParaInicio() {
+    private fun pronta() = cliente?.conectada == true && config.salaId != null && config.receptorId != null
+
+    private fun inicio(): Tela = if (pronta()) Tela.PreAula else Tela.Configuracao
+
+    private fun filho(): CoroutineScope =
+        CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
+
+    private fun novoEscopoTela(): CoroutineScope {
+        escopoTela?.cancel()
+        return filho().also { escopoTela = it }
+    }
+
+    private fun fecharEscopoTela() {
         escopoTela?.cancel()
         escopoTela = null
-        _tela.value = Tela.Inicio
     }
 
+    // ======================================================== configuração
+
+    fun abrirConfiguracao() {
+        fecharEscopoTela()
+        _config.value = _config.value.copy(erro = null)
+        _tela.value = Tela.Configuracao
+        if (cliente?.conectada == true) carregarConfiguracao()
+    }
+
+    fun abrirMenu() { _tela.value = Tela.Menu }
+
+    private fun carregarConfiguracao() {
+        val r = repo ?: return
+        viewModelScope.launch {
+            _config.value = _config.value.copy(carregando = true)
+            try {
+                val p = r.meuPerfil()
+                val lista = r.receptores()
+                _config.value = _config.value.copy(
+                    conectadaComo = cliente?.sessao?.email + (p?.let { " · ${it.nome}" } ?: ""),
+                    receptores = lista.map { OpcaoReceptor(it.id, it.nome, it.salaNome) },
+                    receptorAtual = config.receptorId,
+                    carregando = false, erro = null,
+                )
+                guardarReceptores(lista)
+            } catch (e: Exception) {
+                _config.value = _config.value.copy(
+                    conectadaComo = cliente?.sessao?.email ?: _config.value.conectadaComo,
+                    carregando = false, erro = mensagemDe(e),
+                )
+            }
+        }
+    }
+
+    private var receptoresConhecidos: List<Receptor> = emptyList()
+    private fun guardarReceptores(l: List<Receptor>) { receptoresConhecidos = l }
+
+    fun entrar(email: String, senha: String) {
+        val c = cliente ?: return
+        val r = repo ?: return
+        if (email.isBlank() || senha.isBlank()) {
+            _config.value = _config.value.copy(erro = "Preencha o e-mail e a senha.")
+            return
+        }
+        viewModelScope.launch {
+            _config.value = _config.value.copy(carregando = true, erro = null)
+            try {
+                c.entrar(email, senha)
+                val p = r.meuPerfil()
+                if (p == null || p.perfil !in setOf("coach", "admin")) {
+                    c.sair()
+                    _config.value = _config.value.copy(
+                        carregando = false,
+                        erro = "Este login não é da equipe. Use o login da TV (perfil professora).",
+                    )
+                    return@launch
+                }
+                val lista = r.receptores()
+                guardarReceptores(lista)
+                _config.value = _config.value.copy(
+                    conectadaComo = "${c.sessao?.email} · ${p.nome}",
+                    receptores = lista.map { OpcaoReceptor(it.id, it.nome, it.salaNome) },
+                    receptorAtual = config.receptorId?.takeIf { id -> lista.any { it.id == id } },
+                    carregando = false,
+                )
+                // Só uma TV cadastrada: escolhe sozinha.
+                if (lista.size == 1 && config.receptorId == null) escolherReceptor(lista[0].id)
+            } catch (e: Exception) {
+                _config.value = _config.value.copy(carregando = false, erro = mensagemDe(e))
+            }
+        }
+    }
+
+    fun escolherReceptor(id: String) {
+        val rec = receptoresConhecidos.firstOrNull { it.id == id } ?: return
+        config.receptorId = rec.id
+        config.salaId = rec.salaId
+        config.receptorNome = rec.nome
+        _config.value = _config.value.copy(receptorAtual = rec.id)
+        _dados.value = null
+        _vez.value = null
+        iniciarSincronia()
+        _tela.value = Tela.PreAula
+    }
+
+    fun sair() {
+        sincronia?.cancel()
+        cliente?.sair()
+        config.limpar()
+        _dados.value = null
+        _vez.value = null
+        _pulseiras.value = emptyList()
+        jaSincronizou = false
+        _config.value = ConfiguracaoUi(servidorConfigurado = servidorConfigurado, versao = versao)
+    }
+
+    // ============================================================ sincronia
+
+    private fun iniciarSincronia() {
+        sincronia?.cancel()
+        if (repo == null || !pronta()) return
+        sincronia = viewModelScope.launch {
+            launch { while (isActive) { atualizarPulseiras(); delay(120_000) } }
+            launch { while (isActive) { atualizarAula(); delay(20_000) } }
+            launch { while (isActive) { enviarFila(); delay(10_000) } }
+            launch { delay(5_000); while (isActive) { enviarSinal(); delay(30_000) } }
+        }
+    }
+
+    private fun agora() = System.currentTimeMillis()
+
+    private suspend fun <T> naNuvem(bloco: suspend (RepositorioTv) -> T): T? {
+        val r = repo ?: return null
+        return try {
+            bloco(r).also { online = true }
+        } catch (e: SemConexao) {
+            online = false
+            null
+        } catch (e: NaoConectada) {
+            null
+        } catch (e: ErroSupabase) {
+            online = true
+            if (e.status == 401) sair() // login revogado
+            null
+        }
+    }
+
+    private suspend fun atualizarPulseiras() {
+        naNuvem { it.pulseiras() }?.let { _pulseiras.value = it }
+    }
+
+    private suspend fun atualizarAula() {
+        val sala = config.salaId ?: return
+        val vez = naNuvem { it.aulaDaVez(sala) } ?: run {
+            if (online) { _vez.value = null; _dados.value = null; jaSincronizou = true }
+            return
+        }
+        val d = naNuvem { it.aula(vez.aulaId) } ?: return
+        _vez.value = vez
+        _dados.value = d
+        jaSincronizou = true
+        if (d.status == StatusAula.FINALIZADA) encerradas.remove(d.id)
+        assinarFotos(d.participantes.mapNotNull { it.fotoCaminho })
+        val s = sessao
+        if (s != null && s.aulaId == d.id && s.estado.value.fase != FaseAula.FINALIZADA) {
+            sincronizarMotor(s, d)
+        } else if (d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && _tela.value == Tela.PreAula && s == null) {
+            abrirAulaReal(d) // a TV ligou no meio da aula: retoma
+        }
+    }
+
+    private suspend fun enviarFila() {
+        val r = repo ?: return
+        if (fila.pendentes == 0) return
+        try {
+            online = fila.enviar(r) || online
+        } catch (_: Exception) { }
+    }
+
+    private suspend fun enviarSinal() {
+        val receptor = config.receptorId ?: return
+        val lista = ble.dispositivos.value
+            .filter { it.sensor is IdSensor.Ble && agora() - it.ultimoSinalMs < 60_000 }
+            .map { SinalPulseira((it.sensor as IdSensor.Ble).endereco, it.bateriaPct) }
+        naNuvem { it.sinal(receptor, versao, lista) }
+    }
+
+    private suspend fun assinarFotos(caminhos: List<String>) {
+        if (agora() - urlsAssinadasEm > 50 * 60_000L) { urls.clear(); urlsAssinadasEm = agora() }
+        val faltam = caminhos.filter { it !in urls }.distinct()
+        if (faltam.isEmpty()) return
+        naNuvem { it.urlsDasFotos(faltam) }?.let { urls.putAll(it) }
+    }
+
+    private fun urlDe(caminho: String?): String? = caminho?.let { urls[it] }
+
+    fun atualizarAgora() {
+        viewModelScope.launch { atualizarAula() }
+    }
+
+    // ============================================================ pré-aula
+
+    private val hora = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Sao_Paulo"))
+    private fun hhmm(ms: Long) = hora.format(Instant.ofEpochMilli(ms))
+
+    private fun chaveBle(id: String) = "ble:${id.uppercase()}"
+
+    /** Pulseiras mandando sinal agora, pela chave do sensor. */
+    private fun ligadasAgora(): Map<String, DispositivoDetectado> {
+        val t = agora()
+        return ble.dispositivos.value.filter { it.conectado && t - it.ultimoSinalMs < 10_000 }.associateBy { it.sensor.chave }
+    }
+
+    private fun montarPreAula() {
+        val d = _dados.value
+        val vez = _vez.value
+        val ligadas = ligadasAgora()
+        val pulseiras = _pulseiras.value
+        val naAula = d?.participantes?.map { it.pulseiraNumero }?.toSet() ?: emptySet()
+        val receptorNome = config.receptorNome ?: "TV"
+        val rodape = buildString {
+            append(receptorNome)
+            append(if (online) " · online" else " · sem internet")
+            if (fila.pendentes > 0) append(" · ${fila.leiturasPendentes} batimentos a enviar")
+            append(" · $versao")
+        }
+        if (d == null || vez == null) {
+            _preAula.value = PreAulaUi(
+                situacao = if (!jaSincronizou) "Buscando a aula da vez…" else "Nenhuma aula agendada para esta sala agora.",
+                rodape = rodape,
+                alerta = if (!online) "Sem internet: a TV mostra a aula assim que a conexão voltar." else null,
+                carregando = !jaSincronizou,
+            )
+            return
+        }
+        val encerrada = d.id in encerradas
+        val situacao = when {
+            encerrada -> "Aula finalizada · enviando os resultados"
+            vez.estado == EstadoVez.EM_ANDAMENTO -> "Aula em andamento desde ${d.iniciadaEmMs?.let(::hhmm) ?: hhmm(d.inicioPrevistoMs)}"
+            vez.estado == EstadoVez.ABERTA -> "Começa às ${hhmm(d.inicioPrevistoMs)} · ${d.duracaoMin} min · vinculação aberta"
+            else -> "Começa às ${hhmm(d.inicioPrevistoMs)} · vinculação abre às ${vez.abreEmMs?.let(::hhmm) ?: "—"}"
+        }
+        val semAluna = pulseiras.filter { p ->
+            p.bleId != null && p.numero !in naAula && ligadas.containsKey(chaveBle(p.bleId!!))
+        }.map { it.numero }
+        _preAula.value = PreAulaUi(
+            titulo = "${d.tipo.nome} · ${hhmm(d.inicioPrevistoMs)}",
+            situacao = situacao,
+            zonaAlvo = d.tipo.zonaAlvo,
+            alunas = d.participantes.sortedBy { it.pulseiraNumero }.map { p ->
+                AlunaPreAula(
+                    numero = p.pulseiraNumero,
+                    nome = p.nome,
+                    fotoUrl = urlDe(p.fotoCaminho),
+                    comSinal = p.bleId?.let { ligadas.containsKey(chaveBle(it)) } == true,
+                    semId = p.bleId == null,
+                )
+            },
+            vagas = d.vagas,
+            pulseirasLivres = pulseiras.filter { it.ativa && it.numero !in naAula }.map { it.numero },
+            semAluna = semAluna,
+            podeIniciar = !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
+            podeAdicionar = !encerrada && d.status != StatusAula.FINALIZADA && online,
+            rodape = rodape,
+            alerta = when {
+                !online -> "Sem internet: a aula funciona normalmente e os dados são enviados depois."
+                fila.ultimoErro != null -> "Um envio foi recusado pelo servidor: ${fila.ultimoErro}"
+                else -> null
+            },
+        )
+    }
+
+    private fun montarAviso() {
+        val pend = fila.leiturasPendentes
+        _avisoAula.value = when {
+            !online && pend > 0 -> "Sem internet · $pend batimentos guardados na TV (envio automático)"
+            !online -> "Sem internet · a aula continua e os dados ficam guardados na TV"
+            else -> null
+        }
+    }
+
+    // ============================================================ aula real
+
+    fun iniciarAula() {
+        val d = _dados.value ?: return
+        val s = sessao
+        if (s != null && s.aulaId == d.id) { _tela.value = Tela.AulaReal(s, tituloDe(d)); return }
+        val nova = abrirAulaReal(d)
+        if (d.status != StatusAula.EM_ANDAMENTO) {
+            nova.iniciar()
+            viewModelScope.launch { enviarFila() }
+        }
+    }
+
+    private fun tituloDe(d: DadosAula) = "${d.tipo.nome} · ${hhmm(d.inicioPrevistoMs)}"
+
+    private fun abrirAulaReal(d: DadosAula): SessaoAula {
+        fecharEscopoTela()
+        escopoAula?.cancel()
+        val escopo = filho().also { escopoAula = it }
+        val numeroPorSensor: Map<IdSensor, Int> = _pulseiras.value.mapNotNull { p -> p.bleId?.let { IdSensor.Ble(it.uppercase()) as IdSensor to p.numero } }.toMap() +
+            d.participantes.mapNotNull { p -> p.bleId?.let { IdSensor.Ble(it) as IdSensor to p.pulseiraNumero } }
+        val s = SessaoAula(
+            escopo = escopo,
+            dados = d,
+            leituras = { leiturasBle },
+            numeroPorSensor = numeroPorSensor,
+            fila = fila,
+            receptorId = config.receptorId,
+            fotos = urls.toMap(),
+        )
+        noMotor.clear()
+        d.participantes.forEach { noMotor[it.participacaoId] = it.pulseiraNumero to it.bleId }
+        sessao = s
+        _tela.value = Tela.AulaReal(s, tituloDe(d))
+        return s
+    }
+
+    /** Alunas adicionadas (ou removidas, ou que trocaram de pulseira) pela gestão durante a aula. */
+    private fun sincronizarMotor(s: SessaoAula, d: DadosAula) {
+        val atuais = d.participantes.associateBy { it.participacaoId }
+        noMotor.keys.filter { it !in atuais }.forEach { id -> noMotor.remove(id)?.let { s.remover(it.first) } }
+        atuais.values.forEach { p -> colocarNoMotor(s, p) }
+    }
+
+    private fun colocarNoMotor(s: SessaoAula, p: ParticipanteNuvem) {
+        val atual = p.pulseiraNumero to p.bleId
+        val antes = noMotor[p.participacaoId]
+        if (antes == atual) return
+        if (antes != null && antes.first != p.pulseiraNumero) s.remover(antes.first)
+        s.adicionar(p, urlDe(p.fotoCaminho))
+        noMotor[p.participacaoId] = atual
+    }
+
+    fun finalizarAula() {
+        val s = sessao ?: return
+        encerradas.add(s.aulaId)
+        s.finalizar()
+        viewModelScope.launch {
+            delay(3_000) // o fim entra na fila depois que o motor fecha os totais
+            enviarFila()
+        }
+    }
+
+    /** "Próxima aula": fecha a aula finalizada e volta para a aula da vez. */
+    fun proximaAula() {
+        val escopo = escopoAula
+        sessao = null
+        noMotor.clear()
+        escopoAula = null
+        // Dá tempo de o fim da aula entrar na fila antes de desligar o motor.
+        viewModelScope.launch { delay(5_000); escopo?.cancel() }
+        _tela.value = Tela.PreAula
+        atualizarAgora()
+    }
+
+    // ===================================================== adicionar aluna
+
+    fun abrirAdicionarAluna() {
+        val d = _dados.value ?: return
+        _mensagem.value = null
+        _alunas.value = emptyList()
+        _tela.value = Tela.EscolherAluna
+        viewModelScope.launch {
+            val lista = naNuvem { it.alunasAtivas() }
+            if (lista == null) {
+                _mensagem.value = if (!online) "Sem internet: não dá para adicionar aluna agora." else "Não foi possível carregar as alunas."
+                return@launch
+            }
+            assinarFotos(lista.mapNotNull { it.fotoCaminho })
+            val ja = d.participantes.map { it.usuarioId }.toSet()
+            _alunas.value = lista.filter { it.id !in ja }.map { OpcaoAluna(it.id, it.nome, urlDe(it.fotoCaminho)) }
+        }
+    }
+
+    fun escolherAluna(a: OpcaoAluna) {
+        _mensagem.value = null
+        _tela.value = Tela.EscolherPulseira(a)
+        viewModelScope.launch { atualizarPulseiras() }
+    }
+
+    /** Pulseiras livres, as ligadas perto da TV primeiro (a de sinal mais forte no topo). */
+    fun opcoesPulseira(): List<OpcaoPulseira> {
+        val d = _dados.value
+        val ocupadas = d?.participantes?.map { it.pulseiraId }?.toSet() ?: emptySet()
+        val ligadas = ligadasAgora()
+        return _pulseiras.value.filter { it.ativa && it.id !in ocupadas }.map { p ->
+            val disp = p.bleId?.let { ligadas[chaveBle(it)] }
+            Triple(p, disp != null, disp?.rssiDbm ?: Int.MIN_VALUE)
+        }.sortedWith(compareByDescending<Triple<PulseiraNuvem, Boolean, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first.numero })
+            .map { (p, ligada, _) -> OpcaoPulseira(p.id, p.numero, ligada, semId = p.bleId == null) }
+    }
+
+    fun escolherPulseira(aluna: OpcaoAluna, p: OpcaoPulseira) {
+        val d = _dados.value ?: return
+        val r = repo ?: return
+        viewModelScope.launch {
+            try {
+                r.vincular(d.id, aluna.id, p.id)
+                online = true
+                val nova = r.aula(d.id)
+                _dados.value = nova
+                val s = sessao
+                if (s != null && s.aulaId == nova.id) {
+                    nova.participantes.firstOrNull { it.usuarioId == aluna.id }?.let { colocarNoMotor(s, it) }
+                    _tela.value = Tela.AulaReal(s, tituloDe(nova))
+                } else {
+                    _tela.value = Tela.PreAula
+                }
+            } catch (e: Exception) {
+                if (e is SemConexao) online = false
+                _mensagem.value = mensagemDe(e)
+            }
+        }
+    }
+
+    fun voltarDaEscolha() {
+        val s = sessao
+        _tela.value = if (s != null) Tela.AulaReal(s, _dados.value?.let(::tituloDe) ?: "") else Tela.PreAula
+    }
+
+    // ===================================================== teste de sinal
+
+    /** Número da pulseira cadastrada com este sensor. */
+    fun numeroDe(sensor: IdSensor): Int? =
+        (sensor as? IdSensor.Ble)?.let { s -> _pulseiras.value.firstOrNull { it.bleId?.uppercase() == s.endereco.uppercase() }?.numero }
+
+    val podeVincularBle: Boolean get() = cliente?.conectada == true
+
     fun irParaTesteSinal() {
-        val escopo = novoEscopo()
-        escopo.launch { leiturasBle.collect { } } // mantém a busca ligada enquanto a tela está aberta
+        val escopo = novoEscopoTela()
+        _mensagem.value = null
+        escopo.launch { atualizarPulseiras() }
         // Escolhe sozinho a primeira pulseira que mandar batimento.
         escopo.launch {
             ble.dispositivos.collect { lista ->
@@ -87,11 +602,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tela.value = Tela.TesteSinal
     }
 
+    fun abrirVincularBle(sensor: IdSensor) {
+        val b = sensor as? IdSensor.Ble ?: return
+        _mensagem.value = null
+        _tela.value = Tela.VincularBle(b)
+        viewModelScope.launch { atualizarPulseiras() }
+    }
+
+    fun opcoesVincularBle(sensor: IdSensor.Ble): List<OpcaoPulseira> =
+        _pulseiras.value.map { p ->
+            OpcaoPulseira(p.id, p.numero, ligada = p.bleId?.uppercase() == sensor.endereco.uppercase(), semId = p.bleId == null, idAtual = p.bleId)
+        }
+
+    /** Grava o ID Bluetooth na pulseira escolhida; tira de outra que estivesse com ele. */
+    fun vincularBle(sensor: IdSensor.Ble, p: OpcaoPulseira) {
+        val r = repo ?: return
+        val id = sensor.endereco.uppercase()
+        viewModelScope.launch {
+            try {
+                _pulseiras.value.filter { it.bleId?.uppercase() == id && it.id != p.id }.forEach { r.gravarBleId(it.id, null) }
+                r.gravarBleId(p.id, id)
+                atualizarPulseiras()
+                _tela.value = Tela.TesteSinal
+                _mensagem.value = "Pronto: este sensor agora é a pulseira ${p.numero}."
+            } catch (e: Exception) {
+                _mensagem.value = mensagemDe(e)
+            }
+        }
+    }
+
     fun selecionar(sensor: IdSensor) { _selecionado.value = sensor }
     fun mudarPerfil(p: PerfilTeste) { _perfil.value = p }
 
     fun abrirAulaSimulada() {
-        val escopo = novoEscopo()
+        val escopo = novoEscopoTela()
         val sim = SimulatedReceiver()
         val controlador = ControladorAula(escopo, sim, novaAula = {
             AulaAoVivo(
@@ -104,26 +648,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tela.value = Tela.Aula(comPulseira = false, controlador = controlador)
     }
 
-    /**
-     * Aula só com pulseiras reais: um card por pulseira Bluetooth conectada, sem
-     * simulador. A escolhida na lista é "Você" (pulseira 50); outras que estiverem
-     * conectadas entram como "Pulseira 51", "52"… com o mesmo perfil do teste.
-     */
+    /** Aula só com pulseiras reais, sem banco (teste). */
     fun abrirAulaComPulseira() {
         val escolhida = _selecionado.value ?: return
         val p = _perfil.value
         val perfil = PerfilFisiologico(p.idade, p.pesoKg, p.sexo, p.fcMax)
         val outras = ble.dispositivos.value.filter { it.conectado && it.sensor != escolhida }.map { it.sensor }
         val participantes = (listOf(escolhida) + outras).mapIndexed { i, sensor ->
+            val numero = numeroDe(sensor) ?: (NUMERO_PULSEIRA_TESTE + i)
             Participante(
-                numeroPulseira = NUMERO_PULSEIRA_TESTE + i,
+                numeroPulseira = numero,
                 sensor = sensor,
-                nome = if (i == 0) "Você" else "Pulseira ${NUMERO_PULSEIRA_TESTE + i}",
+                nome = if (i == 0) "Você" else "Pulseira $numero",
                 perfil = perfil,
             )
-        }
+        }.distinctBy { it.numeroPulseira }
         val numeroPorSensor = participantes.associate { it.sensor to it.numeroPulseira }
-        val escopo = novoEscopo()
+        val escopo = novoEscopoTela()
         val controlador = ControladorAula(
             escopo,
             leituras = { leiturasBle },
@@ -134,18 +675,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Botão "voltar" do controle/celular. */
     fun voltar() {
-        when (_tela.value) {
-            is Tela.Aula -> if ((_tela.value as Tela.Aula).comPulseira) irParaTesteSinal() else irParaInicio()
-            Tela.TesteSinal -> irParaInicio()
-            Tela.Inicio -> Unit
+        when (val t = _tela.value) {
+            is Tela.Aula -> if (t.comPulseira) irParaTesteSinal() else { fecharEscopoTela(); _tela.value = inicio() }
+            Tela.TesteSinal, Tela.Menu -> { fecharEscopoTela(); _tela.value = inicio() }
+            Tela.Configuracao -> if (pronta()) _tela.value = Tela.PreAula
+            is Tela.VincularBle -> _tela.value = Tela.TesteSinal
+            Tela.EscolherAluna -> voltarDaEscolha()
+            is Tela.EscolherPulseira -> { _mensagem.value = null; _tela.value = Tela.EscolherAluna }
+            is Tela.AulaReal -> if (t.sessao.estado.value.fase == FaseAula.FINALIZADA) proximaAula()
+            Tela.PreAula -> Unit
         }
+    }
+
+    val podeVoltar: Boolean get() = when (val t = _tela.value) {
+        Tela.PreAula -> false
+        Tela.Configuracao -> pronta()
+        is Tela.AulaReal -> t.sessao.estado.value.fase == FaseAula.FINALIZADA
+        else -> true
     }
 
     override fun onCleared() {
         escopoTela?.cancel()
+        escopoAula?.cancel()
     }
 
     companion object {
         const val NUMERO_PULSEIRA_TESTE = 50
+
+        fun mensagemDe(e: Throwable): String = when (e) {
+            is SemConexao -> "Sem conexão com o servidor. Confira a internet da TV."
+            is ErroSupabase -> e.mensagem.replaceFirstChar { it.uppercase() }
+            is NaoConectada -> "A TV não está conectada. Faça o login em Configurações."
+            else -> e.message ?: "Erro inesperado"
+        }
     }
 }

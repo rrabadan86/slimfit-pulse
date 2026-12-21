@@ -50,6 +50,12 @@ fun TelaAulaAoVivo(
     aoIniciar: () -> Unit,
     aoFinalizar: () -> Unit,
     aoNovaTurma: () -> Unit,
+    /** Aula real: botão para a professora colocar uma aluna atrasada. */
+    aoAdicionar: (() -> Unit)? = null,
+    rotuloFim: String = "Nova aula (simulador)",
+    /** Faixa discreta no rodapé, ex.: "Sem internet · 240 batimentos guardados na TV". */
+    aviso: String? = null,
+    dicaSemAluna: String = "vincule pelo app",
 ) {
     var confirmando by remember { mutableStateOf(false) }
     // "Finalizar aula?" automático 10 min após o previsto; "Continuar" adia até a próxima aula.
@@ -61,10 +67,11 @@ fun TelaAulaAoVivo(
             Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar)
-            if (estado.pulseirasSemAluna.isNotEmpty()) AvisoPulseirasSemAluna(estado.pulseirasSemAluna)
+            Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar, aoAdicionar = aoAdicionar)
+            if (estado.pulseirasSemAluna.isNotEmpty()) AvisoPulseirasSemAluna(estado.pulseirasSemAluna, dicaSemAluna)
             GradeCards(estado, Modifier.weight(1f))
             Legenda(estado.tipo.zonaAlvo)
+            if (aviso != null) Text(aviso, color = Cores.Alerta, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
         if (perguntar && estado.fase == FaseAula.AO_VIVO) {
             ConfirmarFinalizar(
@@ -73,7 +80,7 @@ fun TelaAulaAoVivo(
                 aoContinuar = { confirmando = false; adiouPergunta = true },
             )
         }
-        if (estado.fase == FaseAula.FINALIZADA) AulaFinalizada(estado, aoNovaTurma)
+        if (estado.fase == FaseAula.FINALIZADA) AulaFinalizada(estado, aoNovaTurma, rotuloFim)
     }
 }
 
@@ -84,6 +91,7 @@ private fun Cabecalho(
     aoIniciar: () -> Unit,
     aoFinalizar: () -> Unit,
     focoInicial: Boolean,
+    aoAdicionar: (() -> Unit)?,
 ) {
     val alvo = estado.tipo.zonaAlvo
     val foco = remember { FocusRequester() }
@@ -110,6 +118,7 @@ private fun Cabecalho(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
         ) {
+            if (aoAdicionar != null && estado.fase != FaseAula.FINALIZADA) BotaoTv("+ Aluna", aoAdicionar)
             Text(LayoutTv.cronometro(estado.decorridoMs), color = Cores.Texto, fontSize = 36.sp, fontWeight = FontWeight.Bold)
             when (estado.fase) {
                 FaseAula.AGUARDANDO -> BotaoTv("▶  Iniciar aula", aoIniciar, Modifier.focusRequester(foco), destaque = true)
@@ -121,13 +130,13 @@ private fun Cabecalho(
 }
 
 @Composable
-private fun AvisoPulseirasSemAluna(numeros: List<Int>) {
+private fun AvisoPulseirasSemAluna(numeros: List<Int>, dica: String) {
     val texto = if (numeros.size == 1) "Pulseira ${numeros[0]} ligada sem aluna" else "Pulseiras ${numeros.joinToString(", ")} ligadas sem aluna"
     Box(
         Modifier.fillMaxWidth().background(Cores.Alerta, RoundedCornerShape(10.dp)).padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("⚠  $texto — vincule pelo app", color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text("⚠  $texto — $dica", color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -204,9 +213,9 @@ private fun ConfirmarFinalizar(passouDoHorario: Boolean, aoConfirmar: () -> Unit
     }
 }
 
-/** Placeholder do fim de aula: o pódio animado (SPEC → Telas → 3) vem na fase 3. */
+/** Fim de aula simples: o pódio animado (SPEC → Telas → 3) vem numa próxima etapa. */
 @Composable
-private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit) {
+private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit, rotulo: String) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     val podio = estado.cards.sortedByDescending { it.pontos }.take(3)
@@ -222,6 +231,6 @@ private fun AulaFinalizada(estado: EstadoAula, aoNovaTurma: () -> Unit) {
                 color = Cores.Texto, fontSize = 22.sp, textAlign = TextAlign.Center,
             )
         }
-        BotaoTv("Nova aula (simulador)", aoNovaTurma, Modifier.focusRequester(foco), destaque = true)
+        BotaoTv(rotulo, aoNovaTurma, Modifier.focusRequester(foco), destaque = true)
     }
 }

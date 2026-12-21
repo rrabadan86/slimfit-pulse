@@ -106,6 +106,11 @@ fun TelaTesteSinal(
     aoResolver: () -> Unit,
     aoVoltar: () -> Unit,
     agoraMs: Long,
+    /** Número da pulseira cadastrada com este ID Bluetooth (D26), se houver. */
+    numeroDe: (IdSensor) -> Int? = { null },
+    /** "Vincular à pulseira nº…": null quando a TV não está conectada ao banco. */
+    aoVincular: ((IdSensor) -> Unit)? = null,
+    mensagem: String? = null,
 ) {
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -115,6 +120,11 @@ fun TelaTesteSinal(
                 BotaoTv("← Voltar", aoVoltar)
             }
             FaixaEstado(estado, aoResolver)
+            if (mensagem != null) {
+                Box(Modifier.fillMaxWidth().background(Cores.Ok, RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(mensagem, color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.weight(1.7f).fillMaxHeight()) {
                     if (dispositivos.isEmpty()) {
@@ -133,12 +143,17 @@ fun TelaTesteSinal(
                     } else {
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(dispositivos, key = { it.sensor.chave }) { d ->
-                                LinhaDispositivo(d, d.sensor == selecionado, perfil, agoraMs) { aoSelecionar(d.sensor) }
+                                LinhaDispositivo(d, numeroDe(d.sensor), d.sensor == selecionado, perfil, agoraMs) { aoSelecionar(d.sensor) }
                             }
                         }
                     }
                 }
-                PainelPerfil(perfil, aoMudarPerfil, podeAbrir = selecionado != null, aoAbrirAula = aoAbrirAula, modifier = Modifier.weight(1f).fillMaxHeight())
+                PainelPerfil(
+                    perfil, aoMudarPerfil, podeAbrir = selecionado != null, aoAbrirAula = aoAbrirAula,
+                    numeroSelecionado = selecionado?.let(numeroDe),
+                    aoVincular = if (aoVincular != null && selecionado is IdSensor.Ble) ({ aoVincular(selecionado) }) else null,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
             }
         }
     }
@@ -167,7 +182,7 @@ private fun FaixaEstado(estado: EstadoReceptor, aoResolver: () -> Unit) {
 }
 
 @Composable
-private fun LinhaDispositivo(d: DispositivoDetectado, selecionado: Boolean, perfil: PerfilTeste, agoraMs: Long, aoClicar: () -> Unit) {
+private fun LinhaDispositivo(d: DispositivoDetectado, numero: Int?, selecionado: Boolean, perfil: PerfilTeste, agoraMs: Long, aoClicar: () -> Unit) {
     val atrasado = agoraMs - d.ultimoSinalMs > 5_000
     val bpm = d.bpm?.takeIf { it > 0 && !atrasado }
     val zona = bpm?.let { Zona.porPercentual(Fisiologia.percentual(it, perfil.fcMax)) }
@@ -182,7 +197,14 @@ private fun LinhaDispositivo(d: DispositivoDetectado, selecionado: Boolean, perf
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(d.nome ?: "Pulseira sem nome", color = Cores.Texto, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (numero != null) {
+                    Box(Modifier.background(Cores.Rosa, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("Pulseira $numero", color = Cores.Fundo, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+                Text(d.nome ?: "Pulseira sem nome", color = Cores.Texto, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
             Text((d.sensor as? IdSensor.Ble)?.endereco ?: d.sensor.chave, color = Cores.TextoSuave, fontSize = 14.sp)
             val situacao = when {
                 !d.conectado -> "conectando…"
@@ -215,6 +237,8 @@ private fun PainelPerfil(
     aoMudar: (PerfilTeste) -> Unit,
     podeAbrir: Boolean,
     aoAbrirAula: () -> Unit,
+    numeroSelecionado: Int?,
+    aoVincular: (() -> Unit)?,
     modifier: Modifier,
 ) {
     Column(
@@ -236,6 +260,12 @@ private fun PainelPerfil(
         }
         Text("FC máx (Tanaka): ${perfil.fcMax} bpm", color = Cores.Texto, fontSize = 17.sp)
         Box(Modifier.weight(1f))
+        if (aoVincular != null) {
+            BotaoTv(
+                if (numeroSelecionado != null) "Trocar número (é a $numeroSelecionado)" else "Vincular à pulseira nº…",
+                aoVincular, Modifier.fillMaxWidth(),
+            )
+        }
         Text(
             if (podeAbrir) "Abre a aula só com as pulseiras reais: um card para cada uma conectada." else "Toque numa pulseira da lista para escolher.",
             color = Cores.TextoSuave, fontSize = 14.sp,

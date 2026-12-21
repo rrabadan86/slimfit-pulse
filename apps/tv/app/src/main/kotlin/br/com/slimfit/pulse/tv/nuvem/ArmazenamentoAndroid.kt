@@ -1,0 +1,87 @@
+package br.com.slimfit.pulse.tv.nuvem
+
+import android.content.Context
+import br.com.slimfit.pulse.nuvem.ArmazenamentoFila
+import br.com.slimfit.pulse.nuvem.ArmazenamentoSessao
+import br.com.slimfit.pulse.nuvem.Sessao
+import java.io.File
+
+/** Login da TV guardado no aparelho (fica conectada mesmo depois de desligar). */
+class SessaoAndroid(context: Context) : ArmazenamentoSessao {
+    private val prefs = context.getSharedPreferences("sessao", Context.MODE_PRIVATE)
+    @Volatile private var cache: Sessao? = null
+    @Volatile private var lida = false
+
+    override fun ler(): Sessao? {
+        if (lida) return cache
+        synchronized(this) {
+            if (!lida) {
+                cache = prefs.getString("acesso", null)?.let { acesso ->
+                    Sessao(
+                        tokenAcesso = acesso,
+                        tokenRenovacao = prefs.getString("renovacao", null) ?: return@let null,
+                        expiraEmMs = prefs.getLong("expira", 0),
+                        usuarioAuthId = prefs.getString("uid", null) ?: return@let null,
+                        email = prefs.getString("email", "") ?: "",
+                    )
+                }
+                lida = true
+            }
+        }
+        return cache
+    }
+
+    override fun gravar(sessao: Sessao?) {
+        synchronized(this) {
+            cache = sessao
+            lida = true
+            prefs.edit().apply {
+                if (sessao == null) clear() else {
+                    putString("acesso", sessao.tokenAcesso)
+                    putString("renovacao", sessao.tokenRenovacao)
+                    putLong("expira", sessao.expiraEmMs)
+                    putString("uid", sessao.usuarioAuthId)
+                    putString("email", sessao.email)
+                }
+            }.commit()
+        }
+    }
+}
+
+/** Fila offline em arquivo: sobrevive a quedas de energia no meio da aula. */
+class FilaEmArquivo(context: Context) : ArmazenamentoFila {
+    private val arquivo = File(context.filesDir, "fila.json")
+    private val temporario = File(context.filesDir, "fila.json.tmp")
+
+    override fun ler(): String? = runCatching { arquivo.takeIf { it.exists() }?.readText() }.getOrNull()
+
+    override fun gravar(conteudo: String) {
+        // Grava num temporário e troca, para nunca ficar com um arquivo pela metade.
+        runCatching {
+            temporario.writeText(conteudo)
+            if (!temporario.renameTo(arquivo)) {
+                arquivo.writeText(conteudo)
+                temporario.delete()
+            }
+        }
+    }
+}
+
+/** Configuração da TV: qual receptor (TV/sala) ela é. */
+class ConfigTv(context: Context) {
+    private val prefs = context.getSharedPreferences("config", Context.MODE_PRIVATE)
+
+    var receptorId: String?
+        get() = prefs.getString("receptor_id", null)
+        set(v) { prefs.edit().putString("receptor_id", v).apply() }
+
+    var salaId: String?
+        get() = prefs.getString("sala_id", null)
+        set(v) { prefs.edit().putString("sala_id", v).apply() }
+
+    var receptorNome: String?
+        get() = prefs.getString("receptor_nome", null)
+        set(v) { prefs.edit().putString("receptor_nome", v).apply() }
+
+    fun limpar() = prefs.edit().clear().apply()
+}

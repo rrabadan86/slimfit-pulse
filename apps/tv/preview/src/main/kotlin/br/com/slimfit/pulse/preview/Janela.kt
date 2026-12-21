@@ -29,6 +29,6 @@ fun main() = application {
             })
         }
         val estado by controlador.estado.collectAsState()
-        TelaAulaAoVivo(estado, "SlimFit · 09:30", controlador::iniciar, controlador::finalizar, controlador::novaTurma)
+        TelaAulaAoVivo(estado, "SlimFit · 09:30", { controlador.iniciar() }, controlador::finalizar, controlador::novaTurma)
     }
 }

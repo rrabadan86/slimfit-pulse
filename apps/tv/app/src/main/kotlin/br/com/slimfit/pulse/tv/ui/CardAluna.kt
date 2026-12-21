@@ -102,10 +102,7 @@ private fun FaixaSuperior(card: EstadoCard, corZona: Color) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Foto entra quando houver carregamento de imagem (fase 3); por ora, iniciais.
-        Box(Modifier.size(32.dp).clip(CircleShape).background(corZona), contentAlignment = Alignment.Center) {
-            Text(card.iniciais, color = Cores.Fundo, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-        }
+        AvatarTv(card.nome, card.fotoUrl, 32.dp, corZona)
         Text(
             card.primeiroNome, color = Cores.Texto, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),

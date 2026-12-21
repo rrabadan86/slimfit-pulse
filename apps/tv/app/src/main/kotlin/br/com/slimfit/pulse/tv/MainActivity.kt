@@ -12,6 +12,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -24,7 +26,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver.Impedimento
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
-import br.com.slimfit.pulse.tv.ui.TelaInicio
+import br.com.slimfit.pulse.tv.ui.LocalFotos
+import br.com.slimfit.pulse.tv.ui.TelaConfiguracao
+import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
+import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
+import br.com.slimfit.pulse.tv.ui.TelaMenu
+import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import kotlinx.coroutines.delay
 
@@ -50,43 +57,121 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val tela by vm.tela.collectAsStateWithLifecycle()
-            BackHandler(enabled = tela != Tela.Inicio) { vm.voltar() }
-            when (val t = tela) {
-                Tela.Inicio -> TelaInicio(
-                    aoSimulador = vm::abrirAulaSimulada,
+            val fotos = vm.fotos
+            CompositionLocalProvider(LocalFotos provides { url -> fotos?.foto(url) }) {
+                Conteudo(tela)
+            }
+        }
+        // A TV procura as pulseiras desde o começo: pede permissão e Bluetooth ligado.
+        resolverBluetooth()
+    }
+
+    @Composable
+    private fun Conteudo(tela: Tela) {
+        BackHandler(enabled = tela != Tela.PreAula) { vm.voltar() }
+        val mensagem by vm.mensagem.collectAsStateWithLifecycle()
+        when (tela) {
+            Tela.PreAula -> {
+                val ui by vm.preAula.collectAsStateWithLifecycle()
+                TelaPreAula(ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoMenu = vm::abrirMenu)
+            }
+            Tela.Menu -> TelaMenu(
+                aoConfiguracoes = vm::abrirConfiguracao,
+                aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
+                aoSimulador = vm::abrirAulaSimulada,
+                aoVoltar = vm::voltar,
+                versao = vm.versao,
+            )
+            Tela.Configuracao -> {
+                val ui by vm.configuracao.collectAsStateWithLifecycle()
+                TelaConfiguracao(
+                    ui = ui,
+                    aoEntrar = vm::entrar,
+                    aoEscolherReceptor = vm::escolherReceptor,
+                    aoSair = vm::sair,
                     aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
-                    versao = "versão de testes ${BuildConfig.VERSION_NAME}",
+                    aoSimulador = vm::abrirAulaSimulada,
+                    aoVoltar = if (vm.podeVoltar) vm::voltar else null,
                 )
-                Tela.TesteSinal -> {
-                    val estado by vm.estadoBle.collectAsStateWithLifecycle()
-                    val dispositivos by vm.dispositivos.collectAsStateWithLifecycle()
-                    val selecionado by vm.selecionado.collectAsStateWithLifecycle()
-                    val perfil by vm.perfil.collectAsStateWithLifecycle()
-                    var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                    LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
-                    TelaTesteSinal(
-                        estado = estado,
-                        dispositivos = dispositivos,
-                        selecionado = selecionado,
-                        perfil = perfil,
-                        aoSelecionar = vm::selecionar,
-                        aoMudarPerfil = vm::mudarPerfil,
-                        aoAbrirAula = vm::abrirAulaComPulseira,
-                        aoResolver = ::resolverBluetooth,
-                        aoVoltar = vm::voltar,
-                        agoraMs = agora,
-                    )
-                }
-                is Tela.Aula -> {
-                    val estado by t.controlador.estado.collectAsStateWithLifecycle()
-                    TelaAulaAoVivo(
-                        estado = estado,
-                        titulo = if (t.comPulseira) "${estado.tipo.nome} · pulseiras reais" else "${estado.tipo.nome} · simulador",
-                        aoIniciar = t.controlador::iniciar,
-                        aoFinalizar = t.controlador::finalizar,
-                        aoNovaTurma = t.controlador::novaTurma,
-                    )
-                }
+            }
+            Tela.TesteSinal -> {
+                val estado by vm.estadoBle.collectAsStateWithLifecycle()
+                val dispositivos by vm.dispositivos.collectAsStateWithLifecycle()
+                val selecionado by vm.selecionado.collectAsStateWithLifecycle()
+                val perfil by vm.perfil.collectAsStateWithLifecycle()
+                var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                TelaTesteSinal(
+                    estado = estado,
+                    dispositivos = dispositivos,
+                    selecionado = selecionado,
+                    perfil = perfil,
+                    aoSelecionar = vm::selecionar,
+                    aoMudarPerfil = vm::mudarPerfil,
+                    aoAbrirAula = vm::abrirAulaComPulseira,
+                    aoResolver = ::resolverBluetooth,
+                    aoVoltar = vm::voltar,
+                    agoraMs = agora,
+                    numeroDe = vm::numeroDe,
+                    aoVincular = if (vm.podeVincularBle) vm::abrirVincularBle else null,
+                    mensagem = mensagem,
+                )
+            }
+            is Tela.VincularBle -> {
+                // Recalcula a cada segundo (cadastro e sinal mudam).
+                var agora by remember { mutableLongStateOf(0L) }
+                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                val opcoes = remember(agora) { vm.opcoesVincularBle(tela.sensor) }
+                TelaEscolherPulseira(
+                    titulo = "Vincular sensor à pulseira nº…",
+                    dica = "Sensor ${tela.sensor.endereco}. Escolha o número escrito na pulseira. Se outra pulseira tinha este sensor, ela fica sem ID.",
+                    opcoes = opcoes,
+                    mensagem = mensagem,
+                    aoEscolher = { vm.vincularBle(tela.sensor, it) },
+                    aoVoltar = vm::voltar,
+                )
+            }
+            Tela.EscolherAluna -> {
+                val alunas by vm.alunas.collectAsStateWithLifecycle()
+                TelaEscolherAluna(alunas, mensagem, aoEscolher = vm::escolherAluna, aoVoltar = vm::voltar)
+            }
+            is Tela.EscolherPulseira -> {
+                var agora by remember { mutableLongStateOf(0L) }
+                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                val opcoes = remember(agora) { vm.opcoesPulseira() }
+                TelaEscolherPulseira(
+                    titulo = "Pulseira para ${tela.aluna.nome.substringBefore(' ')}",
+                    dica = "A pulseira ligada mais perto da TV aparece primeiro. Coloque a pulseira na aluna e escolha o número.",
+                    opcoes = opcoes,
+                    mensagem = mensagem,
+                    aoEscolher = { vm.escolherPulseira(tela.aluna, it) },
+                    aoVoltar = vm::voltar,
+                )
+            }
+            is Tela.AulaReal -> {
+                val estado by tela.sessao.estado.collectAsStateWithLifecycle()
+                val aviso by vm.avisoAula.collectAsStateWithLifecycle()
+                TelaAulaAoVivo(
+                    estado = estado,
+                    titulo = tela.titulo,
+                    aoIniciar = vm::iniciarAula,
+                    aoFinalizar = vm::finalizarAula,
+                    aoNovaTurma = vm::proximaAula,
+                    aoAdicionar = vm::abrirAdicionarAluna,
+                    rotuloFim = "Próxima aula",
+                    aviso = aviso,
+                    dicaSemAluna = "adicione a aluna",
+                )
+            }
+            is Tela.Aula -> {
+                val estado by tela.controlador.estado.collectAsStateWithLifecycle()
+                TelaAulaAoVivo(
+                    estado = estado,
+                    titulo = if (tela.comPulseira) "${estado.tipo.nome} · pulseiras reais" else "${estado.tipo.nome} · simulador",
+                    aoIniciar = { tela.controlador.iniciar() },
+                    aoFinalizar = tela.controlador::finalizar,
+                    aoNovaTurma = tela.controlador::novaTurma,
+                )
             }
         }
     }
