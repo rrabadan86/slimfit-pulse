@@ -6,6 +6,7 @@ import br.com.slimfit.pulse.dominio.ParametrosLimpeza
 import br.com.slimfit.pulse.dominio.PerfilFisiologico
 import br.com.slimfit.pulse.dominio.TipoAula
 import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.receiver.DescobertaBle
 import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.receiver.LeituraPulseira
 
@@ -207,13 +208,7 @@ class AulaAoVivo(
             segundosPorZona = a.segundosPorZona.toMap(),
             historicoPct = a.historico.toList(),
             bateriaPct = a.bateria,
-            sinal = when {
-                bpm == null -> 0
-                a.rssi == null -> 3
-                a.rssi!! >= -70 -> 3
-                a.rssi!! >= -82 -> 2
-                else -> 1
-            },
+            sinal = if (bpm == null) 0 else DescobertaBle.barrasSinal(a.rssi),
             alerta = a.segundosAcima95 > 120,
         )
     }

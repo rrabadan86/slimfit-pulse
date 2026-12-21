@@ -8,9 +8,11 @@ import kotlinx.coroutines.flow.flow
 
 /*
  * Stubs documentados dos receptores reais. As implementações dependem de APIs
- * Android (Bluetooth, USB host, binding de serviço) e por isso serão escritas no
- * módulo :app, mantendo estes nomes e este contrato. Até lá, cada stub se declara
- * indisponível e `leituras()` falha com NotImplementedError.
+ * Android (Bluetooth, USB host, binding de serviço) e por isso ficam no módulo :app,
+ * com este mesmo contrato. O BLE já está implementado em
+ * `apps/tv/app/.../receiver/android/AndroidBleHeartRateReceiver.kt`; este stub fica
+ * só para a JVM (pré-visualização e testes). Os de ANT+ continuam indisponíveis e
+ * `leituras()` falha com NotImplementedError.
  */
 
 private fun naoImplementado(nome: String): Flow<LeituraPulseira> = flow {
@@ -20,14 +22,15 @@ private fun naoImplementado(nome: String): Flow<LeituraPulseira> = flow {
 /**
  * Bluetooth LE, perfil padrão Heart Rate (serviço 0x180D) — como a TV box recebe hoje.
  *
- * Plano:
+ * Implementação real: `AndroidBleHeartRateReceiver` no módulo :app. Roteiro seguido:
  * 1. Permissões: BLUETOOTH_SCAN + BLUETOOTH_CONNECT (Android 12+) ou ACCESS_FINE_LOCATION (≤ 11).
- * 2. `BluetoothLeScanner.startScan` com `ScanFilter` no UUID 0000180D-0000-1000-8000-00805F9B34FB.
- * 3. Para cada pulseira cadastrada (`pulseiras.ble_id`), `connectGatt(autoConnect = true)`,
+ * 2. `BluetoothLeScanner.startScan` sem filtro de hardware; aceita quem anuncia 0x180D ou tem
+ *    nome conhecido ([DescobertaBle.pareceMonitorCardiaco]) — algumas pulseiras não anunciam o UUID.
+ * 3. Para cada pulseira (no futuro, só as cadastradas em `pulseiras.ble_id`), `connectGatt`,
  *    habilitar notificações em 0x2A37 (descritor CCCD 0x2902) e ler a bateria em 0x180F/0x2A19.
  * 4. Cada notificação → [Protocolos.decodificarHeartRateMeasurement] → [LeituraPulseira]
  *    com `rssiDbm` de `readRemoteRssi`.
- * 5. Reconectar com backoff ao perder a conexão. Limite prático: ~7–9 conexões GATT
+ * 5. Reconectar quando a pulseira volta a anunciar. Limite prático: ~7–9 conexões GATT
  *    simultâneas por chip — testar na TV box Intelbras (fase 1 da SPEC).
  */
 class BleHeartRateReceiver : HeartRateReceiver {
