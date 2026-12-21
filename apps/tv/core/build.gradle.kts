@@ -1,5 +1,5 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    id("org.jetbrains.kotlin.jvm")
 }
 
 // Bytecode 17 (compatível com o app Android); compila com qualquer JDK 17+.

@@ -29,6 +29,8 @@ rootProject.name = "slimfit-pulse-tv"
 
 // Núcleo em Kotlin puro: receptores, simulador e regras. Testa sem Android SDK.
 include(":core")
+// Pré-visualização da tela em Compose Desktop (mesmos composables do app), sem TV nem SDK.
+include(":preview")
 
 // O app Android só entra quando há Android SDK, para que `:core:test` rode em qualquer máquina.
 val temSdk = System.getenv("ANDROID_HOME") != null ||

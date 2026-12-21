@@ -90,10 +90,30 @@ pnpm --filter @slimfit/shared test
 
 ### 7. App da TV
 
-Testes do núcleo (só JDK 17, sem Android SDK):
+Módulos em `apps/tv`:
+
+| Módulo | O que é | Precisa de Android SDK? |
+| --- | --- | --- |
+| `:core` | Kotlin puro: `HeartRateReceiver`, `SimulatedReceiver`, stubs BLE/ANT+, motor da aula, regras | não |
+| `:preview` | A mesma tela em Compose Desktop, ligada ao simulador | não |
+| `:app` | O APK da TV box (entra no build só quando há SDK) | sim |
+
+Testes do núcleo (só JDK 17+):
 
 ```bash
 cd apps/tv && ./gradlew :core:test
+```
+
+Ver a tela "Aula ao vivo" no computador, sem TV (janela 1280×720; Tab/Enter fazem o papel do D-pad):
+
+```bash
+cd apps/tv && ./gradlew :preview:run
+```
+
+Gerar capturas PNG da tela (720p, 1080p, 4 alunas) em `apps/tv/preview/build/capturas`:
+
+```bash
+cd apps/tv && ./gradlew :preview:capturar
 ```
 
 APK de debug (precisa do Android SDK; defina `sdk.dir` em `apps/tv/local.properties` ou `ANDROID_HOME`):
@@ -109,8 +129,9 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 ```
 
 O app abre direto na tela "Aula ao vivo" usando o **receptor simulado** (9 alunas
-fictícias). Os receptores Bluetooth e ANT+ ainda são stubs documentados em
-`apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/`.
+fictícias nas pulseiras 40–48; a 49 liga sozinha entre 20 s e 80 s para mostrar o
+aviso "Pulseira 49 ligada sem aluna"). Os receptores Bluetooth e ANT+ ainda são
+stubs documentados em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`.
 
 ## Segurança e dados
 

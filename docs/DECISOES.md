@@ -84,3 +84,25 @@ impede duas aulas `em_andamento` na mesma sala.
 `gerar_aulas(academia, de, até)` cria as aulas (idempotente) copiando sala, tipo,
 início previsto (no fuso da academia) e duração. Mudar a grade não reescreve
 aulas já geradas.
+
+### D15. Tela da TV compartilhada com uma prévia em Compose Desktop
+Os composables da TV (`apps/tv/app/src/main/kotlin/.../tv/ui`) não usam APIs
+Android, e o módulo `:preview` os compila também para desktop. Assim a tela pode
+ser revisada no computador (`:preview:run` / `:preview:capturar`) sem TV box nem
+Android SDK. Regras: nada de `android.*` nem `R.` dentro de `tv/ui`.
+A tela é desenhada numa prancheta de 1280×720 dp (as medidas do mockup) e a
+densidade é ajustada para ocupar a TV inteira em qualquer resolução.
+
+### D16. Fontes do mockup ainda não embutidas
+O mockup usa Inter e Space Grotesk; por ora a TV usa a fonte padrão do sistema.
+Embutir as fontes (licença OFL) fica para a próxima iteração visual.
+
+### D17. Card da TV: detalhes não especificados
+- Sem sinal há mais de 10 s: card cinza "SEM SINAL · Aproxime-se da TV".
+- Alerta >95% por 2 min: borda amarela grossa e faixa superior vermelha com "ATENÇÃO >95%".
+- Bateria e sinal ficam vermelhos só com bateria ≤ 20% ou sinal fraco/ausente.
+- Tendência: média dos últimos 5 s contra os 5 s anteriores (±2 bpm = estável).
+- Mini gráfico: % da FC máx a cada 10 s nos últimos 5 min.
+- Grade: 1 aluna → 1 coluna; 2–4 → 2; 5–9 → 3; 10+ → 4. O conteúdo do card escala com o espaço.
+- "Finalizar aula" pede confirmação (evita toque acidental no controle remoto).
+- Fim de aula: por enquanto um resumo simples com os 3 primeiros; a apresentação do pódio é fase 3.
