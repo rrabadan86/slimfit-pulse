@@ -205,9 +205,11 @@ com SDK.
   numa fila gravada no aparelho e são enviados na ordem quando houver internet. Erro de regra do
   banco descarta a operação para não travar a fila. Aula finalizada com o fim ainda na fila não
   reabre sozinha.
-- Se a TV **reiniciar no meio da aula**, ela retoma o cronômetro pelo horário de início do banco,
-  mas pontos e calorias recomeçam a contar dali (o motor não reconstrói o acumulado). Os
-  batimentos já enviados ficam no banco.
+- Se a TV **reiniciar no meio da aula** (pedido do Rodrigo): a cada 10 s ela grava no aparelho
+  os totais de cada aluna (pontos, calorias, minutos por zona, gráfico). Ao religar, retoma o
+  cronômetro pelo horário de início do banco e soma esses totais: perde no máximo os 10 s antes
+  de desligar. O tempo com a TV desligada não conta (não havia leitura). Se a aula for retomada
+  em **outra** TV, os totais começam do zero ali.
 - Sincronia: aula da vez a cada 20 s, fila a cada 10 s, sinal de vida e bateria das pulseiras a
   cada 30 s, cadastro das pulseiras a cada 2 min.
 - **Vincular ID Bluetooth pela TV** (Teste de sinal → "Vincular à pulseira nº…"): grava o

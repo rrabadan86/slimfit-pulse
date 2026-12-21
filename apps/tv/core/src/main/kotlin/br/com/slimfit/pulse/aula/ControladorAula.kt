@@ -58,6 +58,7 @@ class ControladorAula(
     fun finalizar() = acao { if (it.estado(relogio()).fase == FaseAula.AO_VIVO) it.finalizar(relogio()) }
     fun adicionar(p: Participante) = acao { it.adicionar(p) }
     fun remover(numeroPulseira: Int) = acao { it.remover(numeroPulseira) }
+    fun restaurar(totais: Map<Int, TotaisAluna>) = acao { a -> totais.forEach { (n, t) -> a.restaurar(n, t) } }
 
     /** Descarta a aula atual e volta para "aguardando" (usado no simulador). */
     fun novaTurma() = acao { aula = novaAula() }

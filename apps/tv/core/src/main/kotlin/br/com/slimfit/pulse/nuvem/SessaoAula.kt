@@ -5,6 +5,8 @@ import br.com.slimfit.pulse.aula.ControladorAula
 import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.aula.Participante
+import br.com.slimfit.pulse.aula.TotaisAluna
+import br.com.slimfit.pulse.aula.totais
 import br.com.slimfit.pulse.dominio.Fisiologia
 import br.com.slimfit.pulse.dominio.PerfilFisiologico
 import br.com.slimfit.pulse.dominio.Sexo
@@ -20,6 +22,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneId
@@ -81,6 +90,9 @@ class SessaoAula(
     private val intervaloEnvioMs: Long = 15_000,
     /** Trilho do motor (nos testes, o dispatcher de teste). */
     trilho: CoroutineDispatcher? = null,
+    /** Onde guardar os totais das alunas, para retomar se a TV reiniciar no meio da aula. */
+    private val totais: ArmazenamentoFila? = null,
+    private val intervaloTotaisMs: Long = 10_000,
 ) {
     val aulaId: String = dados.id
     private val participacaoPorNumero = dados.participantes.associate { it.pulseiraNumero to it.participacaoId }.toMutableMap()
@@ -105,15 +117,23 @@ class SessaoAula(
     private val buffer = mutableListOf<LeituraNuvem>()
 
     init {
-        if (dados.status == StatusAula.EM_ANDAMENTO) controlador.iniciar(dados.iniciadaEmMs ?: relogio())
+        if (dados.status == StatusAula.EM_ANDAMENTO) {
+            controlador.iniciar(dados.iniciadaEmMs ?: relogio())
+            retomarTotais()
+        }
         escopo.launch {
             var ultimoEnvio = relogio()
+            var ultimosTotais = relogio()
             while (isActive) {
                 delay(intervaloLeituraMs)
                 coletar()
                 if (relogio() - ultimoEnvio >= intervaloEnvioMs) {
                     descarregar()
                     ultimoEnvio = relogio()
+                }
+                if (relogio() - ultimosTotais >= intervaloTotaisMs) {
+                    guardarTotais()
+                    ultimosTotais = relogio()
                 }
             }
         }
@@ -138,6 +158,7 @@ class SessaoAula(
                 e = controlador.estado.value
             }
             descarregar()
+            totais?.gravar("")
             fila.adicionar(Operacao.Finalizar(aulaId, agora, e.resultados(synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() })))
         }
     }
@@ -154,6 +175,53 @@ class SessaoAula(
     fun remover(numeroPulseira: Int) {
         synchronized(participacaoPorNumero) { participacaoPorNumero.remove(numeroPulseira) }
         controlador.remover(numeroPulseira)
+    }
+
+    /** Grava os totais de cada aluna (por participação) enquanto a aula está ao vivo. */
+    private fun guardarTotais() {
+        val arq = totais ?: return
+        val e = controlador.estado.value
+        if (e.fase != FaseAula.AO_VIVO) return
+        val mapa = synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() }
+        val json = buildJsonObject {
+            put("aula", aulaId)
+            put("ms", relogio())
+            put("alunas", buildJsonObject {
+                e.cards.forEach { c ->
+                    val id = mapa[c.numeroPulseira] ?: return@forEach
+                    val t = c.totais()
+                    put(id, buildJsonObject {
+                        put("cal", t.calorias); put("pts", t.pontos)
+                        put("alvo", t.segundosAlvo); put("ativos", t.segundosAtivos)
+                        put("zonas", buildJsonObject { t.segundosPorZona.forEach { (z, seg) -> put(z.name, seg) } })
+                        put("hist", buildJsonArray { t.historicoPct.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } })
+                    })
+                }
+            })
+        }
+        arq.gravar(json.toString())
+    }
+
+    /** TV religou no meio da aula: soma o que já tinha contado antes de desligar. */
+    private fun retomarTotais() {
+        val texto = totais?.ler()?.takeIf { it.isNotBlank() } ?: return
+        val raiz = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(texto).obj }.getOrNull() ?: return
+        if (raiz.texto("aula") != aulaId) return
+        val numeroPorParticipacao = synchronized(participacaoPorNumero) { participacaoPorNumero.entries.associate { it.value to it.key } }
+        val alunas = raiz.objeto("alunas") ?: return
+        val restaurar = alunas.mapNotNull { (id, v) ->
+            val numero = numeroPorParticipacao[id] ?: return@mapNotNull null
+            val o = v as? JsonObject ?: return@mapNotNull null
+            numero to TotaisAluna(
+                calorias = o.numero("cal") ?: 0.0,
+                pontos = o.numero("pts") ?: 0.0,
+                segundosAlvo = o.inteiro("alvo") ?: 0,
+                segundosAtivos = o.inteiro("ativos") ?: 0,
+                segundosPorZona = Zona.entries.associateWith { z -> o.objeto("zonas")?.inteiro(z.name) ?: 0 },
+                historicoPct = o.lista("hist").map { (it as? JsonPrimitive)?.doubleOrNull },
+            )
+        }.toMap()
+        if (restaurar.isNotEmpty()) controlador.restaurar(restaurar)
     }
 
     private fun coletar() {

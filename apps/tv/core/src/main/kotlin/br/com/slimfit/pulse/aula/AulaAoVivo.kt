@@ -67,6 +67,18 @@ data class EstadoAula(
     val perguntarFinalizar: Boolean,
 )
 
+/** Totais de uma aluna, para guardar no aparelho e retomar se a TV reiniciar. */
+data class TotaisAluna(
+    val calorias: Double,
+    val pontos: Double,
+    val segundosAlvo: Int,
+    val segundosAtivos: Int,
+    val segundosPorZona: Map<Zona, Int>,
+    val historicoPct: List<Double?> = emptyList(),
+)
+
+fun EstadoCard.totais() = TotaisAluna(calorias, pontos, segundosAlvo, segundosAtivos, segundosPorZona, historicoPct)
+
 /**
  * Motor da aula ao vivo. Recebe leituras de qualquer receptor, limpa os dados,
  * acumula pontos/calorias/minutos segundo a segundo enquanto a aula está ao vivo
@@ -135,6 +147,18 @@ class AulaAoVivo(
     }
 
     val numeros: List<Int> get() = participantes.map { it.numeroPulseira }
+
+    /** Retoma os totais guardados (TV reiniciou no meio da aula). Só soma ao que já contou. */
+    fun restaurar(numeroPulseira: Int, t: TotaisAluna) {
+        val p = participantes.firstOrNull { it.numeroPulseira == numeroPulseira } ?: return
+        val a = porSensor[p.sensor] ?: return
+        a.calorias += t.calorias
+        a.pontos += t.pontos
+        a.segundosAlvo += t.segundosAlvo
+        a.segundosAtivos += t.segundosAtivos
+        t.segundosPorZona.forEach { (z, seg) -> a.segundosPorZona[z] = a.segundosPorZona.getValue(z) + seg }
+        if (a.historico.isEmpty()) t.historicoPct.takeLast(PONTOS_HISTORICO).forEach { a.historico.addLast(it) }
+    }
 
     fun iniciar(agoraMs: Long) {
         check(fase == FaseAula.AGUARDANDO) { "aula já iniciada" }

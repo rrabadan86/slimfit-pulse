@@ -102,4 +102,49 @@ class SessaoAulaTest {
         assertEquals(listOf(43, 47), s.estado.value.cards.map { it.numeroPulseira })
         escopo.cancel()
     }
+
+    @Test fun `TV reiniciada no meio da aula continua os pontos de onde parou`() {
+        val guardado = FilaEmMemoria()
+        // 1ª vida da TV: 2 min de aula na Z4.
+        val e1 = TestScope(StandardTestDispatcher())
+        val s1 = SessaoAula(
+            e1, dados(), { leituras(e1) }, emptyMap(), FilaOffline(FilaEmMemoria()), null,
+            relogio = { inicio + e1.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22),
+            trilho = StandardTestDispatcher(e1.testScheduler), totais = guardado,
+        )
+        e1.runCurrent()
+        s1.iniciar()
+        e1.advanceTimeBy(120_500)
+        val antes = s1.estado.value.cards.first { it.numeroPulseira == 43 }
+        e1.cancel() // queda de energia
+        assertTrue(antes.pontos > 5.5, "≈6 pontos em 2 min: ${antes.pontos}")
+
+        // 2ª vida: a aula está em andamento no banco; retoma os totais guardados (até 10 s atrás).
+        val e2 = TestScope(StandardTestDispatcher())
+        val s2 = SessaoAula(
+            e2, dados(StatusAula.EM_ANDAMENTO, iniciada = inicio), { leituras(e2) }, emptyMap(), FilaOffline(FilaEmMemoria()), null,
+            relogio = { inicio + 180_000 + e2.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22),
+            trilho = StandardTestDispatcher(e2.testScheduler), totais = guardado,
+        )
+        e2.advanceTimeBy(1_000)
+        val depois = s2.estado.value.cards.first { it.numeroPulseira == 43 }
+        assertTrue(depois.pontos >= antes.pontos - 0.6, "retomou ${depois.pontos} de ${antes.pontos}")
+        assertTrue(depois.segundosAlvo >= antes.segundosAlvo - 11)
+        assertTrue(depois.calorias >= antes.calorias * 0.9)
+        assertEquals(0.0, s2.estado.value.cards.first { it.numeroPulseira == 44 }.pontos)
+        e2.cancel()
+    }
+
+    @Test fun `totais de outra aula sao ignorados`() {
+        val guardado = FilaEmMemoria("""{"aula":"outra","ms":1,"alunas":{"part-43":{"cal":99,"pts":42,"alvo":600,"ativos":600,"zonas":{"Z4":600},"hist":[]}}}""")
+        val e = TestScope(StandardTestDispatcher())
+        val s = SessaoAula(
+            e, dados(StatusAula.EM_ANDAMENTO, iniciada = inicio), { leituras(e) }, emptyMap(), FilaOffline(FilaEmMemoria()), null,
+            relogio = { inicio + e.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22),
+            trilho = StandardTestDispatcher(e.testScheduler), totais = guardado,
+        )
+        e.advanceTimeBy(1_000)
+        assertTrue(s.estado.value.cards.first { it.numeroPulseira == 43 }.pontos < 1.0)
+        e.cancel()
+    }
 }

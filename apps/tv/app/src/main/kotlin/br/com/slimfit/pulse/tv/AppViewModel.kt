@@ -96,6 +96,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (servidorConfigurado) ClienteSupabase(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CHAVE, SessaoAndroid(app)) else null
     private val repo: RepositorioTv? = cliente?.let(::RepositorioTv)
     private val fila = FilaOffline(FilaEmArquivo(app))
+    /** Totais das alunas da aula ao vivo, gravados a cada 10 s (D27). */
+    private val totais = FilaEmArquivo(app, "totais_aula.json")
     private val config = ConfigTv(app)
     val fotos: CarregadorFotos? = cliente?.let { CarregadorFotos(it, viewModelScope) }
     val versao = "SlimFit Pulse ${BuildConfig.VERSION_NAME}"
@@ -482,6 +484,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             fila = fila,
             receptorId = config.receptorId,
             fotos = urls.toMap(),
+            totais = totais,
         )
         noMotor.clear()
         d.participantes.forEach { noMotor[it.participacaoId] = it.pulseiraNumero to it.bleId }

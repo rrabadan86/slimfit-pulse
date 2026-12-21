@@ -48,10 +48,10 @@ class SessaoAndroid(context: Context) : ArmazenamentoSessao {
     }
 }
 
-/** Fila offline em arquivo: sobrevive a quedas de energia no meio da aula. */
-class FilaEmArquivo(context: Context) : ArmazenamentoFila {
-    private val arquivo = File(context.filesDir, "fila.json")
-    private val temporario = File(context.filesDir, "fila.json.tmp")
+/** Texto em arquivo (fila offline, totais da aula): sobrevive a quedas de energia. */
+class FilaEmArquivo(context: Context, nome: String = "fila.json") : ArmazenamentoFila {
+    private val arquivo = File(context.filesDir, nome)
+    private val temporario = File(context.filesDir, "$nome.tmp")
 
     override fun ler(): String? = runCatching { arquivo.takeIf { it.exists() }?.readText() }.getOrNull()
 
