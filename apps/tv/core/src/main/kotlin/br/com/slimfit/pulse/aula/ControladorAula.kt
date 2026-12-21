@@ -51,8 +51,13 @@ class ControladorAula(
         }
     }
 
-    fun iniciar() = acao { if (it.estado(relogio()).fase == FaseAula.AGUARDANDO) it.iniciar(relogio()) }
+    fun iniciar() = iniciar(relogio())
+
+    /** Inicia com um horário dado (aula que já estava em andamento quando a TV ligou). */
+    fun iniciar(quandoMs: Long) = acao { if (it.estado(relogio()).fase == FaseAula.AGUARDANDO) it.iniciar(quandoMs) }
     fun finalizar() = acao { if (it.estado(relogio()).fase == FaseAula.AO_VIVO) it.finalizar(relogio()) }
+    fun adicionar(p: Participante) = acao { it.adicionar(p) }
+    fun remover(numeroPulseira: Int) = acao { it.remover(numeroPulseira) }
 
     /** Descarta a aula atual e volta para "aguardando" (usado no simulador). */
     fun novaTurma() = acao { aula = novaAula() }

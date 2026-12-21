@@ -81,7 +81,7 @@ class AulaAoVivo(
     private val duracaoPrevistaMin: Int = 50,
     private val limpeza: ParametrosLimpeza = ParametrosLimpeza(),
 ) {
-    private val participantes = participantes.sortedBy { it.numeroPulseira }
+    private val participantes = participantes.sortedBy { it.numeroPulseira }.toMutableList()
 
     private inner class Acumulado(val p: Participante) {
         val filtro = FiltroBatimentos(limpeza)
@@ -97,7 +97,7 @@ class AulaAoVivo(
         var rssi: Int? = null
     }
 
-    private val porSensor = this.participantes.associate { it.sensor to Acumulado(it) }
+    private val porSensor = this.participantes.associate { it.sensor to Acumulado(it) }.toMutableMap()
     private val avulsas = HashMap<Int, Long>() // número → última leitura
     private var fase = FaseAula.AGUARDANDO
     private var iniciadaEm: Long? = null
@@ -117,6 +117,24 @@ class AulaAoVivo(
         l.bateriaPct?.let { a.bateria = it }
         l.rssiDbm?.let { a.rssi = it }
     }
+
+    /** Aluna que entrou depois (atrasada ou adicionada pela professora). Mesmo sensor substitui. */
+    fun adicionar(p: Participante) {
+        remover(p.numeroPulseira)
+        porSensor.remove(p.sensor)?.let { antigo -> participantes.remove(antigo.p) }
+        participantes.add(p)
+        participantes.sortBy { it.numeroPulseira }
+        porSensor[p.sensor] = Acumulado(p)
+    }
+
+    /** Tira a aluna da pulseira [numeroPulseira] da tela. */
+    fun remover(numeroPulseira: Int) {
+        val p = participantes.firstOrNull { it.numeroPulseira == numeroPulseira } ?: return
+        participantes.remove(p)
+        porSensor.remove(p.sensor)
+    }
+
+    val numeros: List<Int> get() = participantes.map { it.numeroPulseira }
 
     fun iniciar(agoraMs: Long) {
         check(fase == FaseAula.AGUARDANDO) { "aula já iniciada" }

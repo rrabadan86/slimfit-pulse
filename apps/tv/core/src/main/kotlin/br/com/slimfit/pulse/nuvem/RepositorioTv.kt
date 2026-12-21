@@ -1,0 +1,243 @@
+package br.com.slimfit.pulse.nuvem
+
+import br.com.slimfit.pulse.dominio.Sexo
+import br.com.slimfit.pulse.dominio.TipoAula
+import br.com.slimfit.pulse.dominio.Zona
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.LocalDate
+
+data class PerfilTv(val id: String, val nome: String, val perfil: String, val academiaId: String)
+data class Receptor(val id: String, val nome: String, val salaId: String, val salaNome: String)
+
+enum class EstadoVez { EM_ANDAMENTO, ABERTA, FECHADA }
+data class AulaDaVez(val aulaId: String, val estado: EstadoVez, val abreEmMs: Long?)
+
+data class AlunaNuvem(val id: String, val nome: String, val fotoCaminho: String?)
+
+data class PulseiraNuvem(
+    val id: String,
+    val numero: Int,
+    val modelo: String,
+    val bleId: String?,
+    val ativa: Boolean,
+    val bateria: Int?,
+)
+
+data class ParticipanteNuvem(
+    val participacaoId: String,
+    val usuarioId: String,
+    val nome: String,
+    val fotoCaminho: String?,
+    val nascimento: LocalDate?,
+    val sexo: Sexo?,
+    val pesoKg: Double?,
+    val fcMax: Int?,
+    val pulseiraId: String,
+    val pulseiraNumero: Int,
+    val bleId: String?,
+)
+
+enum class StatusAula { AGENDADA, EM_ANDAMENTO, FINALIZADA }
+
+data class DadosAula(
+    val id: String,
+    val salaId: String,
+    val status: StatusAula,
+    val inicioPrevistoMs: Long,
+    val duracaoMin: Int,
+    val iniciadaEmMs: Long?,
+    val vagas: Int,
+    val tipo: TipoAula,
+    val participantes: List<ParticipanteNuvem>,
+)
+
+/** Leitura de batimento enviada ao banco (tabela leituras_fc). */
+data class LeituraNuvem(val participacaoId: String, val tsMs: Long, val bpm: Int)
+
+/** Resultado de uma aluna no fim da aula. */
+data class ResultadoAluna(
+    val participacaoId: String,
+    val pontos: Double,
+    val calorias: Double,
+    val minPorZona: Map<Zona, Double>,
+    val minAlvo: Double,
+    val minAtivos: Double,
+)
+
+/** Bateria de uma pulseira ouvida pela TV, para o sinal de vida. */
+data class SinalPulseira(val bleId: String, val bateria: Int?)
+
+/** Tudo o que a TV pede ou manda ao Supabase, já em tipos do app. */
+class RepositorioTv(private val c: ClienteSupabase) {
+
+    suspend fun meuPerfil(): PerfilTv? {
+        val uid = c.sessao?.usuarioAuthId ?: return null
+        val r = c.selecionar("usuarios?select=id,nome,perfil,academia_id&auth_user_id=eq.$uid")
+        val o = r.firstOrNull()?.obj ?: return null
+        return PerfilTv(o.texto("id")!!, o.texto("nome") ?: "", o.texto("perfil") ?: "", o.texto("academia_id")!!)
+    }
+
+    suspend fun receptores(): List<Receptor> =
+        c.selecionar("receptores?select=id,nome,sala_id,salas(nome)&order=nome").map {
+            val o = it.obj
+            Receptor(o.texto("id")!!, o.texto("nome") ?: "TV", o.texto("sala_id")!!, o.objeto("salas")?.texto("nome") ?: "")
+        }
+
+    suspend fun aulaDaVez(salaId: String): AulaDaVez? {
+        val r = c.rpc("aula_da_vez", buildJsonObject { put("p_sala", salaId) }).arr
+        val o = r.firstOrNull()?.obj ?: return null
+        val estado = when (o.texto("estado")) {
+            "em_andamento" -> EstadoVez.EM_ANDAMENTO
+            "aberta" -> EstadoVez.ABERTA
+            else -> EstadoVez.FECHADA
+        }
+        return AulaDaVez(o.texto("aula_id")!!, estado, o.instante("abre_em"))
+    }
+
+    suspend fun aula(aulaId: String): DadosAula = lerAula(c.rpc("tv_aula", buildJsonObject { put("p_aula", aulaId) }).obj)
+
+    suspend fun alunasAtivas(): List<AlunaNuvem> =
+        c.selecionar("usuarios?select=id,nome,foto_url&perfil=eq.aluna&ativo=eq.true&order=nome").map {
+            val o = it.obj
+            AlunaNuvem(o.texto("id")!!, o.texto("nome") ?: "", o.texto("foto_url"))
+        }
+
+    suspend fun pulseiras(): List<PulseiraNuvem> =
+        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria&arquivada_em=is.null&order=numero").map {
+            val o = it.obj
+            PulseiraNuvem(
+                id = o.texto("id")!!,
+                numero = o.inteiro("numero")!!,
+                modelo = o.texto("modelo") ?: "",
+                bleId = o.texto("ble_id"),
+                ativa = o.texto("status") == "ativa",
+                bateria = o.inteiro("bateria"),
+            )
+        }
+
+    suspend fun vincular(aulaId: String, usuarioId: String, pulseiraId: String) {
+        c.rpc("equipe_vincular", buildJsonObject {
+            put("p_aula", aulaId); put("p_usuario", usuarioId); put("p_pulseira", pulseiraId)
+        })
+    }
+
+    suspend fun desvincular(aulaId: String, usuarioId: String) {
+        c.rpc("equipe_desvincular", buildJsonObject { put("p_aula", aulaId); put("p_usuario", usuarioId) })
+    }
+
+    /** Grava (ou apaga, com null) o ID Bluetooth de uma pulseira. */
+    suspend fun gravarBleId(pulseiraId: String, bleId: String?) {
+        c.atualizar("pulseiras?id=eq.$pulseiraId", buildJsonObject {
+            if (bleId == null) put("ble_id", JsonNull) else put("ble_id", bleId.uppercase())
+        })
+    }
+
+    suspend fun sinal(receptorId: String, versao: String, pulseiras: List<SinalPulseira>): Int {
+        val lista = buildJsonArray {
+            pulseiras.forEach { p ->
+                add(buildJsonObject { put("ble_id", p.bleId.uppercase()); p.bateria?.let { put("bateria", it) } })
+            }
+        }
+        val r = c.rpc("tv_sinal", buildJsonObject {
+            put("p_receptor", receptorId); put("p_versao", versao); put("p_pulseiras", lista)
+        })
+        return (r as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+    }
+
+    suspend fun iniciar(aulaId: String, quandoMs: Long) {
+        c.rpc("tv_iniciar_aula", buildJsonObject { put("p_aula", aulaId); put("p_iniciada_em", epochParaIso(quandoMs)) })
+    }
+
+    suspend fun finalizar(aulaId: String, quandoMs: Long, resultados: List<ResultadoAluna>) {
+        c.rpc("tv_finalizar_aula", buildJsonObject {
+            put("p_aula", aulaId)
+            put("p_finalizada_em", epochParaIso(quandoMs))
+            put("p_resultados", resultadosJson(resultados))
+        })
+    }
+
+    suspend fun enviarLeituras(leituras: List<LeituraNuvem>, receptorId: String?) {
+        if (leituras.isEmpty()) return
+        c.inserir("leituras_fc", leiturasJson(leituras, receptorId), ignorarRepetidas = true)
+    }
+
+    suspend fun urlsDasFotos(caminhos: List<String>): Map<String, String> =
+        c.urlsAssinadas("fotos", caminhos.distinct())
+
+    companion object {
+        fun lerAula(o: JsonObject): DadosAula {
+            val tipo = o.objeto("tipo")!!
+            val pontos = tipo.objeto("pontos_por_zona")
+            return DadosAula(
+                id = o.texto("id")!!,
+                salaId = o.texto("sala_id")!!,
+                status = when (o.texto("status")) {
+                    "em_andamento" -> StatusAula.EM_ANDAMENTO
+                    "finalizada" -> StatusAula.FINALIZADA
+                    else -> StatusAula.AGENDADA
+                },
+                inicioPrevistoMs = o.instante("inicio_previsto")!!,
+                duracaoMin = o.inteiro("duracao_min") ?: 50,
+                iniciadaEmMs = o.instante("iniciada_em"),
+                vagas = o.inteiro("vagas") ?: 9,
+                tipo = TipoAula(
+                    nome = tipo.texto("nome") ?: "",
+                    zonaAlvo = Zona.porNumero(tipo.inteiro("zona_alvo") ?: 4),
+                    pontosPorMinuto = Zona.entries.associateWith { z -> pontos?.numero(z.numero.toString()) ?: 0.0 },
+                ),
+                participantes = o.lista("participantes").map {
+                    val p = it.obj
+                    ParticipanteNuvem(
+                        participacaoId = p.texto("participacao_id")!!,
+                        usuarioId = p.texto("usuario_id")!!,
+                        nome = p.texto("nome") ?: "",
+                        fotoCaminho = p.texto("foto_url"),
+                        nascimento = p.texto("nascimento")?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() },
+                        sexo = when (p.texto("sexo")) { "M" -> Sexo.M; "F" -> Sexo.F; else -> null },
+                        pesoKg = p.numero("peso_kg"),
+                        fcMax = p.inteiro("fc_max"),
+                        pulseiraId = p.texto("pulseira_id")!!,
+                        pulseiraNumero = p.inteiro("pulseira_numero")!!,
+                        bleId = p.texto("ble_id"),
+                    )
+                },
+            )
+        }
+
+        fun resultadosJson(resultados: List<ResultadoAluna>): JsonArray = buildJsonArray {
+            resultados.forEach { r ->
+                add(buildJsonObject {
+                    put("participacao_id", r.participacaoId)
+                    put("pontos", arred(r.pontos, 2))
+                    put("calorias", arred(r.calorias, 1))
+                    put("min_zona", buildJsonObject { Zona.entries.forEach { z -> put(z.numero.toString(), arred(r.minPorZona[z] ?: 0.0, 1)) } })
+                    put("min_alvo", arred(r.minAlvo, 1))
+                    put("min_ativos", arred(r.minAtivos, 1))
+                })
+            }
+        }
+
+        fun leiturasJson(leituras: List<LeituraNuvem>, receptorId: String?): JsonArray = buildJsonArray {
+            leituras.forEach { l ->
+                add(buildJsonObject {
+                    put("participacao_id", l.participacaoId)
+                    put("ts", epochParaIso(l.tsMs))
+                    put("bpm", l.bpm)
+                    receptorId?.let { put("receptor_id", it) }
+                })
+            }
+        }
+
+        private fun arred(v: Double, casas: Int): Double {
+            val f = Math.pow(10.0, casas.toDouble())
+            return Math.round(v * f) / f
+        }
+
+    }
+}

@@ -1,0 +1,105 @@
+package br.com.slimfit.pulse.nuvem
+
+import br.com.slimfit.pulse.aula.FaseAula
+import br.com.slimfit.pulse.dominio.Sexo
+import br.com.slimfit.pulse.dominio.TipoAula
+import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.receiver.LeituraPulseira
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.delay
+import org.junit.jupiter.api.Test
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessaoAulaTest {
+    private val inicio = 1_797_933_600_000L // 22/12/2026 10:00 UTC
+    private val tipo = TipoAula("SlimFit", Zona.Z4, Zona.entries.associateWith { if (it == Zona.Z4) 3.0 else 1.0 })
+
+    private fun part(n: Int, ble: String?, nome: String) = ParticipanteNuvem(
+        "part-$n", "u-$n", nome, null, LocalDate.of(1990, 1, 1), Sexo.F, 60.0, 180, "pu-$n", n, ble,
+    )
+
+    private fun dados(status: StatusAula = StatusAula.AGENDADA, iniciada: Long? = null) = DadosAula(
+        "aula-1", "sala", status, inicio, 50, iniciada, 9, tipo,
+        listOf(part(43, "AA:00:00:00:00:43", "Ana Teste"), part(44, null, "Bia Teste")),
+    )
+
+    /** Pulseira 43 manda 150 bpm (83% de 180 = Z4) a cada segundo. */
+    private fun leituras(escopo: TestScope): Flow<LeituraPulseira> = flow {
+        while (true) {
+            emit(LeituraPulseira(IdSensor.Ble("AA:00:00:00:00:43"), 150, inicio + escopo.testScheduler.currentTime))
+            delay(1000)
+        }
+    }
+
+    @Test fun `manda leituras a cada 5 s e o resultado no fim`() {
+        val d = StandardTestDispatcher()
+        val escopo = TestScope(d)
+        val fila = FilaOffline(FilaEmMemoria())
+        val s = SessaoAula(
+            escopo, dados(), { leituras(escopo) }, emptyMap(), fila, "rec-1",
+            relogio = { inicio + escopo.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22), trilho = escopo.testScheduler.let { StandardTestDispatcher(it) },
+        )
+        escopo.runCurrent()
+        s.iniciar()
+        escopo.advanceTimeBy(60_500)
+        s.finalizar()
+        escopo.advanceTimeBy(3_000)
+        escopo.runCurrent()
+
+        val ops = mutableListOf<Operacao>()
+        kotlinx.coroutines.test.runTest { fila.enviar { ops += it } }
+        assertTrue(ops.first() is Operacao.Iniciar)
+        val leit = ops.filterIsInstance<Operacao.Leituras>().flatMap { it.leituras }
+        assertTrue(leit.size in 11..13, "≈12 leituras em 1 min: ${leit.size}")
+        assertTrue(leit.all { it.participacaoId == "part-43" && it.bpm == 150 }, "Bia (sem ID Bluetooth) não manda nada")
+        assertEquals("rec-1", ops.filterIsInstance<Operacao.Leituras>().first().receptorId)
+        val fim = ops.last() as Operacao.Finalizar
+        val ana = fim.resultados.first { it.participacaoId == "part-43" }
+        assertTrue(ana.minAlvo in 0.9..1.05, "≈1 min na Z4: ${ana.minAlvo}")
+        assertTrue(ana.pontos in 2.7..3.15, "≈3 pontos: ${ana.pontos}")
+        assertEquals(0.0, fim.resultados.first { it.participacaoId == "part-44" }.pontos)
+        assertEquals(FaseAula.FINALIZADA, s.estado.value.fase)
+        escopo.cancel()
+    }
+
+    @Test fun `retoma aula que ja estava em andamento`() {
+        val escopo = TestScope(StandardTestDispatcher())
+        val s = SessaoAula(
+            escopo, dados(StatusAula.EM_ANDAMENTO, iniciada = inicio - 600_000), { leituras(escopo) }, emptyMap(),
+            FilaOffline(FilaEmMemoria()), null, relogio = { inicio + escopo.testScheduler.currentTime },
+            hoje = LocalDate.of(2026, 12, 22), trilho = escopo.testScheduler.let { StandardTestDispatcher(it) },
+        )
+        escopo.advanceTimeBy(1_000)
+        assertEquals(FaseAula.AO_VIVO, s.estado.value.fase)
+        assertTrue(s.estado.value.decorridoMs >= 600_000, "cronômetro conta desde o início real")
+        escopo.cancel()
+    }
+
+    @Test fun `aluna adicionada com a aula ao vivo ganha card`() {
+        val escopo = TestScope(StandardTestDispatcher())
+        val s = SessaoAula(
+            escopo, dados(), { leituras(escopo) }, emptyMap(), FilaOffline(FilaEmMemoria()), null,
+            relogio = { inicio + escopo.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22), trilho = escopo.testScheduler.let { StandardTestDispatcher(it) },
+        )
+        escopo.runCurrent()
+        s.iniciar()
+        s.adicionar(part(47, "AA:00:00:00:00:47", "Carla Teste"))
+        escopo.advanceTimeBy(1_000)
+        assertEquals(listOf(43, 44, 47), s.estado.value.cards.map { it.numeroPulseira })
+        s.remover(44)
+        escopo.advanceTimeBy(1_000)
+        assertEquals(listOf(43, 47), s.estado.value.cards.map { it.numeroPulseira })
+        escopo.cancel()
+    }
+}
