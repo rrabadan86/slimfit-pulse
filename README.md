@@ -19,6 +19,47 @@ estava em aberto estão em [`docs/DECISOES.md`](docs/DECISOES.md).
 - Docker (para o Supabase local)
 - Para a TV: **JDK 17 ou 21** (o Gradle 8.14 + Kotlin 2.1 do projeto não roda no JDK 25 que vem nas versões recentes do Android Studio; use, por exemplo, o Temurin 21) e Android SDK com a plataforma API 35
 
+## Usando com o projeto Supabase de produção
+
+O projeto `slimfit-pulse` (região São Paulo) já tem as migrations aplicadas e os
+dados iniciais de `supabase/dados_iniciais.sql`: academia, sala, tipos SlimFit e
+Circuito, pulseiras 40–52. Não tem alunas nem grade: isso se cadastra na gestão.
+
+1. Crie `apps/web/.env.local` (nunca vai para o git):
+
+   ```bash
+   NEXT_PUBLIC_SUPABASE_URL=https://<ref-do-projeto>.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=<chave publishable, Settings → API Keys>
+   SUPABASE_SERVICE_ROLE_KEY=<chave secret, Settings → API Keys>
+   NEXT_PUBLIC_ACADEMIA_ID=00000000-0000-0000-0000-00000000a001
+   ```
+
+   A chave secreta só é usada no servidor, para gerar o acesso das alunas ao app.
+   Sem ela, a gestão funciona, mas o botão "Gerar link de acesso" fica bloqueado.
+
+2. Crie o primeiro admin: no painel do Supabase, **Authentication → Users → Add user →
+   Create new user**, com e-mail, senha e "Auto Confirm User" marcado. Depois, no
+   **SQL Editor**:
+
+   ```sql
+   insert into public.usuarios (academia_id, auth_user_id, perfil, nome, email)
+   select '00000000-0000-0000-0000-00000000a001', id, 'admin', 'Seu Nome', email
+   from auth.users where email = 'seu-email@exemplo.com';
+   ```
+
+3. Recomendado: em **Authentication → Sign In / Providers → Email**, desligue
+   "Allow new users to sign up" (os logins nascem só pela gestão) e, se quiser que o
+   link de acesso dure mais, aumente "Email OTP Expiration" (padrão 1 h, máximo 24 h).
+
+4. `pnpm install` e `pnpm dev`; entre em http://localhost:3000/login.
+
+### Acesso das alunas ao app
+
+Na ficha da aluna (com e-mail cadastrado), **Gerar link de acesso** cria o login dela
+e mostra um link para mandar pelo WhatsApp. Ela abre, cria a senha e já entra. Se ela
+esquecer a senha, o mesmo botão gera um link de nova senha. O link não depende do envio
+de e-mail do Supabase (que no plano gratuito só manda para a própria equipe).
+
 ## Rodando localmente
 
 ### 1. Dependências
@@ -74,6 +115,17 @@ pnpm dev
 
 Abre em http://localhost:3000. `/gestao` exige perfil admin ou coach; `/aluna`, perfil aluna.
 
+Gestão (fase 2):
+
+| Tela | Quem | O que faz |
+| --- | --- | --- |
+| Alunas | admin e professora | Cadastro com foto, nascimento, peso, altura, sexo e FC máx (idade ou manual); link de acesso ao app. O admin também cadastra a equipe. |
+| Horários | admin edita, professora vê | Grade semanal, "Gerar aulas" e próximos 7 dias. |
+| Tipos de aula | admin | Zona-alvo e pontos por minuto em cada zona. |
+| Pulseiras | admin | Número, modelo, ID Bluetooth/ANT+, manutenção, última aluna. |
+
+PAR-Q está em espera (D20): o sistema novo da academia já tem o PAR-Q.
+
 ### 6. Testes
 
 Regras de negócio e RLS do banco (desfaz tudo ao final):
@@ -82,10 +134,14 @@ Regras de negócio e RLS do banco (desfaz tudo ao final):
 psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -f supabase/tests/regras.sql
 ```
 
-Regras compartilhadas (TypeScript):
+Regras compartilhadas (TypeScript) e validações da gestão:
 
 ```bash
 pnpm --filter @slimfit/shared test
+```
+
+```bash
+pnpm --filter @slimfit/web test
 ```
 
 ### 7. App da TV

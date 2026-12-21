@@ -130,3 +130,38 @@ com SDK.
   = 1 card). A escolhida é "Você" (pulseira 50) e as outras conectadas viram "Pulseira 51", "52"…,
   todas com a idade e o sexo escolhidos na tela (peso fixo de 70 kg, só para as kcal). O simulador
   fica só na opção "Aula com simulador". Na fase 3 os cards serão as alunas vinculadas à aula.
+
+### D20. PAR-Q em espera
+- Pedido do Rodrigo em 2026-12-21: o sistema novo da academia já tem o PAR-Q; nada de PAR-Q no
+  SlimFit Pulse por enquanto. Estudar depois a integração com esse sistema.
+- A tabela `public.parq` continua no banco (sem uso pela gestão), para não precisar de migração
+  quando a integração vier.
+
+### D21. Projeto Supabase de produção
+- Projeto `slimfit-pulse` na organização do Rodrigo, região `sa-east-1` (São Paulo).
+- Dados iniciais em `supabase/dados_iniciais.sql` (academia, sala, tipos, pulseiras 40–52, TV);
+  `seed.sql` continua só para desenvolvimento, com dados fictícios.
+- A academia usa o mesmo UUID do seed (`…a001`), o de `NEXT_PUBLIC_ACADEMIA_ID`.
+
+### D22. Acesso das alunas por link, não por e-mail
+- Login por e-mail e senha (escolha do Rodrigo). O e-mail padrão do Supabase só envia para a
+  própria equipe e tem limite de poucos envios por hora; por isso a gestão **gera o link** de
+  convite (`auth.admin.generateLink`) e mostra para mandar pelo WhatsApp.
+- O link aponta para `/auth/confirmar?token_hash=…`, que valida no servidor (`verifyOtp`) e leva a
+  `/definir-senha`. Quem já tem login recebe um link de nova senha (tipo `recovery`).
+- Quando houver SMTP próprio (ex.: Resend), dá para também mandar por e-mail.
+
+### D23. Quem cadastra o quê na gestão
+- Professora (coach) cadastra e edita **alunas**; equipe, tipos de aula, horários e pulseiras só o
+  admin. A professora vê os horários (só leitura).
+- Ligar um login a um cadastro (`auth_user_id`) só pelo servidor (chave de serviço) ou pelo admin
+  (gatilho `app.proteger_login`).
+- Fotos num bucket **privado** (`fotos/<academia>/<usuario>-<carimbo>.jpg`, até 5 MB), lidas por
+  URL temporária; nome novo a cada envio, para não ficar foto velha em cache.
+
+### D24. Editar um horário refaz as aulas futuras sem alunas
+- As aulas guardam uma cópia de horário, tipo e duração da grade. Ao salvar ou desativar um
+  horário, as aulas futuras ainda agendadas **e sem nenhuma aluna vinculada** são apagadas e
+  geradas de novo até a data já gerada. Aulas com alunas vinculadas não mudam sozinhas.
+- "Gerar aulas" cria a partir de hoje, de 2 a 12 semanas, sem duplicar.
+
