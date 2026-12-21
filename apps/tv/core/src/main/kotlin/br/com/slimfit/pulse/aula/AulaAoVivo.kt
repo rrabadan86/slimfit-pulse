@@ -1,0 +1,230 @@
+package br.com.slimfit.pulse.aula
+
+import br.com.slimfit.pulse.dominio.FiltroBatimentos
+import br.com.slimfit.pulse.dominio.Fisiologia
+import br.com.slimfit.pulse.dominio.ParametrosLimpeza
+import br.com.slimfit.pulse.dominio.PerfilFisiologico
+import br.com.slimfit.pulse.dominio.TipoAula
+import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.receiver.LeituraPulseira
+
+data class Participante(
+    val numeroPulseira: Int,
+    val sensor: IdSensor,
+    val nome: String,
+    val perfil: PerfilFisiologico,
+    val fotoUrl: String? = null,
+)
+
+enum class FaseAula { AGUARDANDO, AO_VIVO, FINALIZADA }
+enum class Tendencia { SUBINDO, DESCENDO, ESTAVEL }
+
+/** Tudo o que um card da TV mostra. */
+data class EstadoCard(
+    val numeroPulseira: Int,
+    val nome: String,
+    val fotoUrl: String?,
+    /** null = sem sinal há mais de 10 s. */
+    val bpm: Int?,
+    val pctFcMax: Double?,
+    val zona: Zona?,
+    val naZonaAlvo: Boolean,
+    val tendencia: Tendencia,
+    val calorias: Double,
+    val pontos: Double,
+    val segundosAlvo: Int,
+    val segundosAtivos: Int,
+    val segundosPorZona: Map<Zona, Int>,
+    /** % da FC máx a cada 10 s nos últimos 5 min (null = sem sinal), para o mini gráfico. */
+    val historicoPct: List<Double?>,
+    val bateriaPct: Int?,
+    /** 0 = sem sinal, 1 = fraco, 2 = médio, 3 = bom. */
+    val sinal: Int,
+    /** Acima de 95% da FC máx por mais de 2 min: card marcado para a professora. */
+    val alerta: Boolean,
+) {
+    val primeiroNome: String get() = nome.trim().substringBefore(' ')
+    val iniciais: String get() = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
+    val minutosAlvo: Int get() = segundosAlvo / 60
+    val bateriaBaixa: Boolean get() = (bateriaPct ?: 100) <= 20
+}
+
+data class EstadoAula(
+    val fase: FaseAula,
+    val tipo: TipoAula,
+    /** Tempo desde o início (cronômetro crescente). */
+    val decorridoMs: Long,
+    val cards: List<EstadoCard>,
+    /** Pulseiras cadastradas ligadas perto da TV sem aluna vinculada. */
+    val pulseirasSemAluna: List<Int>,
+    /** Passou 10 min do horário previsto: a TV pergunta "Finalizar aula?". */
+    val perguntarFinalizar: Boolean,
+)
+
+/**
+ * Motor da aula ao vivo. Recebe leituras de qualquer receptor, limpa os dados,
+ * acumula pontos/calorias/minutos segundo a segundo enquanto a aula está ao vivo
+ * e monta o estado da tela. Sem sinal não conta nada (D4/D5).
+ * Não é thread-safe: chame de uma única corrotina.
+ */
+class AulaAoVivo(
+    val tipo: TipoAula,
+    participantes: List<Participante>,
+    /** Cadastro de pulseiras: sensor → número, para detectar pulseira ligada sem aluna. */
+    private val numeroPorSensor: Map<IdSensor, Int> = emptyMap(),
+    private val duracaoPrevistaMin: Int = 50,
+    private val limpeza: ParametrosLimpeza = ParametrosLimpeza(),
+) {
+    private val participantes = participantes.sortedBy { it.numeroPulseira }
+
+    private inner class Acumulado(val p: Participante) {
+        val filtro = FiltroBatimentos(limpeza)
+        var calorias = 0.0
+        var pontos = 0.0
+        var segundosAlvo = 0
+        var segundosAtivos = 0
+        val segundosPorZona = Zona.entries.associateWith { 0 }.toMutableMap()
+        val ultimos = ArrayDeque<Int?>() // FC por segundo, últimos 20 s
+        val historico = ArrayDeque<Double?>()
+        var segundosAcima95 = 0
+        var bateria: Int? = null
+        var rssi: Int? = null
+    }
+
+    private val porSensor = this.participantes.associate { it.sensor to Acumulado(it) }
+    private val avulsas = HashMap<Int, Long>() // número → última leitura
+    private var fase = FaseAula.AGUARDANDO
+    private var iniciadaEm: Long? = null
+    private var finalizadaEm: Long? = null
+    private var ultimoSegundo: Long? = null
+
+    fun registrar(l: LeituraPulseira) {
+        // Fecha os segundos anteriores com o estado de antes desta leitura, para que a
+        // série por segundo não dependa da frequência com que a tela pede o estado.
+        atualizar(l.timestampMs - 1)
+        val a = porSensor[l.sensor]
+        if (a == null) {
+            numeroPorSensor[l.sensor]?.let { avulsas[it] = l.timestampMs }
+            return
+        }
+        a.filtro.aceitar(l.bpm, l.timestampMs)
+        l.bateriaPct?.let { a.bateria = it }
+        l.rssiDbm?.let { a.rssi = it }
+    }
+
+    fun iniciar(agoraMs: Long) {
+        check(fase == FaseAula.AGUARDANDO) { "aula já iniciada" }
+        atualizar(agoraMs)
+        fase = FaseAula.AO_VIVO
+        iniciadaEm = agoraMs
+    }
+
+    fun finalizar(agoraMs: Long) {
+        check(fase == FaseAula.AO_VIVO) { "aula não está ao vivo" }
+        atualizar(agoraMs)
+        fase = FaseAula.FINALIZADA
+        finalizadaEm = agoraMs
+    }
+
+    /** Avança os acumuladores até `agoraMs` (resolução de 1 s) e devolve o estado da tela. */
+    fun estado(agoraMs: Long): EstadoAula {
+        atualizar(agoraMs)
+        val decorrido = when (fase) {
+            FaseAula.AGUARDANDO -> 0L
+            FaseAula.AO_VIVO -> agoraMs - iniciadaEm!!
+            FaseAula.FINALIZADA -> finalizadaEm!! - iniciadaEm!!
+        }
+        avulsas.entries.removeAll { agoraMs - it.value > limpeza.maxQuedaMs }
+        return EstadoAula(
+            fase = fase,
+            tipo = tipo,
+            decorridoMs = decorrido,
+            cards = participantes.map { card(porSensor.getValue(it.sensor), agoraMs) },
+            pulseirasSemAluna = avulsas.keys.sorted(),
+            perguntarFinalizar = fase == FaseAula.AO_VIVO && decorrido > (duracaoPrevistaMin + 10) * 60_000L,
+        )
+    }
+
+    private fun atualizar(agoraMs: Long) {
+        val alvo = Math.floorDiv(agoraMs, 1000L)
+        if (ultimoSegundo != null && alvo <= ultimoSegundo!!) return
+        var s = ultimoSegundo ?: (alvo - 1)
+        while (s < alvo) {
+            s++
+            amostrar(s * 1000)
+        }
+        ultimoSegundo = alvo
+    }
+
+    private fun amostrar(t: Long) {
+        val aoVivo = fase == FaseAula.AO_VIVO
+        for (a in porSensor.values) {
+            val bpm = a.filtro.valorEm(t)
+            a.ultimos.addLast(bpm)
+            if (a.ultimos.size > 20) a.ultimos.removeFirst()
+            if (t % 10_000 == 0L) {
+                a.historico.addLast(bpm?.let { Fisiologia.percentual(it, a.p.perfil.fcMax) })
+                if (a.historico.size > 30) a.historico.removeFirst()
+            }
+            if (bpm == null) {
+                a.segundosAcima95 = 0
+                continue
+            }
+            val pct = Fisiologia.percentual(bpm, a.p.perfil.fcMax)
+            a.segundosAcima95 = if (pct > 95.0) a.segundosAcima95 + 1 else 0
+            if (!aoVivo) continue
+            val z = Zona.porPercentual(pct)
+            if (z != null) a.segundosPorZona[z] = a.segundosPorZona.getValue(z) + 1
+            if (z == tipo.zonaAlvo) a.segundosAlvo++
+            if (pct >= 60.0) a.segundosAtivos++
+            a.pontos += (z?.let { tipo.pontosPorMinuto[it] } ?: 0.0) / 60
+            a.calorias += Fisiologia.kcalPorMinutoKeytel(bpm, a.p.perfil) / 60
+        }
+    }
+
+    private fun card(a: Acumulado, agoraMs: Long): EstadoCard {
+        val bpm = a.filtro.valorEm(agoraMs)
+        val pct = bpm?.let { Fisiologia.percentual(it, a.p.perfil.fcMax) }
+        val zona = pct?.let { Zona.porPercentual(it) }
+        return EstadoCard(
+            numeroPulseira = a.p.numeroPulseira,
+            nome = a.p.nome,
+            fotoUrl = a.p.fotoUrl,
+            bpm = bpm,
+            pctFcMax = pct,
+            zona = zona,
+            naZonaAlvo = zona != null && zona == tipo.zonaAlvo,
+            tendencia = tendencia(a.ultimos),
+            calorias = a.calorias,
+            pontos = a.pontos,
+            segundosAlvo = a.segundosAlvo,
+            segundosAtivos = a.segundosAtivos,
+            segundosPorZona = a.segundosPorZona.toMap(),
+            historicoPct = a.historico.toList(),
+            bateriaPct = a.bateria,
+            sinal = when {
+                bpm == null -> 0
+                a.rssi == null -> 3
+                a.rssi!! >= -70 -> 3
+                a.rssi!! >= -82 -> 2
+                else -> 1
+            },
+            alerta = a.segundosAcima95 > 120,
+        )
+    }
+
+    /** Média dos últimos 5 s contra os 5 s anteriores; ±2 bpm é estável. */
+    private fun tendencia(ultimos: ArrayDeque<Int?>): Tendencia {
+        if (ultimos.size < 10) return Tendencia.ESTAVEL
+        val recentes = ultimos.takeLast(5).filterNotNull()
+        val anteriores = ultimos.toList().takeLast(10).take(5).filterNotNull()
+        if (recentes.isEmpty() || anteriores.isEmpty()) return Tendencia.ESTAVEL
+        val d = recentes.average() - anteriores.average()
+        return when {
+            d > 2 -> Tendencia.SUBINDO
+            d < -2 -> Tendencia.DESCENDO
+            else -> Tendencia.ESTAVEL
+        }
+    }
+}
