@@ -4,6 +4,7 @@ import br.com.slimfit.pulse.aula.AulaAoVivo
 import br.com.slimfit.pulse.aula.ControladorAula
 import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.FaseAula
+import br.com.slimfit.pulse.aula.FichaAluna
 import br.com.slimfit.pulse.aula.Participante
 import br.com.slimfit.pulse.aula.TotaisAluna
 import br.com.slimfit.pulse.aula.totais
@@ -42,7 +43,8 @@ object PadroesPerfil {
 
 /** Aluna do banco → participante do motor da aula. Pulseira sem ID Bluetooth nunca recebe sinal. */
 fun ParticipanteNuvem.paraParticipante(hoje: LocalDate, fotoUrl: String? = null): Participante {
-    val idade = nascimento?.let { Period.between(it, hoje).years }?.takeIf { it in 5..110 } ?: PadroesPerfil.IDADE
+    val idadeReal = nascimento?.let { Period.between(it, hoje).years }?.takeIf { it in 5..110 }
+    val idade = idadeReal ?: PadroesPerfil.IDADE
     return Participante(
         numeroPulseira = pulseiraNumero,
         sensor = bleId?.let { IdSensor.Ble(it) } ?: IdSensor.Simulado(-pulseiraNumero),
@@ -54,6 +56,7 @@ fun ParticipanteNuvem.paraParticipante(hoje: LocalDate, fotoUrl: String? = null)
             fcMax = fcMax ?: Fisiologia.fcMaxTanaka(idade),
         ),
         fotoUrl = fotoUrl,
+        ficha = FichaAluna(idade = idadeReal, modeloPulseira = modeloPulseira, aulasNoMes = aulasNoMes, recordePontos = recordePontos),
     )
 }
 
@@ -170,6 +173,15 @@ class SessaoAula(
             participacaoPorNumero[p.pulseiraNumero] = p.participacaoId
         }
         controlador.adicionar(p.paraParticipante(hoje, fotoUrl))
+    }
+
+    /** Mesma aluna, outra pulseira: mantém os totais dela na tela. */
+    fun trocarPulseira(numeroAntigo: Int, p: ParticipanteNuvem, fotoUrl: String? = null) {
+        synchronized(participacaoPorNumero) {
+            participacaoPorNumero.entries.removeAll { it.value == p.participacaoId }
+            participacaoPorNumero[p.pulseiraNumero] = p.participacaoId
+        }
+        controlador.trocarPulseira(numeroAntigo, p.paraParticipante(hoje, fotoUrl))
     }
 
     fun remover(numeroPulseira: Int) {

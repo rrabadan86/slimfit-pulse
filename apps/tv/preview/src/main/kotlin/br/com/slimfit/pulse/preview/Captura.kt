@@ -25,6 +25,7 @@ import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
 import br.com.slimfit.pulse.tv.ui.TelaReabrirAula
 import br.com.slimfit.pulse.tv.ui.AulaDoDia
+import androidx.compose.foundation.layout.fillMaxSize
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
 import br.com.slimfit.pulse.tv.ui.TelaInicio
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
@@ -76,6 +77,24 @@ fun main(args: Array<String>) {
     }
 
     // Telas do teste com pulseira Bluetooth (dados fictícios).
+    run {
+        val c = rodar(8 * 60 + 14, iniciar = true).cards.first()
+        val card = c.copy(
+            nome = "Juliana Prado",
+            ficha = c.ficha.copy(
+                idade = 34, modelo = "Polar Verity Sense", endereco = "A0:9E:1A:4B:22:7C", serie = "C8D20047",
+                firmware = "2.1.9", rssiDbm = -62, segundosSemLeitura = 1, quedas = 2,
+            ),
+        )
+        for (lado in 0..2) {
+            salvarTela("21-card-lado-$lado", 808, 374, 2f) {
+                br.com.slimfit.pulse.tv.ui.CardAluna(
+                    card, br.com.slimfit.pulse.dominio.Zona.Z4, androidx.compose.ui.Modifier.fillMaxSize(),
+                    lado = lado, aoTocar = {}, aoTrocarPulseira = {}, aoTirarDaAula = {},
+                )
+            }
+        }
+    }
     salvarTela("06-inicio") { TelaInicio({}, {}, "SlimFit Pulse 0.3.0") }
     val agora = 100_000L
     val pulseiras = listOf(

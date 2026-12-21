@@ -618,8 +618,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val atual = p.pulseiraNumero to p.bleId
         val antes = noMotor[p.participacaoId]
         if (antes == atual) return
-        if (antes != null && antes.first != p.pulseiraNumero) s.remover(antes.first)
-        s.adicionar(p, urlDe(p.fotoCaminho))
+        if (antes != null && antes.first != p.pulseiraNumero) s.trocarPulseira(antes.first, p, urlDe(p.fotoCaminho))
+        else s.adicionar(p, urlDe(p.fotoCaminho))
         noMotor[p.participacaoId] = atual
     }
 
@@ -721,6 +721,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun trocarPulseira(a: AlunaPreAula) {
         escolherAluna(OpcaoAluna(a.usuarioId, a.nome, a.fotoUrl))
+    }
+
+    /** Aluna da pulseira [numero] na aula aberta (verso do card, D38). */
+    private fun alunaNaPulseira(numero: Int): AlunaPreAula? =
+        _dados.value?.participantes?.firstOrNull { it.pulseiraNumero == numero }?.let {
+            AlunaPreAula(it.pulseiraNumero, it.nome, urlDe(it.fotoCaminho), comSinal = false, semId = it.bleId == null, usuarioId = it.usuarioId)
+        }
+
+    /** "Trocar pulseira" no verso do card, com a aula em andamento: os totais continuam. */
+    fun trocarPulseiraDoCard(numero: Int) {
+        alunaNaPulseira(numero)?.let(::trocarPulseira)
+    }
+
+    /** "Tirar da aula" no verso do card; se ela já tem batimentos o banco recusa e o aviso some sozinho. */
+    fun tirarDoCard(numero: Int) {
+        val a = alunaNaPulseira(numero) ?: return
+        tirarDaAula(a)
+        viewModelScope.launch { delay(8_000); if (_tela.value is Tela.AulaReal) _mensagem.value = null }
     }
 
     /** Tira a aluna da aula (o banco recusa se ela já tiver batimentos gravados). */

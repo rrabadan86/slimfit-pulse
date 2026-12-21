@@ -1,6 +1,7 @@
 package br.com.slimfit.pulse.tv.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,6 +10,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -45,6 +52,7 @@ import br.com.slimfit.pulse.aula.EstadoCard
 import br.com.slimfit.pulse.aula.Tendencia
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.tela.LayoutTv
+import kotlin.math.roundToInt
 
 /**
  * Tamanho do card na grade 3×3 da prancheta 1280×720 (base da escala):
@@ -61,7 +69,48 @@ const val ALTURA_BASE_CARD = 187f
  * Z5 pulsa em vermelho; quem está na zona-alvo ganha borda branca piscando.
  */
 @Composable
-fun CardAluna(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier = Modifier) {
+fun CardAluna(
+    card: EstadoCard,
+    zonaAlvo: Zona,
+    modifier: Modifier = Modifier,
+    /** 0 = frente (zona), 1 = lado da aluna, 2 = lado da pulseira (D38). */
+    lado: Int = 0,
+    /** Toque/OK no card: vira para o próximo lado. null = card fixo. */
+    aoTocar: (() -> Unit)? = null,
+    aoTrocarPulseira: (() -> Unit)? = null,
+    aoTirarDaAula: (() -> Unit)? = null,
+) {
+    // Vira em duas metades: gira até 90°, troca o conteúdo e termina o giro (D38).
+    val giro = remember { Animatable(0f) }
+    var visivel by remember { mutableIntStateOf(lado) }
+    LaunchedEffect(lado) {
+        if (lado == visivel) return@LaunchedEffect
+        giro.animateTo(90f, tween(200, easing = LinearEasing))
+        visivel = lado
+        giro.snapTo(-90f)
+        giro.animateTo(0f, tween(220))
+    }
+    val interacao = remember { MutableInteractionSource() }
+    val focado by interacao.collectIsFocusedAsState()
+    val toque = if (aoTocar != null) {
+        Modifier.clickable(interactionSource = interacao, indication = null, onClick = aoTocar)
+    } else Modifier
+    Box(
+        modifier
+            .graphicsLayer { rotationY = giro.value; cameraDistance = 14f * density }
+            .then(toque)
+            .then(if (focado) Modifier.border(3.dp, Color.White, RoundedCornerShape(18.dp)) else Modifier),
+    ) {
+        when (visivel) {
+            1 -> VersoAluna(card, Modifier.fillMaxSize())
+            2 -> VersoPulseira(card, aoTrocarPulseira, aoTirarDaAula, Modifier.fillMaxSize())
+            else -> FrenteCard(card, zonaAlvo, Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier) {
     val zona = card.zona
     // Com batimento mas abaixo de 50% da FC máx (repouso) não há zona: cinza-escuro, não "sem sinal".
     val repouso = zona == null && card.bpm != null
@@ -101,7 +150,7 @@ fun CardAluna(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FaixaSuperior(card: EstadoCard, corZona: Color) {
+private fun FaixaSuperior(card: EstadoCard, corZona: Color, etiqueta: String? = null, corEtiqueta: Color = Cores.Rosa) {
     Row(
         Modifier.fillMaxWidth().height(46.dp).background(if (card.alerta) Color(0xFF7F1D1D) else Cores.FaixaCard)
             .padding(horizontal = 12.dp),
@@ -116,6 +165,12 @@ private fun FaixaSuperior(card: EstadoCard, corZona: Color) {
         if (card.alerta) {
             Text(
                 "ATENÇÃO >95%", color = Cores.Alerta, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+            )
+        }
+        if (etiqueta != null) {
+            Text(
+                etiqueta, color = Cores.Fundo, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
+                modifier = Modifier.background(corEtiqueta, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
         Text("#${card.numeroPulseira}", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -186,6 +241,129 @@ private fun CorpoSemSinal(card: EstadoCard) {
             )
         }
     }
+}
+
+/** Verso 1 (D38): quem é a aluna e como ela está indo. Sem peso nem altura na TV. */
+@Composable
+private fun VersoAluna(card: EstadoCard, modifier: Modifier) {
+    val f = card.ficha
+    EscalaPorEspaco(LARGURA_BASE_CARD, ALTURA_BASE_CARD, modifier) {
+        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Cores.Superficie)) {
+            FaixaSuperior(card, Cores.Rosa, "ALUNA", Cores.Rosa)
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(72.dp).border(3.dp, Cores.Rosa, CircleShape), contentAlignment = Alignment.Center) {
+                        AvatarTv(card.nome, card.fotoUrl, 64.dp)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(card.nome, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val linha1 = listOfNotNull(f.idade?.let { "$it anos" }, if (f.fcMax > 0) "FC máx ${f.fcMax}" else null).joinToString(" · ")
+                        if (linha1.isNotEmpty()) Text(linha1, color = Color(0xFFD4D4D8), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        f.aulasNoMes?.let { Text(if (it == 1) "1 aula no mês" else "$it aulas no mês", color = Color(0xFFD4D4D8), fontSize = 13.sp, maxLines = 1) }
+                    }
+                    Column(
+                        Modifier.size(72.dp).background(Cores.Rosa, RoundedCornerShape(16.dp)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(f.posicao?.let { "${it}º" } ?: "—", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
+                        Text("agora", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${card.pontos.roundToInt()} pts", color = Color.White, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Dado("PICO HOJE", f.picoBpm?.let { "$it bpm" } ?: "—", Modifier.weight(1f))
+                    Dado("MÉDIA HOJE", f.mediaBpm?.let { "$it bpm" } ?: "—", Modifier.weight(1f))
+                    Dado("RECORDE", f.recordePontos?.let { "${it.roundToInt()} pts" } ?: "—", Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dado(rotulo: String, valor: String, modifier: Modifier) {
+    Column(modifier.background(Cores.Repouso, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Text(rotulo, color = Cores.TextoSuave, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(valor, color = Cores.Texto, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+    }
+}
+
+/** Verso 2 (D38): a pulseira, para a professora resolver problema de sinal na hora. */
+@Composable
+private fun VersoPulseira(card: EstadoCard, aoTrocar: (() -> Unit)?, aoTirar: (() -> Unit)?, modifier: Modifier) {
+    val f = card.ficha
+    EscalaPorEspaco(LARGURA_BASE_CARD, ALTURA_BASE_CARD, modifier) {
+        Column(Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp)).background(Cores.Superficie)) {
+            FaixaSuperior(card, Cores.Rosa, "PULSEIRA", Color(0xFF60A5FA))
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Info("MODELO", f.modelo ?: "—", Modifier.weight(1f))
+                        Info("Nº DE SÉRIE", f.serie ?: "—", Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Info("BLUETOOTH (MAC)", f.endereco ?: "—", Modifier.weight(1f))
+                        Info("FIRMWARE · BATERIA", "${f.firmware ?: "—"} · ${card.bateriaPct?.let { "$it%" } ?: "—"}", Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Info("SINAL", textoSinal(f.rssiDbm, card.bpm != null), Modifier.weight(1f))
+                        Info("ÚLTIMA LEITURA · QUEDAS", "${textoUltima(f.segundosSemLeitura)} · ${f.quedas} nesta aula", Modifier.weight(1f))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (aoTrocar != null) BotaoVerso("Trocar pulseira", Cores.Texto, aoTrocar, Modifier.weight(1f))
+                    if (aoTirar != null) BotaoVerso("Tirar da aula", Color(0xFFFCA5A5), aoTirar, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Info(rotulo: String, valor: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(rotulo, color = Cores.TextoSuave, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(valor, color = Cores.Texto, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun BotaoVerso(texto: String, cor: Color, aoClicar: () -> Unit, modifier: Modifier) {
+    val interacao = remember { MutableInteractionSource() }
+    val focado by interacao.collectIsFocusedAsState()
+    val forma = RoundedCornerShape(10.dp)
+    Box(
+        modifier.height(30.dp).clip(forma).background(Cores.Repouso)
+            .border(if (focado) 3.dp else 2.dp, if (focado) Color.White else Cores.Borda, forma)
+            .clickable(interactionSource = interacao, indication = null, onClick = aoClicar),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(texto, color = cor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** "−62 dBm · bom". Sem RSSI (simulador/ANT+) mostra só se há batimento. */
+internal fun textoSinal(rssi: Int?, comBpm: Boolean): String {
+    if (rssi == null) return if (comBpm) "ok" else "sem sinal"
+    val q = when {
+        rssi >= -70 -> "bom"
+        rssi >= -82 -> "médio"
+        else -> "fraco"
+    }
+    return "−${-rssi} dBm · $q"
+}
+
+internal fun textoUltima(seg: Int?): String = when {
+    seg == null -> "nunca"
+    seg < 60 -> "há $seg s"
+    else -> "há ${seg / 60} min"
 }
 
 /**

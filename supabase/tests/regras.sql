@@ -399,6 +399,14 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
 select pg_temp.ok((select count(*) from public.aluna_aulas((select aula from t_d34))) = 0, 'outra academia não lê a aula');
 reset role;
 
+-- -------------------------------------------- D38: verso do card na TV
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach (a TV)
+select pg_temp.ok((select (e ->> 'aulas_mes')::int >= 1 and e ? 'recorde_pontos' and e ? 'pulseira_modelo'
+                   from jsonb_array_elements(public.tv_aula((select aula from t_d34)) -> 'participantes') e
+                   where (e ->> 'pulseira_numero')::int = 40), 'tv_aula manda aulas no mês, recorde e modelo para o verso do card');
+reset role;
+
 -- -------------------------------------------- servidor (service_role) liga o login ao cadastro
 -- Com nascimento, o gatilho chama app.fc_max_tanaka: era aí que o servidor batia em "permission denied for schema app".
 update public.usuarios set nascimento = '1990-05-10' where nome = 'Bruna Lima Exemplo';

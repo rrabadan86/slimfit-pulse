@@ -203,7 +203,9 @@ class MainActivity : ComponentActivity() {
                     aoNovaTurma = vm::proximaAula,
                     aoAdicionar = vm::abrirAdicionarAluna,
                     rotuloFim = "Próxima aula",
-                    aviso = aviso,
+                    aviso = mensagem ?: aviso,
+                    aoTrocarPulseira = vm::trocarPulseiraDoCard,
+                    aoTirarDaAula = vm::tirarDoCard,
                     dicaSemAluna = "adicione a aluna",
                     aoReabrir = if (estado.fase == FaseAula.FINALIZADA && vm.podeReabrirAulaAberta()) vm::abrirReabrirAulaAberta else null,
                 )

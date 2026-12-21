@@ -45,6 +45,10 @@ data class ParticipanteNuvem(
     val bleId: String?,
     /** Totais já gravados no banco (aula retomada depois de finalizada, D30). */
     val totais: TotaisAluna? = null,
+    /** Verso do card (D38). */
+    val modeloPulseira: String? = null,
+    val aulasNoMes: Int? = null,
+    val recordePontos: Double? = null,
 )
 
 enum class StatusAula { AGENDADA, EM_ANDAMENTO, FINALIZADA }
@@ -286,6 +290,9 @@ class RepositorioTv(private val c: ClienteSupabase) {
                         pulseiraNumero = p.inteiro("pulseira_numero")!!,
                         bleId = p.texto("ble_id"),
                         totais = lerTotais(p),
+                        modeloPulseira = p.texto("pulseira_modelo"),
+                        aulasNoMes = p.inteiro("aulas_mes"),
+                        recordePontos = p.numero("recorde_pontos"),
                     )
                 },
             )

@@ -16,6 +16,39 @@ data class Participante(
     val nome: String,
     val perfil: PerfilFisiologico,
     val fotoUrl: String? = null,
+    val ficha: FichaAluna = FichaAluna(),
+)
+
+/** Dados do cadastro para o verso do card (D38). Peso e altura ficam fora da TV, de propósito. */
+data class FichaAluna(
+    /** Idade real (null = sem data de nascimento no cadastro). */
+    val idade: Int? = null,
+    val modeloPulseira: String? = null,
+    val aulasNoMes: Int? = null,
+    /** Maior pontuação dela numa aula anterior. */
+    val recordePontos: Double? = null,
+)
+
+/** Verso do card (D38): lado da aluna e lado da pulseira. */
+data class FichaCard(
+    val idade: Int? = null,
+    val fcMax: Int = 0,
+    val aulasNoMes: Int? = null,
+    val recordePontos: Double? = null,
+    /** Posição ao vivo por pontos (desempate por calorias); null antes de pontuar. */
+    val posicao: Int? = null,
+    val picoBpm: Int? = null,
+    val mediaBpm: Int? = null,
+    val modelo: String? = null,
+    /** Endereço Bluetooth (MAC) ou "ANT+ nº"; null no simulador. */
+    val endereco: String? = null,
+    val serie: String? = null,
+    val firmware: String? = null,
+    val rssiDbm: Int? = null,
+    /** Segundos desde a última leitura recebida; null se nunca chegou. */
+    val segundosSemLeitura: Int? = null,
+    /** Vezes que o sinal caiu durante a aula. */
+    val quedas: Int = 0,
 )
 
 enum class FaseAula { AGUARDANDO, AO_VIVO, FINALIZADA }
@@ -44,6 +77,7 @@ data class EstadoCard(
     val sinal: Int,
     /** Acima de 95% da FC máx por mais de 2 min: card marcado para a professora. */
     val alerta: Boolean,
+    val ficha: FichaCard = FichaCard(),
 ) {
     val primeiroNome: String get() = nome.trim().substringBefore(' ')
     val iniciais: String get() = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
@@ -95,7 +129,7 @@ class AulaAoVivo(
 ) {
     private val participantes = participantes.sortedBy { it.numeroPulseira }.toMutableList()
 
-    private inner class Acumulado(val p: Participante) {
+    private inner class Acumulado(var p: Participante) {
         val filtro = FiltroBatimentos(limpeza)
         var calorias = 0.0
         var pontos = 0.0
@@ -107,6 +141,14 @@ class AulaAoVivo(
         var segundosAcima95 = 0
         var bateria: Int? = null
         var rssi: Int? = null
+        var serie: String? = null
+        var firmware: String? = null
+        var ultimaLeituraMs: Long? = null
+        var pico: Int? = null
+        var somaBpm = 0L
+        var segundosComBpm = 0
+        var quedas = 0
+        var tinhaSinal = false
     }
 
     private val porSensor = this.participantes.associate { it.sensor to Acumulado(it) }.toMutableMap()
@@ -128,6 +170,9 @@ class AulaAoVivo(
         a.filtro.aceitar(l.bpm, l.timestampMs)
         l.bateriaPct?.let { a.bateria = it }
         l.rssiDbm?.let { a.rssi = it }
+        l.serie?.let { a.serie = it }
+        l.firmware?.let { a.firmware = it }
+        a.ultimaLeituraMs = l.timestampMs
     }
 
     /** Aluna que entrou depois (atrasada ou adicionada pela professora). Mesmo sensor substitui. */
@@ -137,6 +182,26 @@ class AulaAoVivo(
         participantes.add(p)
         participantes.sortBy { it.numeroPulseira }
         porSensor[p.sensor] = Acumulado(p)
+    }
+
+    /**
+     * A aluna troca de pulseira no meio da aula (D38): os totais dela continuam;
+     * só o que é da pulseira (bateria, sinal, série, quedas) recomeça.
+     */
+    fun trocarPulseira(numeroAntigo: Int, novo: Participante) {
+        val antigo = participantes.firstOrNull { it.numeroPulseira == numeroAntigo }
+        val acc = antigo?.let { porSensor.remove(it.sensor) }
+        if (antigo == null || acc == null) { adicionar(novo); return }
+        participantes.remove(antigo)
+        remover(novo.numeroPulseira)
+        porSensor.remove(novo.sensor)?.let { participantes.remove(it.p) }
+        acc.p = novo
+        acc.bateria = null; acc.rssi = null; acc.serie = null; acc.firmware = null
+        acc.ultimaLeituraMs = null; acc.quedas = 0; acc.tinhaSinal = false
+        acc.ultimos.clear()
+        participantes.add(novo)
+        participantes.sortBy { it.numeroPulseira }
+        porSensor[novo.sensor] = acc
     }
 
     /** Tira a aluna da pulseira [numeroPulseira] da tela. */
@@ -187,7 +252,7 @@ class AulaAoVivo(
             fase = fase,
             tipo = tipo,
             decorridoMs = decorrido,
-            cards = participantes.map { card(porSensor.getValue(it.sensor), agoraMs) },
+            cards = comPosicao(participantes.map { card(porSensor.getValue(it.sensor), agoraMs) }),
             pulseirasSemAluna = avulsas.keys.sorted(),
             perguntarFinalizar = fase == FaseAula.AO_VIVO && decorrido > (duracaoPrevistaMin + 10) * 60_000L,
         )
@@ -215,12 +280,18 @@ class AulaAoVivo(
                 if (a.historico.size > PONTOS_HISTORICO) a.historico.removeFirst()
             }
             if (bpm == null) {
+                if (aoVivo && a.tinhaSinal) a.quedas++
+                a.tinhaSinal = false
                 a.segundosAcima95 = 0
                 continue
             }
+            a.tinhaSinal = true
             val pct = Fisiologia.percentual(bpm, a.p.perfil.fcMax)
             a.segundosAcima95 = if (pct > 95.0) a.segundosAcima95 + 1 else 0
             if (!aoVivo) continue
+            a.pico = maxOf(a.pico ?: 0, bpm)
+            a.somaBpm += bpm
+            a.segundosComBpm++
             val z = Zona.porPercentual(pct)
             if (z != null) a.segundosPorZona[z] = a.segundosPorZona.getValue(z) + 1
             if (z == tipo.zonaAlvo) a.segundosAlvo++
@@ -252,7 +323,34 @@ class AulaAoVivo(
             bateriaPct = a.bateria,
             sinal = if (bpm == null) 0 else DescobertaBle.barrasSinal(a.rssi),
             alerta = a.segundosAcima95 > 120,
+            ficha = FichaCard(
+                idade = a.p.ficha.idade,
+                fcMax = a.p.perfil.fcMax,
+                aulasNoMes = a.p.ficha.aulasNoMes,
+                recordePontos = a.p.ficha.recordePontos,
+                picoBpm = a.pico,
+                mediaBpm = if (a.segundosComBpm > 0) (a.somaBpm / a.segundosComBpm).toInt() else null,
+                modelo = a.p.ficha.modeloPulseira,
+                endereco = when (val s = a.p.sensor) {
+                    is IdSensor.Ble -> s.endereco.uppercase()
+                    is IdSensor.Ant -> "ANT+ ${s.numeroDispositivo}"
+                    else -> null
+                },
+                serie = a.serie,
+                firmware = a.firmware,
+                rssiDbm = a.rssi,
+                segundosSemLeitura = a.ultimaLeituraMs?.let { ((agoraMs - it).coerceAtLeast(0) / 1000).toInt() },
+                quedas = a.quedas,
+            ),
         )
+    }
+
+    /** Posição ao vivo: por pontos, desempate por calorias; só quem já pontuou. */
+    private fun comPosicao(cards: List<EstadoCard>): List<EstadoCard> {
+        val ordem = cards.filter { it.pontos > 0.0 }
+            .sortedWith(compareByDescending<EstadoCard> { it.pontos }.thenByDescending { it.calorias })
+            .mapIndexed { i, c -> c.numeroPulseira to i + 1 }.toMap()
+        return cards.map { c -> c.copy(ficha = c.ficha.copy(posicao = ordem[c.numeroPulseira])) }
     }
 
     /** Média dos últimos 5 s contra os 5 s anteriores; ±2 bpm é estável. */

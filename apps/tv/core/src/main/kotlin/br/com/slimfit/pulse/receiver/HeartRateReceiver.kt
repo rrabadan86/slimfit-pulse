@@ -41,6 +41,9 @@ data class LeituraPulseira(
     val rssiDbm: Int? = null,
     /** Nome do receptor que ouviu (para diagnóstico de pontos de coleta). */
     val receptor: String = "",
+    /** Número de série e firmware (BLE Device Information 0x180A), quando a pulseira informa. */
+    val serie: String? = null,
+    val firmware: String? = null,
 )
 
 sealed interface EstadoReceptor {

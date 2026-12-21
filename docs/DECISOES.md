@@ -325,3 +325,17 @@ com SDK.
   cadastro é lido uma vez por página (layout e página dividem a consulta) e aparece um
   "carregando" na hora do toque (app da aluna e gestão).
 - A vinculação de outro dia diz "abre **amanhã** às 06:45".
+
+### D38. TV: card que vira (verso da aluna e da pulseira)
+- Toque/OK no card vira para o lado **Aluna**; de novo, para o lado **Pulseira**; de novo, volta à
+  frente. Só um card fica virado por vez e ele volta sozinho para a frente em 15 s.
+- **Aluna:** foto, nome completo, idade (se houver data de nascimento), FC máx, aulas no mês,
+  posição ao vivo (por pontos, desempate por calorias; "—" antes de pontuar), pico e média de hoje
+  e o recorde de pontos dela. **Peso e altura não aparecem na TV** (ficam no cadastro).
+- **Pulseira:** modelo, nº de série e firmware (lidos da pulseira por Bluetooth, serviço Device
+  Information, quando ela informa), MAC, bateria, sinal em dBm com "bom/médio/fraco", última
+  leitura, quedas de sinal nesta aula e os botões **Trocar pulseira** e **Tirar da aula**.
+- Trocar a pulseira no meio da aula mantém os pontos/calorias da aluna na tela (só os dados da
+  pulseira recomeçam). "Tirar da aula" segue a regra do banco: quem já tem batimentos fica.
+- Banco: `tv_aula` devolve também `pulseira_modelo`, `aulas_mes` e `recorde_pontos`
+  (migração `20261221000012`).

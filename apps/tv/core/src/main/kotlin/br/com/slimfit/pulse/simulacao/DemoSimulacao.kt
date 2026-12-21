@@ -5,6 +5,7 @@ import br.com.slimfit.pulse.dominio.PerfilFisiologico
 import br.com.slimfit.pulse.dominio.Sexo
 import br.com.slimfit.pulse.dominio.TipoAula
 import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.aula.FichaAluna
 import br.com.slimfit.pulse.aula.Participante
 import br.com.slimfit.pulse.receiver.IdSensor
 
@@ -41,6 +42,7 @@ object DemoSimulacao {
             sensor = IdSensor.Simulado(40 + i),
             nome = a.nome,
             perfil = PerfilFisiologico(a.idade, a.peso, Sexo.F, Fisiologia.fcMaxTanaka(a.idade)),
+            ficha = FichaAluna(idade = a.idade, modeloPulseira = "Simulador", aulasNoMes = 4 + i, recordePontos = 90.0 + i * 7),
         )
     }
 

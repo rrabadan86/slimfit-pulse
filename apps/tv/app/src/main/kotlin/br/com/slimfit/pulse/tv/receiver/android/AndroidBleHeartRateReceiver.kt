@@ -90,6 +90,8 @@ class AndroidBleHeartRateReceiver(
     ) {
         @Volatile var bpm: Int? = null
         @Volatile var bateria: Int? = null
+        @Volatile var serie: String? = null
+        @Volatile var firmware: String? = null
         @Volatile var conectado = false
         @Volatile var semContato = false
         @Volatile var ignorar = false // conectou e não tem 0x180D
@@ -130,6 +132,7 @@ class AndroidBleHeartRateReceiver(
     override fun leituras(): Flow<LeituraPulseira> = callbackFlow {
         val infos = ConcurrentHashMap<String, Info>()
         val gatts = ConcurrentHashMap<String, BluetoothGatt>()
+        val filasLeitura = ConcurrentHashMap<String, ArrayDeque<Pair<UUID, UUID>>>()
         var escaneando = false
         var inicioBuscaMs = 0L
         var proximaBuscaMs = 0L
@@ -158,6 +161,7 @@ class AndroidBleHeartRateReceiver(
         }
 
         fun fechar(endereco: String) {
+            filasLeitura.remove(endereco)
             gatts.remove(endereco)?.let { g ->
                 runCatching { g.disconnect() }
                 runCatching { g.close() }
@@ -188,7 +192,7 @@ class AndroidBleHeartRateReceiver(
                 gatt.setCharacteristicNotification(hr, true)
                 val cccd = hr.getDescriptor(UUID_CCCD)
                 if (cccd == null) {
-                    lerBateria(gatt)
+                    comecarLeituras(gatt)
                     return
                 }
                 val valor = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
@@ -203,12 +207,25 @@ class AndroidBleHeartRateReceiver(
             }
 
             override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
-                // Notificações ligadas; agora a bateria (uma operação GATT por vez).
-                lerBateria(gatt)
+                // Notificações ligadas; agora bateria, nº de série e firmware (uma operação GATT por vez).
+                comecarLeituras(gatt)
             }
 
-            private fun lerBateria(gatt: BluetoothGatt) {
-                gatt.getService(UUID_BATTERY_SERVICE)?.getCharacteristic(UUID_BATTERY_LEVEL)?.let { gatt.readCharacteristic(it) }
+            private fun comecarLeituras(gatt: BluetoothGatt) {
+                filasLeitura[gatt.device.address] = ArrayDeque(
+                    listOf(UUID_BATTERY_SERVICE to UUID_BATTERY_LEVEL, UUID_INFO_SERVICE to UUID_SERIE, UUID_INFO_SERVICE to UUID_FIRMWARE),
+                )
+                lerProxima(gatt)
+            }
+
+            /** Lê a próxima característica da fila; pula as que a pulseira não tem. */
+            private fun lerProxima(gatt: BluetoothGatt) {
+                val fila = filasLeitura[gatt.device.address] ?: return
+                while (true) {
+                    val (servico, caracteristica) = fila.removeFirstOrNull() ?: run { filasLeitura.remove(gatt.device.address); return }
+                    val c = gatt.getService(servico)?.getCharacteristic(caracteristica) ?: continue
+                    if (runCatching { gatt.readCharacteristic(c) }.getOrDefault(false)) return
+                }
             }
 
             override fun onCharacteristicRead(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
@@ -222,9 +239,15 @@ class AndroidBleHeartRateReceiver(
             }
 
             private fun tratarLeitura(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int) {
-                if (status == BluetoothGatt.GATT_SUCCESS && c.uuid == UUID_BATTERY_LEVEL && value.isNotEmpty()) {
-                    infos[gatt.device.address]?.bateria = (value[0].toInt() and 0xFF).takeIf { it in 0..100 }
+                val info = infos[gatt.device.address]
+                if (status == BluetoothGatt.GATT_SUCCESS && info != null && value.isNotEmpty()) {
+                    when (c.uuid) {
+                        UUID_BATTERY_LEVEL -> info.bateria = (value[0].toInt() and 0xFF).takeIf { it in 0..100 }
+                        UUID_SERIE -> info.serie = textoBle(value)
+                        UUID_FIRMWARE -> info.firmware = textoBle(value)
+                    }
                 }
+                lerProxima(gatt)
             }
 
             override fun onCharacteristicChanged(gatt: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
@@ -255,6 +278,8 @@ class AndroidBleHeartRateReceiver(
                         bateriaPct = info.bateria,
                         rssiDbm = info.rssi,
                         receptor = nome,
+                        serie = info.serie,
+                        firmware = info.firmware,
                     ),
                 )
             }
@@ -361,6 +386,13 @@ class AndroidBleHeartRateReceiver(
         private val UUID_BATTERY_SERVICE: UUID = UUID.fromString(BleHeartRateReceiver.UUID_BATTERY_SERVICE)
         private val UUID_BATTERY_LEVEL: UUID = UUID.fromString(BleHeartRateReceiver.UUID_BATTERY_LEVEL)
         private val UUID_CCCD: UUID = UUID.fromString(BleHeartRateReceiver.UUID_CCCD)
+        private val UUID_INFO_SERVICE: UUID = UUID.fromString(BleHeartRateReceiver.UUID_DEVICE_INFO_SERVICE)
+        private val UUID_SERIE: UUID = UUID.fromString(BleHeartRateReceiver.UUID_SERIAL_NUMBER)
+        private val UUID_FIRMWARE: UUID = UUID.fromString(BleHeartRateReceiver.UUID_FIRMWARE_REVISION)
+
+        /** Texto UTF-8 de uma característica BLE, sem zeros e espaços nas pontas. */
+        private fun textoBle(v: ByteArray): String? =
+            String(v, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }.takeIf { it.isNotEmpty() }?.take(32)
         private val PARCEL_HR = ParcelUuid(UUID_HR_SERVICE)
 
         private const val ESQUECER_APOS_MS = 30_000L

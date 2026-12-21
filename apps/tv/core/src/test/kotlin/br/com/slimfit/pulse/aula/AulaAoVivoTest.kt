@@ -137,4 +137,69 @@ class AulaAoVivoTest {
         assertTrue(e.cards.count { it.segundosAlvo > 0 } >= 7)
         assertEquals(PONTOS_HISTORICO, e.cards.first().historicoPct.size)
     }
+
+    // ----------------------------------------------------------- verso do card (D38)
+
+    @Test
+    fun `verso mostra posicao por pontos, pico e media da aula`() {
+        val aula = AulaAoVivo(tipo, listOf(ana, bia))
+        aula.iniciar(s(0))
+        for (t in 0..120) {
+            aula.registrar(leitura(ana, 150, t))
+            aula.registrar(leitura(bia, if (t < 60) 160 else 180, t))
+        }
+        val cards = aula.estado(s(120)).cards.associateBy { it.numeroPulseira }
+        assertEquals(1, cards.getValue(40).ficha.posicao) // Bia foi mais forte
+        assertEquals(2, cards.getValue(41).ficha.posicao)
+        assertEquals(150, cards.getValue(41).ficha.picoBpm)
+        assertEquals(150, cards.getValue(41).ficha.mediaBpm)
+        assertTrue((cards.getValue(40).ficha.picoBpm ?: 0) >= 175)
+        assertEquals(0, cards.getValue(41).ficha.segundosSemLeitura)
+    }
+
+    @Test
+    fun `sem pontos nao tem posicao`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.registrar(leitura(ana, 150, 0))
+        assertNull(aula.estado(s(1)).cards.single().ficha.posicao)
+    }
+
+    @Test
+    fun `conta as quedas de sinal durante a aula`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.iniciar(s(0))
+        for (t in 0..20) aula.registrar(leitura(ana, 150, t))
+        aula.estado(s(40)) // 20 s sem leitura: caiu
+        for (t in 41..60) aula.registrar(leitura(ana, 150, t))
+        aula.estado(s(90)) // caiu de novo
+        val f = aula.estado(s(90)).cards.single().ficha
+        assertEquals(2, f.quedas)
+        assertEquals(30, f.segundosSemLeitura)
+    }
+
+    @Test
+    fun `serie e firmware da pulseira chegam ao verso`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.registrar(LeituraPulseira(ana.sensor, 120, s(0), bateriaPct = 70, rssiDbm = -62, serie = "C8D20047", firmware = "2.1.9"))
+        val f = aula.estado(s(1)).cards.single().ficha
+        assertEquals("C8D20047", f.serie)
+        assertEquals("2.1.9", f.firmware)
+        assertEquals(-62, f.rssiDbm)
+    }
+
+    @Test
+    fun `trocar de pulseira no meio da aula mantem os pontos da aluna`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.iniciar(s(0))
+        for (t in 0..120) aula.registrar(leitura(ana, 170, t))
+        val antes = aula.estado(s(120)).cards.single().pontos
+        val nova = ana.copy(numeroPulseira = 7, sensor = IdSensor.Simulado(7))
+        aula.trocarPulseira(41, nova)
+        val c = aula.estado(s(121)).cards.single()
+        assertEquals(7, c.numeroPulseira)
+        assertTrue(c.pontos >= antes)
+        assertNull(c.ficha.serie)
+        for (t in 122..180) aula.registrar(leitura(nova, 170, t))
+        assertTrue(aula.estado(s(180)).cards.single().pontos > antes)
+    }
 }

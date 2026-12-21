@@ -34,6 +34,7 @@ import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.tela.LayoutTv
+import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
 /**
@@ -57,6 +58,9 @@ fun TelaAulaAoVivo(
     dicaSemAluna: String = "vincule pelo app",
     /** Aula real finalizada ainda no horário: retomar ou recomeçar (D30). */
     aoReabrir: (() -> Unit)? = null,
+    /** Verso do card (D38), aula real: troca a pulseira da aluna da pulseira nº. */
+    aoTrocarPulseira: ((Int) -> Unit)? = null,
+    aoTirarDaAula: ((Int) -> Unit)? = null,
 ) {
     var confirmando by remember { mutableStateOf(false) }
     // "Finalizar aula?" automático 10 min após o previsto; "Continuar" adia até a próxima aula.
@@ -70,7 +74,7 @@ fun TelaAulaAoVivo(
         ) {
             Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar, aoAdicionar = aoAdicionar)
             if (estado.pulseirasSemAluna.isNotEmpty()) AvisoPulseirasSemAluna(estado.pulseirasSemAluna, dicaSemAluna)
-            GradeCards(estado, Modifier.weight(1f))
+            GradeCards(estado, Modifier.weight(1f), aoTrocarPulseira, aoTirarDaAula)
             Legenda(estado.tipo.zonaAlvo)
             if (aviso != null) Text(aviso, color = Cores.Alerta, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
@@ -143,8 +147,18 @@ private fun AvisoPulseirasSemAluna(numeros: List<Int>, dica: String) {
 
 /** Cada aluna fica sempre na mesma posição, por ordem de pulseira (o motor já ordena). */
 @Composable
-private fun GradeCards(estado: EstadoAula, modifier: Modifier) {
+private fun GradeCards(
+    estado: EstadoAula,
+    modifier: Modifier,
+    aoTrocarPulseira: ((Int) -> Unit)?,
+    aoTirarDaAula: ((Int) -> Unit)?,
+) {
     val cards = estado.cards
+    // Um card virado por vez: (nº da pulseira, lado 1 ou 2). Volta para a frente sozinho em 15 s (D38).
+    var virado by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    LaunchedEffect(virado) {
+        if (virado != null) { delay(SEGUNDOS_VERSO * 1000L); virado = null }
+    }
     if (cards.isEmpty()) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text("Nenhuma aluna vinculada ainda", color = Cores.TextoSuave, fontSize = 24.sp)
@@ -159,7 +173,15 @@ private fun GradeCards(estado: EstadoAula, modifier: Modifier) {
                 for (c in 0 until colunas) {
                     val card = cards.getOrNull(l * colunas + c)
                     if (card != null) {
-                        CardAluna(card, estado.tipo.zonaAlvo, Modifier.weight(1f).fillMaxHeight())
+                        val n = card.numeroPulseira
+                        val lado = virado?.takeIf { it.first == n }?.second ?: 0
+                        CardAluna(
+                            card, estado.tipo.zonaAlvo, Modifier.weight(1f).fillMaxHeight(),
+                            lado = lado,
+                            aoTocar = { virado = proximoLado(lado).takeIf { it != 0 }?.let { n to it } },
+                            aoTrocarPulseira = aoTrocarPulseira?.let { f -> { virado = null; f(n) } },
+                            aoTirarDaAula = aoTirarDaAula?.let { f -> { virado = null; f(n) } },
+                        )
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
@@ -168,6 +190,12 @@ private fun GradeCards(estado: EstadoAula, modifier: Modifier) {
         }
     }
 }
+
+/** Frente → aluna → pulseira → frente. */
+internal fun proximoLado(lado: Int): Int = (lado + 1) % 3
+
+/** Tempo que o card fica virado antes de voltar sozinho para a frente. */
+const val SEGUNDOS_VERSO = 15
 
 /** Legenda fixa das 5 zonas no rodapé. */
 @Composable
