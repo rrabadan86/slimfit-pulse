@@ -472,6 +472,28 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
 select pg_temp.ok((select count(*) from public.pulseira_historico(pg_temp.pu(41))) = 0, 'outra academia não vê o histórico');
 reset role;
 
+-- -------------------------------------------- D42: ranking da academia na gestão
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach
+select pg_temp.ok((select count(*) from public.gestao_ranking('pontos', 'sempre')) > 0, 'ranking da academia tem alunas');
+select pg_temp.ok((select r.usuario_id = (select pa.usuario_id from public.participacoes pa join public.aulas a on a.id = pa.aula_id
+                                            where a.status = 'finalizada' group by pa.usuario_id order by sum(pa.pontos) desc limit 1)
+                   from public.gestao_ranking('pontos', 'sempre') r where r.posicao = 1 limit 1),
+  'ranking por pontos: 1ª é quem somou mais pontos em aulas finalizadas');
+select pg_temp.ok((select bool_and(r.valor = (select count(*) from public.participacoes pa join public.aulas a on a.id = pa.aula_id
+                                               where a.status = 'finalizada' and pa.usuario_id = r.usuario_id))
+                   from public.gestao_ranking('aulas', 'sempre') r),
+  'ranking por aulas conta só as aulas finalizadas');
+select pg_temp.ok((select coalesce(sum(valor), 0) from public.gestao_ranking('calorias', 'semana', 50))
+                  <= (select coalesce(sum(valor), 0) from public.gestao_ranking('calorias', 'sempre', 50)),
+  'ranking da semana não soma mais que o de sempre');
+select pg_temp.falha($$select * from public.gestao_ranking('peso', 'mes')$$, 'métrica inválida', 'ranking recusa métrica desconhecida');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.ok((select count(*) from public.gestao_ranking('pontos', 'sempre')) = 0, 'aluna não vê o ranking da gestão');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.ok((select count(*) from public.gestao_ranking('pontos', 'sempre')) = 0, 'outra academia não vê o ranking');
+reset role;
+
 -- -------------------------------------------- servidor (service_role) liga o login ao cadastro
 -- Com nascimento, o gatilho chama app.fc_max_tanaka: era aí que o servidor batia em "permission denied for schema app".
 update public.usuarios set nascimento = '1990-05-10' where nome = 'Bruna Lima Exemplo';

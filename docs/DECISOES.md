@@ -374,3 +374,15 @@ com SDK.
   aparecia como "✓ feita · não aconteceu". Agora mostra só "não aconteceu" (apagada, sem toque);
   "✓ feita" e o resultado só para aulas finalizadas. A aula da vez de outro dia diz
   "Amanhã às 07:00" (ou o dia da semana) em vez de "Começa às 07:00".
+
+### D42. Início da gestão no formato do app anterior
+- Mesma organização da tela inicial do app que a academia usava, com a identidade da SlimFit (mockup "Gestão · Início").
+- Números do dia: alunas ativas, aulas hoje (quantas feitas), **pulseiras para conferir** (aviso da D40, só quando há)
+  e pulseiras em manutenção. Cada pulseira para conferir ganha uma faixa amarela com quem estava com ela.
+- **Aula da vez**: a em andamento; senão a próxima agendada de hoje que não passou do horário; senão a próxima de outro dia.
+  Mostra alunas/vagas, zona-alvo, quando termina, quem está na aula e "Abrir aula".
+- **Aulas de hoje**: feita (duração real), ao vivo, vinculação aberta, abre às…, não aconteceu; selo "avulsa". Toque abre a aula.
+- **Últimas a treinar**: as 4 alunas das participações mais recentes (em vez de "atualizadas por último").
+- **Ranking**: Pontos / Calorias / Aulas × Semana (desde segunda) / Mês / Desde o início; só aulas finalizadas, só alunas;
+  empate divide a posição. Função `gestao_ranking` (migração `20261221000016`), só para a equipe.
+- A página se atualiza sozinha a cada 30 s (só com a aba visível).

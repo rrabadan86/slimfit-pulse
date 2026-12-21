@@ -1,42 +1,174 @@
 import Link from 'next/link';
-import { Cartao, Titulo } from '@/components/ui';
+import { Avatar, Cartao, Selo } from '@/components/ui';
 import { exigirEquipe, hojeNoFuso } from '@/lib/gestao';
+import {
+  aulaDaVez,
+  fimPrevisto,
+  hora,
+  lerMetrica,
+  lerPeriodo,
+  situacaoAula,
+  valorRanking,
+  type AulaInicio,
+  type Metrica,
+  type Periodo,
+  type Tom,
+} from '@/lib/inicio';
+import { situacaoPulseira, type UsoPulseira } from '@/lib/pulseiras';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
+import { urlsDasFotos } from './alunas/fotos';
+import { AtualizarSozinha } from './atualizar';
 
-export default async function Gestao() {
+type Aula = AulaInicio & {
+  grade_id: string | null;
+  tipos_aula: { nome: string; zona_alvo: number } | null;
+  grades: { vagas: number } | null;
+  salas: { nome: string } | null;
+  participacoes: { usuarios: { nome: string; foto_url: string | null } | null }[];
+};
+type UsoRecente = {
+  vinculada_em: string;
+  usuarios: { nome: string } | null;
+  aulas: { status: UsoPulseira['status']; finalizada_em: string | null; inicio_previsto: string } | null;
+  pulseiras: { id: string; numero: number; ultimo_sinal: string | null } | null;
+};
+type Treino = {
+  vinculada_em: string;
+  aula_status: string;
+  usuarios: { id: string; nome: string; foto_url: string | null } | null;
+  aulas: { inicio_previsto: string; data: string } | null;
+};
+type Ranking = { posicao: number; usuario_id: string; nome: string; foto_url: string | null; valor: number };
+
+const SELECT_AULA =
+  'id, grade_id, inicio_previsto, duracao_min, status, iniciada_em, finalizada_em, tipos_aula(nome, zona_alvo), grades(vagas), salas(nome), participacoes(usuarios(nome, foto_url))';
+const DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' });
+const DIA_CURTO = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+const COR_TOM: Record<Tom, string> = {
+  feita: 'text-green-400',
+  vivo: 'text-rosa',
+  aberta: 'text-yellow-300',
+  proxima: 'text-zinc-300',
+  apagado: 'text-zinc-500',
+};
+const METRICAS: [Metrica, string][] = [['pontos', 'Pontos'], ['calorias', 'Calorias'], ['aulas', 'Aulas']];
+const PERIODOS: [Periodo, string][] = [['semana', 'Semana'], ['mes', 'Mês'], ['sempre', 'Desde o início']];
+const PODIO = ['bg-yellow-400/15 text-yellow-300', 'bg-zinc-400/15 text-zinc-200', 'bg-orange-400/15 text-orange-300'];
+
+const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+export default async function Gestao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await exigirEquipe();
+  const admin = u.perfil === 'admin';
+  const q = await searchParams;
+  const metrica = lerMetrica(q.metrica);
+  const periodo = lerPeriodo(q.periodo);
   const sb = await supabaseServidor();
   const hoje = hojeNoFuso();
-  const [alunas, aulasHoje, manutencao, ultimaAula] = await Promise.all([
+  const agora = new Date();
+  const desde30h = new Date(agora.getTime() - 30 * 3600_000).toISOString();
+
+  const [alunas, manutencao, pulseirasAtivas, aulasHoje, proxima, usos, treinos, ranking, ultimaGerada] = await Promise.all([
     sb.from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'aluna').eq('ativo', true),
-    sb.from('aulas').select('id', { count: 'exact', head: true }).eq('data', hoje),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao').is('arquivada_em', null),
+    sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'ativa').is('arquivada_em', null),
+    sb.from('aulas').select(SELECT_AULA).eq('data', hoje).order('inicio_previsto'),
+    sb.from('aulas').select(SELECT_AULA).eq('status', 'agendada').gt('data', hoje).order('inicio_previsto').limit(1).maybeSingle(),
+    sb
+      .from('participacoes')
+      .select('vinculada_em, usuarios(nome), aulas(status, finalizada_em, inicio_previsto), pulseiras(id, numero, ultimo_sinal)')
+      .gte('vinculada_em', desde30h)
+      .order('vinculada_em', { ascending: false }),
+    sb
+      .from('participacoes')
+      .select('vinculada_em, aula_status, usuarios(id, nome, foto_url), aulas(inicio_previsto, data)')
+      .in('aula_status', ['em_andamento', 'finalizada'])
+      .order('vinculada_em', { ascending: false })
+      .limit(40),
+    sb.rpc('gestao_ranking', { p_metrica: metrica, p_periodo: periodo, p_limite: 10 }),
     sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle(),
+  ]);
+
+  const listaHoje = (aulasHoje.data ?? []) as unknown as Aula[];
+  const daVez = aulaDaVez(listaHoje, agora) ?? ((proxima.data ?? undefined) as unknown as Aula | undefined);
+  const vagasDe = (a: Aula) => (a.grade_id === null ? Math.max(1, pulseirasAtivas.count ?? 0) : (a.grades?.vagas ?? 9));
+  const feitas = listaHoje.filter((a) => a.status === 'finalizada').length;
+
+  // Pulseiras para conferir a devolução (D40): o último uso de cada uma nas últimas 30 h.
+  const ultimoUso = new Map<string, UsoRecente>();
+  for (const p of (usos.data ?? []) as unknown as UsoRecente[]) if (p.pulseiras && !ultimoUso.has(p.pulseiras.id)) ultimoUso.set(p.pulseiras.id, p);
+  const conferir = [...ultimoUso.values()]
+    .map((p) => {
+      const s = situacaoPulseira(
+        {
+          nome: p.usuarios?.nome ?? '—',
+          status: p.aulas?.status ?? 'agendada',
+          finalizada_em: p.aulas?.finalizada_em ?? null,
+          ultimo_batimento: null,
+        } as UsoPulseira,
+        p.pulseiras?.ultimo_sinal ?? null,
+        agora,
+      );
+      return s?.tipo === 'conferir' ? { id: p.pulseiras!.id, numero: p.pulseiras!.numero, nome: s.nome, aula: p.aulas!, ultimoSinal: s.ultimoSinal } : null;
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+    .sort((a, b) => a.numero - b.numero);
+
+  // Últimas a treinar: uma vez cada, da participação mais recente.
+  const vistas = new Set<string>();
+  const ultimas: (Treino & { usuarios: NonNullable<Treino['usuarios']> })[] = [];
+  for (const t of (treinos.data ?? []) as unknown as Treino[]) {
+    if (!t.usuarios || vistas.has(t.usuarios.id)) continue;
+    vistas.add(t.usuarios.id);
+    ultimas.push(t as (typeof ultimas)[number]);
+    if (ultimas.length === 4) break;
+  }
+  const quando = (t: Treino) =>
+    t.aula_status === 'em_andamento' ? 'agora' : t.aulas?.data === hoje ? hora(t.aulas.inicio_previsto) : t.aulas ? DIA_CURTO.format(new Date(t.aulas.inicio_previsto)).split(',')[1]?.trim() ?? '' : '';
+
+  const linhasRanking = (ranking.data ?? []) as Ranking[];
+  const naAula = daVez?.participacoes.map((p) => p.usuarios).filter((x): x is NonNullable<typeof x> => !!x) ?? [];
+  const fotos = await urlsDasFotos([
+    ...naAula.map((p) => p.foto_url),
+    ...ultimas.map((t) => t.usuarios.foto_url),
+    ...linhasRanking.map((r) => r.foto_url),
   ]);
 
   const numeros = [
     { rotulo: 'Alunas ativas', valor: alunas.count ?? 0, href: '/gestao/alunas' },
-    { rotulo: 'Aulas hoje', valor: aulasHoje.count ?? 0, href: '/gestao/horarios' },
-    { rotulo: 'Pulseiras em manutenção', valor: manutencao.count ?? 0, href: u.perfil === 'admin' ? '/gestao/configuracoes/pulseiras' : undefined },
+    { rotulo: listaHoje.length ? `Aulas hoje · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje', valor: listaHoje.length, href: '/gestao/horarios' },
+    ...(conferir.length
+      ? [{ rotulo: conferir.length === 1 ? 'Pulseira para conferir' : 'Pulseiras para conferir', valor: conferir.length, href: admin ? `/gestao/configuracoes/pulseiras/${conferir[0]!.id}` : undefined, alerta: true }]
+      : []),
+    { rotulo: 'Pulseiras em manutenção', valor: manutencao.count ?? 0, href: admin ? '/gestao/configuracoes/pulseiras' : undefined },
   ];
 
+  const filtro = (m: Metrica, p: Periodo) => `/gestao?metrica=${m}&periodo=${p}`;
+  const hojeTexto = maiuscula(DIA.format(agora));
+
   return (
-    <>
-      <Titulo>Olá, {u.nome.split(' ')[0]}</Titulo>
+    <div className="mx-auto flex max-w-6xl flex-col gap-5">
+      <AtualizarSozinha segundos={30} />
+      <header className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1 className="text-3xl font-bold">Olá, {u.nome.split(' ')[0]}</h1>
+        <span className="text-sm text-suave">{hojeTexto} · atualiza sozinha</span>
+      </header>
+
       {!temChaveServico() && (
-        <p className="mb-6 rounded-xl bg-yellow-400/15 p-4 text-sm text-yellow-200">
+        <p className="rounded-xl bg-yellow-400/15 p-4 text-sm text-yellow-200">
           A chave de serviço do Supabase (<code>SUPABASE_SERVICE_ROLE_KEY</code>) não está configurada: dá para cadastrar,
           mas não para gerar o acesso das alunas ao app. Veja o README.
         </p>
       )}
-      <div className="grid gap-4 sm:grid-cols-3">
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {numeros.map((n) => {
           const conteudo = (
-            <Cartao className="h-full">
-              <p className="text-4xl font-bold">{n.valor}</p>
+            <div className={`h-full rounded-2xl border bg-superficie px-4 py-3 ${'alerta' in n ? 'border-yellow-700' : 'border-borda'}`}>
+              <p className={`text-3xl font-bold ${'alerta' in n ? 'text-yellow-300' : ''}`}>{n.valor}</p>
               <p className="text-sm text-suave">{n.rotulo}</p>
-            </Cartao>
+            </div>
           );
           return n.href ? (
             <Link key={n.rotulo} href={n.href} className="hover:opacity-90">
@@ -47,11 +179,221 @@ export default async function Gestao() {
           );
         })}
       </div>
-      <p className="mt-6 text-sm text-suave">
-        {ultimaAula.data
-          ? `Aulas geradas até ${new Date(ultimaAula.data.data + 'T12:00').toLocaleDateString('pt-BR')}.`
+
+      {conferir.map((c) => (
+        <div key={c.id} role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-yellow-400 px-4 py-3 text-sm font-semibold text-stone-900">
+          <span>
+            Pulseira {c.numero} com {c.nome}: a TV não recebe sinal desde {c.ultimoSinal ? hora(c.ultimoSinal) : 'o fim da aula'}, depois da aula das{' '}
+            {hora(c.aula.inicio_previsto)}. Confira se foi devolvida.
+          </span>
+          {admin && (
+            <Link href={`/gestao/configuracoes/pulseiras/${c.id}`} className="underline">
+              Conferir pulseira
+            </Link>
+          )}
+        </div>
+      ))}
+
+      <div className="flex flex-wrap items-start gap-5">
+        <div className="flex min-w-0 flex-[999_1_540px] flex-col gap-5">
+          {daVez ? (
+            <AulaDaVez aula={daVez} vagas={vagasDe(daVez)} hoje={hoje} agora={agora} fotos={fotos} naAula={naAula} />
+          ) : (
+            <Cartao>
+              <p className="text-xs font-bold tracking-widest text-rosa">AULA DA VEZ</p>
+              <p className="mt-2 text-suave">Nenhuma aula agendada. Cadastre os horários e use “Gerar aulas”.</p>
+            </Cartao>
+          )}
+
+          <section aria-label="Aulas de hoje" className="rounded-2xl border border-borda bg-superficie p-3">
+            <div className="flex items-baseline justify-between px-3 pb-2 pt-1">
+              <h2 className="text-lg font-bold">Aulas de hoje</h2>
+              <Link href="/gestao/horarios" className="text-sm text-pink-300 hover:text-pink-200">
+                Ver horários
+              </Link>
+            </div>
+            {listaHoje.length === 0 ? (
+              <p className="px-3 pb-3 text-sm text-suave">Nenhuma aula hoje.</p>
+            ) : (
+              listaHoje.map((a) => {
+                const s = situacaoAula(a, agora);
+                const apagada = s.tom === 'apagado';
+                return (
+                  <Link
+                    key={a.id}
+                    href={`/gestao/horarios/aula/${a.id}`}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl p-3 hover:bg-fundo"
+                  >
+                    <span className={`w-16 text-xl font-bold tabular-nums ${apagada ? 'text-zinc-500' : ''}`}>{hora(a.inicio_previsto)}</span>
+                    <span className={`flex min-w-32 flex-1 items-center gap-2 font-semibold ${apagada ? 'text-zinc-500' : ''}`}>
+                      {a.tipos_aula?.nome ?? 'Aula'}
+                      {a.grade_id === null && <Selo>avulsa</Selo>}
+                    </span>
+                    <span className="w-20 text-sm text-suave">
+                      {a.participacoes.length}/{vagasDe(a)}
+                    </span>
+                    <span className={`w-40 text-sm font-semibold ${COR_TOM[s.tom]}`}>{s.texto}</span>
+                  </Link>
+                );
+              })
+            )}
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
+          <section aria-label="Últimas a treinar" className="rounded-2xl border border-borda bg-superficie p-4">
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="text-lg font-bold">Últimas a treinar</h2>
+              <Link href="/gestao/alunas" className="text-sm text-pink-300 hover:text-pink-200">
+                Alunas
+              </Link>
+            </div>
+            {ultimas.length === 0 ? (
+              <p className="text-sm text-suave">Ninguém treinou ainda.</p>
+            ) : (
+              <div className="grid grid-cols-4 gap-2">
+                {ultimas.map((t) => (
+                  <Link key={t.usuarios.id} href={`/gestao/alunas/${t.usuarios.id}`} className="flex flex-col items-center gap-1 text-center">
+                    <span className="rounded-full ring-2 ring-rosa">
+                      <Avatar nome={t.usuarios.nome} url={fotos.get(t.usuarios.foto_url ?? '')} tamanho={52} />
+                    </span>
+                    <span className="text-xs font-semibold leading-tight">{t.usuarios.nome.split(' ').slice(0, 2).join(' ')}</span>
+                    <span className="text-xs text-suave">{quando(t)}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section aria-label="Ranking da academia" className="flex flex-col gap-3 rounded-2xl border border-borda bg-superficie p-4">
+            <h2 className="text-lg font-bold">Ranking da academia</h2>
+            <nav aria-label="Métrica" className="grid grid-cols-3 gap-1 rounded-xl bg-fundo p-1">
+              {METRICAS.map(([m, rotulo]) => (
+                <Link
+                  key={m}
+                  href={filtro(m, periodo)}
+                  scroll={false}
+                  aria-current={m === metrica ? 'true' : undefined}
+                  className={`flex h-11 items-center justify-center rounded-lg text-sm font-semibold ${m === metrica ? 'border border-rosa bg-rosa/15 text-pink-300' : 'text-zinc-300 hover:bg-superficie'}`}
+                >
+                  {rotulo}
+                </Link>
+              ))}
+            </nav>
+            <nav aria-label="Período" className="flex flex-wrap gap-2">
+              {PERIODOS.map(([p, rotulo]) => (
+                <Link
+                  key={p}
+                  href={filtro(metrica, p)}
+                  scroll={false}
+                  aria-current={p === periodo ? 'true' : undefined}
+                  className={`flex h-9 items-center rounded-full border px-3.5 text-sm font-semibold ${p === periodo ? 'border-rosa bg-rosa/15 text-pink-300' : 'border-borda text-zinc-300 hover:bg-fundo'}`}
+                >
+                  {rotulo}
+                </Link>
+              ))}
+            </nav>
+            {linhasRanking.length === 0 ? (
+              <p className="py-4 text-center text-sm text-suave">Nenhuma aula finalizada neste período.</p>
+            ) : (
+              <ol className="flex flex-col gap-1.5">
+                {linhasRanking.map((r) => (
+                  <li key={r.usuario_id}>
+                    <Link
+                      href={`/gestao/alunas/${r.usuario_id}`}
+                      className={`flex items-center gap-3 rounded-xl px-3 py-2 ${r.posicao <= 3 ? PODIO[r.posicao - 1] : 'hover:bg-fundo'}`}
+                    >
+                      <span className={`w-8 font-bold ${r.posicao <= 3 ? '' : 'text-suave'}`}>{r.posicao}º</span>
+                      <Avatar nome={r.nome} url={fotos.get(r.foto_url ?? '')} tamanho={34} />
+                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-texto">{r.nome}</span>
+                      <span className="font-bold tabular-nums text-texto">{valorRanking(metrica, Number(r.valor))}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="text-xs text-suave">
+              {periodo === 'semana' ? 'Desde segunda-feira.' : periodo === 'mes' ? 'Neste mês.' : 'Desde a primeira aula.'} Só aulas finalizadas.
+            </p>
+          </section>
+        </div>
+      </div>
+
+      <p className="text-sm text-suave">
+        {ultimaGerada.data
+          ? `Aulas geradas até ${new Date(ultimaGerada.data.data + 'T12:00').toLocaleDateString('pt-BR')}.`
           : 'Nenhuma aula gerada ainda: cadastre os horários e use "Gerar aulas".'}
       </p>
-    </>
+    </div>
+  );
+}
+
+function AulaDaVez({
+  aula,
+  vagas,
+  hoje,
+  agora,
+  fotos,
+  naAula,
+}: {
+  aula: Aula;
+  vagas: number;
+  hoje: string;
+  agora: Date;
+  fotos: Map<string, string>;
+  naAula: { nome: string; foto_url: string | null }[];
+}) {
+  const s = situacaoAula(aula, agora);
+  const outroDia = hojeNoFuso('America/Sao_Paulo', new Date(aula.inicio_previsto)) !== hoje;
+  const selo =
+    s.tom === 'vivo' && aula.iniciada_em
+      ? `Ao vivo desde ${hora(aula.iniciada_em)} · ${s.texto.split('· ')[1]}`
+      : outroDia
+        ? maiuscula(DIA_CURTO.format(new Date(aula.inicio_previsto)))
+        : maiuscula(s.texto);
+  const corSelo = s.tom === 'vivo' ? 'bg-green-950 text-green-300' : s.tom === 'aberta' ? 'bg-yellow-400/15 text-yellow-300' : 'bg-fundo text-zinc-300';
+  return (
+    <section aria-label="Aula da vez" className="flex flex-col gap-4 rounded-2xl border border-rosa bg-superficie p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-bold tracking-widest text-pink-300">AULA DA VEZ{aula.salas ? ` · ${aula.salas.nome.toUpperCase()}` : ''}</p>
+          <p className="text-3xl font-bold">
+            {aula.tipos_aula?.nome ?? 'Aula'} · {hora(aula.inicio_previsto)}
+            {aula.grade_id === null && <span className="ml-2 align-middle"><Selo>avulsa</Selo></span>}
+          </p>
+        </div>
+        <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ${corSelo}`}>
+          {s.tom === 'vivo' && <span className="h-2 w-2 rounded-full bg-green-400" />}
+          {selo}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-6 text-sm text-zinc-300">
+        <span>
+          <strong className="text-xl text-texto">{naAula.length}</strong> de {vagas} alunas
+        </span>
+        {aula.tipos_aula && (
+          <span>
+            Zona-alvo <strong className="text-orange-300">Z{aula.tipos_aula.zona_alvo}</strong>
+          </span>
+        )}
+        <span>
+          {aula.duracao_min} min · termina às {hora(fimPrevisto(aula))}
+        </span>
+      </div>
+      {naAula.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {naAula.map((p, i) => (
+            <span key={i} title={p.nome}>
+              <Avatar nome={p.nome} url={fotos.get(p.foto_url ?? '')} tamanho={40} />
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Link href={`/gestao/horarios/aula/${aula.id}`} className="inline-flex h-11 items-center rounded-xl bg-rosa px-5 text-sm font-bold text-fundo">
+          Abrir aula
+        </Link>
+      </div>
+    </section>
   );
 }
