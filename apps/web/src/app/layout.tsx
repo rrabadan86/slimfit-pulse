@@ -17,7 +17,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    // suppressHydrationWarning: extensões do navegador (ex.: assinador digital BRy) põem atributos
+    // no <html> antes do React carregar; só vale para os atributos desta tag.
+    <html lang="pt-BR" suppressHydrationWarning>
       <body className="min-h-dvh antialiased">
         {children}
         <RegistrarServiceWorker />
