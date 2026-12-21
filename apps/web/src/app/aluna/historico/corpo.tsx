@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { dataCurta, hora, lugar, num, rotuloSemana, type AulaAluna, type Semana } from '@/lib/aluna';
+import { dataCurta, nomeAula, hora, lugar, num, rotuloSemana, type AulaAluna, type Semana } from '@/lib/aluna';
 
 export function CorpoHistorico({ aulas, semanas, agora }: { aulas: AulaAluna[]; semanas: Semana[]; agora?: Date }) {
   return (
@@ -20,7 +20,7 @@ export function CorpoHistorico({ aulas, semanas, agora }: { aulas: AulaAluna[]; 
                 <li key={a.aula_id}>
                   <Link href={`/aluna/resumo/${a.aula_id}`} className="flex items-center justify-between rounded-2xl bg-superficie px-4 py-3">
                     <span>
-                      <span className="block font-semibold">{a.tipo} · {hora(a.inicio)}</span>
+                      <span className="block font-semibold">{nomeAula(a.tipo, a.avulsa)} · {hora(a.inicio)}</span>
                       <span className="block text-sm text-suave">{dataCurta(a.inicio, agora)}</span>
                     </span>
                     <span className="text-right text-sm">

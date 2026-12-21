@@ -407,6 +407,49 @@ select pg_temp.ok((select (e ->> 'aulas_mes')::int >= 1 and e ? 'recorde_pontos'
                    where (e ->> 'pulseira_numero')::int = 40), 'tv_aula manda aulas no mês, recorde e modelo para o verso do card');
 reset role;
 
+-- -------------------------------------------- D39: aula avulsa pela TV
+insert into public.salas (academia_id, nome) values
+  ('00000000-0000-0000-0000-00000000a001', 'Sala avulsa'), ('00000000-0000-0000-0000-00000000a001', 'Sala com grade');
+create temp table t_d39 on commit drop as select
+  (select id from public.salas where nome = 'Sala avulsa') as sala,
+  (select id from public.salas where nome = 'Sala com grade') as sala2,
+  (select id from public.tipos_aula where academia_id = '00000000-0000-0000-0000-00000000a001' order by nome limit 1) as tipo;
+grant select on t_d39 to authenticated;
+-- Na outra sala há uma aula da grade daqui a 30 min.
+insert into public.aulas (academia_id, grade_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min)
+select '00000000-0000-0000-0000-00000000a001', (select id from public.grades limit 1), sala2, tipo, current_date + 1000,
+       now() + interval '30 minutes', 50 from t_d39;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach (a TV)
+select pg_temp.ok((select grade_id is null and status = 'agendada' and duracao_min = 45
+                     and inicio_previsto <= now() and inicio_previsto > now() - interval '1 minute'
+                   from public.tv_criar_aula_avulsa((select sala from t_d39), (select tipo from t_d39), 45)),
+  'a TV cria a aula avulsa começando agora, sem horário da grade');
+select pg_temp.ok((select estado = 'aberta' from public.aula_da_vez((select sala from t_d39))),
+  'a avulsa vira a aula da vez da sala (vinculação aberta)');
+select pg_temp.ok((select (public.tv_aula(aula_id) ->> 'avulsa')::boolean from public.aula_da_vez((select sala from t_d39))),
+  'tv_aula diz que é avulsa (e funciona sem grade)');
+select pg_temp.falha($$select public.tv_criar_aula_avulsa((select sala from t_d39), (select tipo from t_d39), 45)$$,
+  'já tem aula marcada', 'não cria outra avulsa por cima');
+select pg_temp.falha($$select public.tv_criar_aula_avulsa((select sala2 from t_d39), (select tipo from t_d39), 50)$$,
+  'já tem aula marcada às', 'não cria avulsa que cruza com aula da grade');
+select pg_temp.ok((select count(*) = 1 from public.tv_criar_aula_avulsa((select sala2 from t_d39), (select tipo from t_d39), 20)),
+  '...mas cabe uma avulsa curta que termina antes');
+select pg_temp.falha($$select public.tv_criar_aula_avulsa((select sala2 from t_d39), (select tipo from t_d39), 5)$$,
+  'duração inválida', 'duração fora de 10–240 min');
+select pg_temp.ok((select count(*) = 1 from public.equipe_vincular(
+    (select aula_id from public.aula_da_vez((select sala from t_d39))), pg_temp.al('Ana Paula Exemplo'), pg_temp.pu(42))),
+  'a professora vincula aluna na avulsa (sem limite de vagas da grade)');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.falha($$select public.tv_criar_aula_avulsa((select sala from t_d39), (select tipo from t_d39), 45)$$,
+  'sala não encontrada', 'aluna não cria aula avulsa');
+select pg_temp.ok((select avulsa from public.aluna_aulas() where aula_id = (select aula_id from public.aula_da_vez((select sala from t_d39)))),
+  'no app da aluna a aula aparece marcada como avulsa');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.falha($$select public.tv_criar_aula_avulsa((select sala from t_d39), (select tipo from t_d39), 45)$$,
+  'sala não encontrada', 'outra academia não cria aula na sala da SlimFit');
+reset role;
+
 -- -------------------------------------------- servidor (service_role) liga o login ao cadastro
 -- Com nascimento, o gatilho chama app.fc_max_tanaka: era aí que o servidor batia em "permission denied for schema app".
 update public.usuarios set nascimento = '1990-05-10' where nome = 'Bruna Lima Exemplo';

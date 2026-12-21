@@ -22,7 +22,12 @@ export type AulaAluna = {
   min_ativos: number | string;
   posicao: number | null;
   turma: number;
+  /** Criada na hora pela TV, fora da grade (D39). */
+  avulsa?: boolean;
 };
+
+/** "SlimFit" ou "SlimFit avulsa" (D39). */
+export const nomeAula = (tipo: string, avulsa?: boolean | null) => (avulsa ? `${tipo} avulsa` : tipo);
 
 export const num = (v: number | string | null | undefined) => {
   const n = typeof v === 'number' ? v : Number(v ?? 0);

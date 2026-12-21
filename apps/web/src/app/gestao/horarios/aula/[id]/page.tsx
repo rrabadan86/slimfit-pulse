@@ -17,6 +17,7 @@ type Aula = {
   iniciada_em: string | null;
   finalizada_em: string | null;
   tipos_aula: { nome: string; zona_alvo: number } | null;
+  grade_id: string | null;
   grades: { vagas: number } | null;
   salas: { nome: string } | null;
 };
@@ -40,7 +41,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
   const sb = await supabaseServidor();
   const { data: a } = await sb
     .from('aulas')
-    .select('id, data, inicio_previsto, duracao_min, status, iniciada_em, finalizada_em, tipos_aula(nome, zona_alvo), grades(vagas), salas(nome)')
+    .select('id, data, grade_id, inicio_previsto, duracao_min, status, iniciada_em, finalizada_em, tipos_aula(nome, zona_alvo), grades(vagas), salas(nome)')
     .eq('id', id)
     .maybeSingle<Aula>();
   if (!a) notFound();
@@ -61,7 +62,8 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
   const pulseirasUsadas = new Set(lista.map((p) => p.pulseiras?.id));
   const livres = (pulseiras ?? []).filter((p) => !pulseirasUsadas.has(p.id));
   const foraDaAula = (alunas ?? []).filter((u) => !naAula.has(u.id));
-  const vagas = a.grades?.vagas ?? 9;
+  // Aula avulsa (D39) não tem grade: o limite são as pulseiras ativas.
+  const vagas = a.grade_id === null ? Math.max(1, (pulseiras ?? []).length) : (a.grades?.vagas ?? 9);
   const fim = new Date(a.inicio_previsto).getTime() + a.duracao_min * 60_000;
   const editavel = a.status === 'em_andamento' || (a.status === 'agendada' && fim > Date.now());
   const cheia = lista.length >= vagas;
@@ -77,6 +79,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         <span className="font-semibold">{a.tipos_aula?.nome}</span>
         {a.tipos_aula && <SeloZona id={a.tipos_aula.zona_alvo} />}
+        {a.grade_id === null && <Selo>avulsa</Selo>}
         <span className="text-suave">{a.duracao_min} min · {a.salas?.nome}</span>
         <span className="text-suave">
           {lista.length} de {vagas} vagas

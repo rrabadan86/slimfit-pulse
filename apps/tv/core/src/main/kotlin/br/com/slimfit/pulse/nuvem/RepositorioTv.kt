@@ -63,6 +63,8 @@ data class DadosAula(
     val vagas: Int,
     val tipo: TipoAula,
     val participantes: List<ParticipanteNuvem>,
+    /** Criada na hora pela TV, fora da grade (D39). */
+    val avulsa: Boolean = false,
 )
 
 /** Leitura de batimento enviada ao banco (tabela leituras_fc). */
@@ -93,7 +95,11 @@ data class AulaResumo(
     val zonaAlvo: Zona,
     val vagas: Int,
     val alunas: Int,
+    val avulsa: Boolean = false,
 )
+
+/** Tipo de aula cadastrado, para criar a aula avulsa (D39). */
+data class TipoAulaNuvem(val id: String, val nome: String, val zonaAlvo: Zona)
 
 /** Versão do app publicada pela gestão (D29). */
 data class VersaoTv(
@@ -137,10 +143,22 @@ class RepositorioTv(private val c: ClienteSupabase) {
     /** Aulas da sala num dia (data local, AAAA-MM-DD), em ordem de horário. */
     suspend fun aulasDoDia(salaId: String, data: String): List<AulaResumo> =
         c.selecionar(
-            "aulas?select=id,inicio_previsto,duracao_min,status,iniciada_em,finalizada_em," +
+            "aulas?select=id,grade_id,inicio_previsto,duracao_min,status,iniciada_em,finalizada_em," +
                 "tipos_aula(nome,zona_alvo),grades(vagas),participacoes(count)" +
                 "&sala_id=eq.$salaId&data=eq.$data&order=inicio_previsto",
         ).map { lerResumo(it.obj) }
+
+    suspend fun tiposAula(): List<TipoAulaNuvem> =
+        c.selecionar("tipos_aula?select=id,nome,zona_alvo&order=nome").map {
+            val o = it.obj
+            TipoAulaNuvem(o.texto("id")!!, o.texto("nome") ?: "", Zona.porNumero(o.inteiro("zona_alvo") ?: 4))
+        }
+
+    /** Cria a aula avulsa começando agora na sala; devolve o id. O banco recusa se cruzar com outra aula. */
+    suspend fun criarAulaAvulsa(salaId: String, tipoId: String, duracaoMin: Int): String =
+        c.rpc("tv_criar_aula_avulsa", buildJsonObject {
+            put("p_sala", salaId); put("p_tipo", tipoId); put("p_duracao_min", duracaoMin)
+        }).obj.texto("id")!!
 
     /** A versão mais nova publicada, ou null se nenhuma. */
     suspend fun ultimaVersao(): VersaoTv? =
@@ -252,6 +270,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
                 zonaAlvo = Zona.porNumero(tipo?.inteiro("zona_alvo") ?: 4),
                 vagas = o.objeto("grades")?.inteiro("vagas") ?: 9,
                 alunas = o.lista("participacoes").firstOrNull()?.let { (it as? JsonObject)?.inteiro("count") } ?: 0,
+                avulsa = o.containsKey("grade_id") && o.texto("grade_id") == null,
             )
         }
 
@@ -295,6 +314,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
                         recordePontos = p.numero("recorde_pontos"),
                     )
                 },
+                avulsa = o.logico("avulsa") == true,
             )
         }
 

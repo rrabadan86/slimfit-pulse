@@ -23,6 +23,7 @@ import br.com.slimfit.pulse.nuvem.SemConexao
 import br.com.slimfit.pulse.nuvem.SessaoAula
 import br.com.slimfit.pulse.nuvem.SinalPulseira
 import br.com.slimfit.pulse.nuvem.StatusAula
+import br.com.slimfit.pulse.nuvem.TipoAulaNuvem
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
@@ -78,6 +79,8 @@ sealed interface Tela {
     /** Aluna já vinculada: trocar a pulseira ou tirar da aula. */
     data class OpcoesAluna(val aluna: AlunaPreAula) : Tela
     /** Aula finalizada ainda no horário: retomar ou recomeçar (D30). */
+    /** Criar aula avulsa agora, fora da grade (D39). */
+    data object AulaAvulsa : Tela
     data class ReabrirAula(val aulaId: String, val titulo: String) : Tela
     /** Aula real, com as alunas do banco. */
     data class AulaReal(val sessao: SessaoAula, val titulo: String) : Tela
@@ -194,6 +197,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun abrirMenu() { _tela.value = Tela.Menu }
+
+    // ============================================================ aula avulsa (D39)
+
+    private val _tiposAvulsa = MutableStateFlow<List<TipoAulaNuvem>?>(null)
+    /** Tipos de aula para a avulsa; null enquanto carrega. */
+    val tiposAvulsa: StateFlow<List<TipoAulaNuvem>?> = _tiposAvulsa.asStateFlow()
+
+    fun abrirAulaAvulsa() {
+        _mensagem.value = null
+        _tiposAvulsa.value = null
+        _tela.value = Tela.AulaAvulsa
+        viewModelScope.launch {
+            val lista = naNuvem { it.tiposAula() }
+            if (lista == null) {
+                _tiposAvulsa.value = emptyList()
+                _mensagem.value = if (!online) "Sem internet: a aula avulsa precisa de conexão para ser criada." else "Não foi possível carregar os tipos de aula."
+            } else {
+                _tiposAvulsa.value = lista
+                if (lista.isEmpty()) _mensagem.value = "Nenhum tipo de aula cadastrado. Cadastre na gestão (Tipos de aula)."
+            }
+        }
+    }
+
+    /** Cria a aula começando agora e volta para a pré-aula com ela como aula da vez. */
+    fun criarAulaAvulsa(tipoId: String, duracaoMin: Int) {
+        val r = repo ?: return
+        val sala = config.salaId ?: return
+        if (_ocupado.value) return
+        _ocupado.value = true
+        _mensagem.value = null
+        viewModelScope.launch {
+            try {
+                r.criarAulaAvulsa(sala, tipoId, duracaoMin)
+                online = true
+                atualizarDia()
+                atualizarAula()
+                _tela.value = Tela.PreAula
+            } catch (e: Exception) {
+                if (e is SemConexao) online = false
+                _mensagem.value = mensagemDe(e)
+            } finally {
+                _ocupado.value = false
+            }
+        }
+    }
 
     private fun carregarConfiguracao() {
         val r = repo ?: return
@@ -380,15 +428,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .map { a ->
                 val duracao = if (a.iniciadaEmMs != null && a.finalizadaEmMs != null) "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min" else "não aconteceu"
                 AulaDoDia(
-                    hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, duracao, passada = true, id = a.id,
+                    hhmm(a.inicioPrevistoMs), nomeNaFaixa(a), a.alunas, vagasDe(a.avulsa, a.vagas), duracao, passada = true, id = a.id,
                     reabrivel = a.status == StatusAula.FINALIZADA && podeReabrir(a.id, a.inicioPrevistoMs, a.duracaoMin),
                 )
             }
         val proximas = outras.filter { it.status == StatusAula.AGENDADA && it.inicioPrevistoMs > referencia && it.inicioPrevistoMs + it.duracaoMin * 60_000L > agora }
             .take(3)
-            .map { a -> AulaDoDia(hhmm(a.inicioPrevistoMs), a.tipoNome, a.alunas, a.vagas, "abre às ${hhmm(a.inicioPrevistoMs - 15 * 60_000L)}", passada = false, zona = a.zonaAlvo) }
+            .map { a -> AulaDoDia(hhmm(a.inicioPrevistoMs), nomeNaFaixa(a), a.alunas, vagasDe(a.avulsa, a.vagas), "abre às ${hhmm(a.inicioPrevistoMs - 15 * 60_000L)}", passada = false, zona = a.zonaAlvo) }
         return anteriores to proximas
     }
+
+    private fun nomeNaFaixa(a: AulaResumo) = if (a.avulsa) "${a.tipoNome} avulsa" else a.tipoNome
+
+    /** Avulsa não tem vagas da grade: o limite são as pulseiras ativas. */
+    private fun vagasDe(avulsa: Boolean, vagas: Int) = if (avulsa) _pulseiras.value.count { it.ativa }.coerceAtLeast(1) else vagas
 
     // ============================================== retomar / recomeçar (D30)
 
@@ -495,6 +548,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return ble.dispositivos.value.filter { it.conectado && t - it.ultimoSinalMs < 10_000 }.associateBy { it.sensor.chave }
     }
 
+    /** Botão "Aula avulsa": com internet, TV configurada e nenhuma aula aberta ou em andamento na sala. */
+    private fun podeCriarAvulsa(salaLivre: Boolean) = salaLivre && online && repo != null && config.salaId != null && sessao == null
+
     private fun montarPreAula() {
         val d = _dados.value
         val vez = _vez.value
@@ -516,6 +572,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 rodape = rodape,
                 alerta = if (!online) "Sem internet: a TV mostra a aula assim que a conexão voltar." else null,
                 carregando = !jaSincronizou,
+                podeAvulsa = podeCriarAvulsa(jaSincronizou),
             )
             return
         }
@@ -532,7 +589,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val (antes, depois) = montarFaixa(d.id, d.inicioPrevistoMs)
         _preAula.value = PreAulaUi(
             data = hojeTexto(), anteriores = antes, proximas = depois,
-            titulo = "${d.tipo.nome} · ${hhmm(d.inicioPrevistoMs)}",
+            titulo = tituloDe(d),
             situacao = situacao,
             zonaAlvo = d.tipo.zonaAlvo,
             alunas = d.participantes.sortedBy { it.pulseiraNumero }.map { p ->
@@ -545,9 +602,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     usuarioId = p.usuarioId,
                 )
             },
-            vagas = d.vagas,
+            vagas = vagasDe(d.avulsa, d.vagas),
             pulseirasLivres = pulseiras.filter { it.ativa && it.numero !in naAula }.map { it.numero },
             semAluna = semAluna,
+            podeAvulsa = podeCriarAvulsa(encerrada || vez.estado == EstadoVez.FECHADA),
             podeIniciar = !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
             podeAdicionar = !encerrada && d.status != StatusAula.FINALIZADA && online,
             rodape = rodape,
@@ -581,7 +639,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun tituloDe(d: DadosAula) = "${d.tipo.nome} · ${hhmm(d.inicioPrevistoMs)}"
+    private fun tituloDe(d: DadosAula) = "${d.tipo.nome}${if (d.avulsa) " avulsa" else ""} · ${hhmm(d.inicioPrevistoMs)}"
 
     private fun abrirAulaReal(d: DadosAula): SessaoAula {
         fecharEscopoTela()
@@ -877,6 +935,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (ja) voltarDaEscolha() else _tela.value = Tela.EscolherAluna
             }
             is Tela.OpcoesAluna -> voltarDaEscolha()
+            Tela.AulaAvulsa -> { _mensagem.value = null; _tela.value = Tela.PreAula }
             is Tela.ReabrirAula -> {
                 _mensagem.value = null
                 val s = sessao

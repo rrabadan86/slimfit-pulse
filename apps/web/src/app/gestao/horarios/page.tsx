@@ -22,6 +22,7 @@ type Aula = {
   data: string;
   inicio_previsto: string;
   status: 'agendada' | 'em_andamento' | 'finalizada';
+  grade_id: string | null;
   tipos_aula: { nome: string } | null;
   participacoes: { count: number }[];
 };
@@ -45,7 +46,7 @@ export default async function Horarios() {
       .order('hora_inicio'),
     sb
       .from('aulas')
-      .select('id, data, inicio_previsto, status, tipos_aula(nome), participacoes(count)')
+      .select('id, data, grade_id, inicio_previsto, status, tipos_aula(nome), participacoes(count)')
       .gte('data', hoje)
       .lte('data', em7.toISOString().slice(0, 10))
       .order('inicio_previsto'),
@@ -134,7 +135,7 @@ export default async function Horarios() {
                   <li key={a.id}>
                     <Link href={`/gestao/horarios/aula/${a.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1 hover:bg-fundo">
                       <span className="w-12 font-bold">{FORMATO_HORA.format(new Date(a.inicio_previsto))}</span>
-                      <span className="flex-1">{a.tipos_aula?.nome}</span>
+                      <span className="flex-1">{a.tipos_aula?.nome}{a.grade_id === null && <> <Selo>avulsa</Selo></>}</span>
                       <span className="text-suave">{a.participacoes[0]?.count ?? 0} aluna(s)</span>
                       {a.status === 'em_andamento' && <Selo cor="rosa">ao vivo</Selo>}
                       {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}

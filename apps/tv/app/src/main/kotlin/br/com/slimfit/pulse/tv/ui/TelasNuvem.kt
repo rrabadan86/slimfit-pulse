@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -89,6 +91,8 @@ data class PreAulaUi(
     val semAluna: List<Int> = emptyList(),
     val podeIniciar: Boolean = false,
     val podeAdicionar: Boolean = false,
+    /** Sala livre: dá para criar uma aula avulsa agora (D39). */
+    val podeAvulsa: Boolean = false,
     /** ex.: "TV box da sala · online". */
     val rodape: String = "",
     val alerta: String? = null,
@@ -442,6 +446,8 @@ fun TelaMenu(
     situacaoAtualizacao: String = "",
     aoAtualizar: (() -> Unit)? = null,
     aoProcurarAtualizacao: (() -> Unit)? = null,
+    /** Criar aula avulsa (D39); null quando a sala não está livre. */
+    aoAulaAvulsa: (() -> Unit)? = null,
 ) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
@@ -455,6 +461,7 @@ fun TelaMenu(
             Text("Menu da TV", color = Cores.Texto, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 BotaoTv("← Voltar para a aula", aoVoltar, Modifier.focusRequester(foco), destaque = true)
+                if (aoAulaAvulsa != null) BotaoTv("+ Aula avulsa", aoAulaAvulsa)
                 BotaoTv("Teste de sinal", aoTesteSinal)
                 BotaoTv("Configurações", aoConfiguracoes)
                 BotaoTv("Simulador", aoSimulador)
@@ -506,6 +513,8 @@ fun TelaPreAula(
     aoAtualizar: () -> Unit = {},
     /** Tocar numa aula feita hoje que ainda está no horário: retomar ou recomeçar (D30). */
     aoTocarAulaDia: ((AulaDoDia) -> Unit)? = null,
+    /** Criar aula avulsa (D39). */
+    aoAulaAvulsa: () -> Unit = {},
 ) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(ui.podeIniciar, ui.titulo) { runCatching { foco.requestFocus() } }
@@ -515,6 +524,7 @@ fun TelaPreAula(
                 Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 Text(ui.data, color = Cores.TextoSuave, fontSize = 17.sp, modifier = Modifier.weight(1f))
                 if (atualizacao != null) BotaoTv("⬆  Atualizar para $atualizacao", aoAtualizar, destaque = true)
+                if (ui.podeAvulsa) BotaoTv("+ Aula avulsa", aoAulaAvulsa)
                 BotaoTv("Menu", aoMenu)
             }
             if (ui.semAluna.isNotEmpty()) {
@@ -550,7 +560,7 @@ fun TelaPreAula(
                     if (ui.alunas.isEmpty()) {
                         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                             Text(
-                                if (ui.titulo == null) "Quando houver aula, ela aparece aqui sozinha." else "Nenhuma aluna ainda. Elas entram pelo app, pela gestão ou pelo botão Adicionar aluna.",
+                                if (ui.titulo == null) (if (ui.podeAvulsa) "Quando houver aula, ela aparece aqui sozinha. Para um evento fora do horário, use Aula avulsa." else "Quando houver aula, ela aparece aqui sozinha.") else "Nenhuma aluna ainda. Elas entram pelo app, pela gestão ou pelo botão Adicionar aluna.",
                                 color = Cores.TextoSuave, fontSize = 16.sp, textAlign = TextAlign.Center,
                             )
                         }
@@ -676,5 +686,92 @@ fun TelaReabrirAula(
                 }
             }
         }
+    }
+}
+
+// ------------------------------------------------------------- aula avulsa (D39)
+
+data class OpcaoTipoAula(val id: String, val nome: String, val zona: Zona)
+
+/** Durações oferecidas para a aula avulsa; 50 já vem marcada. */
+val DURACOES_AVULSA = listOf(30, 45, 50, 60)
+
+/**
+ * Aula avulsa: a professora escolhe o tipo (a zona-alvo vem dele) e a duração;
+ * a aula começa agora e vira a aula da vez da sala.
+ */
+@Composable
+fun TelaAulaAvulsa(
+    tipos: List<OpcaoTipoAula>?,
+    mensagem: String?,
+    ocupado: Boolean,
+    aoCriar: (tipoId: String, duracaoMin: Int) -> Unit,
+    aoVoltar: () -> Unit,
+) {
+    var tipo by remember(tipos) { mutableStateOf(tipos?.firstOrNull()?.id) }
+    var duracao by remember { mutableStateOf(50) }
+    val foco = remember { FocusRequester() }
+    LaunchedEffect(tipos) { runCatching { foco.requestFocus() } }
+    PranchetaTv {
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Topo("Aula avulsa", aoVoltar)
+            if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.width(900.dp).background(Cores.Superficie, RoundedCornerShape(18.dp)).padding(28.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text("Começa agora, fora do horário da grade. As alunas entram pelo app ou pelo botão Adicionar aluna.", color = Cores.TextoSuave, fontSize = 16.sp)
+                    Text("Tipo de aula", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    when {
+                        tipos == null -> Text("Carregando…", color = Cores.TextoSuave, fontSize = 16.sp)
+                        tipos.isEmpty() -> Text("—", color = Cores.TextoSuave, fontSize = 16.sp)
+                        else -> LazyVerticalGrid(GridCells.Fixed(3), Modifier.heightIn(max = 220.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(tipos, key = { it.id }) { t ->
+                                Escolha(
+                                    "${t.nome} · Z${t.zona.numero}", t.id == tipo, { tipo = t.id },
+                                    Modifier.fillMaxWidth().then(if (t.id == tipos.first().id) Modifier.focusRequester(foco) else Modifier),
+                                    cor = Cores.zona(t.zona),
+                                )
+                            }
+                        }
+                    }
+                    Text("Duração", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (m in DURACOES_AVULSA) Escolha("$m min", m == duracao, { duracao = m }, Modifier.width(130.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        val t = tipo
+                        BotaoTv(
+                            if (ocupado) "Criando…" else "▶  Criar aula agora",
+                            { if (!ocupado && t != null) aoCriar(t, duracao) },
+                            Modifier.width(260.dp),
+                            destaque = t != null,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Opção selecionável (tipo ou duração): marcada fica preenchida; foco com borda branca. */
+@Composable
+private fun Escolha(texto: String, marcada: Boolean, aoClicar: () -> Unit, modifier: Modifier = Modifier, cor: Color = Cores.Rosa) {
+    val interacao = remember { MutableInteractionSource() }
+    val focado by interacao.collectIsFocusedAsState()
+    val forma = RoundedCornerShape(12.dp)
+    Box(
+        modifier.height(50.dp).clip(forma)
+            .background(if (marcada) cor else Color(0xFF27272A))
+            .border(if (focado) 3.dp else 2.dp, if (focado) Color.White else if (marcada) cor else Cores.Borda, forma)
+            .clickable(interactionSource = interacao, indication = null, onClick = aoClicar)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            (if (marcada) "✓  " else "") + texto, color = if (marcada) Cores.Fundo else Cores.Texto,
+            fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

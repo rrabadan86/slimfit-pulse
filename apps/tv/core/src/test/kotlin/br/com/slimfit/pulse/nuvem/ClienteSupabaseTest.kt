@@ -128,5 +128,27 @@ class ClienteSupabaseTest {
         assertEquals(1_797_933_720_500L, a.iniciadaEmMs)
         assertEquals(43, a.participantes.single().pulseiraNumero)
         assertEquals(62.5, a.participantes.single().pesoKg)
+        assertEquals(false, a.avulsa)
+    }
+
+    @Test
+    fun `aula avulsa (D39) - sem grade, sem vagas`() {
+        val a = RepositorioTv.lerAula(
+            ClienteSupabase.JSON_LEITOR.parseToJsonElement(
+                """{"id":"a2","sala_id":"s1","status":"agendada","inicio_previsto":"2026-12-21T22:00:00+00:00","duracao_min":45,
+                   "iniciada_em":null,"finalizada_em":null,"vagas":null,"avulsa":true,
+                   "tipo":{"nome":"SlimFit","zona_alvo":4,"pontos_por_zona":{"1":0,"2":1,"3":2,"4":3,"5":4}},"participantes":[]}""",
+            ).obj,
+        )
+        assertEquals(true, a.avulsa)
+        assertEquals(45, a.duracaoMin)
+        val r = RepositorioTv.lerResumo(
+            ClienteSupabase.JSON_LEITOR.parseToJsonElement(
+                """{"id":"a2","grade_id":null,"inicio_previsto":"2026-12-21T22:00:00+00:00","duracao_min":45,"status":"agendada",
+                   "iniciada_em":null,"finalizada_em":null,"tipos_aula":{"nome":"SlimFit","zona_alvo":4},"grades":null,"participacoes":[{"count":2}]}""",
+            ).obj,
+        )
+        assertEquals(true, r.avulsa)
+        assertEquals(2, r.alunas)
     }
 }

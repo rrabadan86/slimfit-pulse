@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textoAbre, barrasZonas, contagem, dataCurta, erroVinculo, minutos, porSemana, segundaDaSemana, textoComeco, type AulaAluna } from './aluna';
+import { textoAbre, nomeAula, barrasZonas, contagem, dataCurta, erroVinculo, minutos, porSemana, segundaDaSemana, textoComeco, type AulaAluna } from './aluna';
 
 const aula = (inicio: string, extra: Partial<AulaAluna> = {}): AulaAluna => ({
   aula_id: inicio, inicio, duracao_min: 50, status: 'finalizada', tipo: 'SlimFit', zona_alvo: 4, pulseira: 40,
@@ -69,5 +69,13 @@ describe('app da aluna', () => {
     const agora = new Date('2026-12-21T21:05:00Z'); // 18:05 em Goiânia
     expect(textoAbre('2026-12-21T22:45:00Z', agora)).toBe('Vinculação abre às 19:45');
     expect(textoAbre('2026-12-22T09:45:00Z', agora)).toBe('Vinculação abre amanhã às 06:45');
+  });
+});
+
+describe('nomeAula (D39)', () => {
+  it('marca a aula avulsa', () => {
+    expect(nomeAula('SlimFit', true)).toBe('SlimFit avulsa');
+    expect(nomeAula('SlimFit', false)).toBe('SlimFit');
+    expect(nomeAula('SlimFit')).toBe('SlimFit');
   });
 });

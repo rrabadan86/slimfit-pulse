@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { barrasZonas, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
+import { barrasZonas, nomeAula, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
 import { Compartilhar } from './compartilhar';
 
 const COR_ZONA = ['', 'bg-z1', 'bg-z2', 'bg-z3', 'bg-z4', 'bg-z5'];
@@ -8,7 +8,7 @@ const COR_ZONA = ['', 'bg-z1', 'bg-z2', 'bg-z3', 'bg-z4', 'bg-z5'];
 export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
   a: AulaAluna; aulasSemana: number; agora?: Date; nome?: string; foto?: string | null;
 }) {
-  const titulo = `${a.tipo} · ${hora(a.inicio)}`;
+  const titulo = `${nomeAula(a.tipo, a.avulsa)} · ${hora(a.inicio)}`;
   const quando = dataCurta(a.inicio, agora);
 
   if (a.status !== 'finalizada') {

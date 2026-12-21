@@ -37,6 +37,8 @@ import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
 import br.com.slimfit.pulse.tv.ui.TelaMenu
 import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
 import br.com.slimfit.pulse.tv.ui.TelaReabrirAula
+import br.com.slimfit.pulse.tv.ui.TelaAulaAvulsa
+import br.com.slimfit.pulse.tv.ui.OpcaoTipoAula
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import kotlinx.coroutines.delay
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
                     atualizacao = pronta?.versao,
                     aoAtualizar = { pronta?.let { instalar(it.arquivo) } },
                     aoTocarAulaDia = vm::abrirReabrir,
+                    aoAulaAvulsa = vm::abrirAulaAvulsa,
                 )
             }
             Tela.Menu -> {
@@ -106,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     },
                     aoAtualizar = (atualizacao as? EstadoAtualizacao.Pronta)?.let { p -> { instalar(p.arquivo) } },
                     aoProcurarAtualizacao = if (vm.podeVincularBle) vm::verificarAtualizacaoAgora else null,
+                    aoAulaAvulsa = if (vm.preAula.collectAsStateWithLifecycle().value.podeAvulsa) vm::abrirAulaAvulsa else null,
                 )
             }
             Tela.Configuracao -> {
@@ -163,6 +167,15 @@ class MainActivity : ComponentActivity() {
                     tela.aluna, mensagem, ocupado,
                     aoTrocar = { vm.trocarPulseira(tela.aluna) },
                     aoRemover = { vm.tirarDaAula(tela.aluna) },
+                    aoVoltar = vm::voltar,
+                )
+            }
+            Tela.AulaAvulsa -> {
+                val ocupado by vm.ocupado.collectAsStateWithLifecycle()
+                val tipos by vm.tiposAvulsa.collectAsStateWithLifecycle()
+                TelaAulaAvulsa(
+                    tipos?.map { OpcaoTipoAula(it.id, it.nome, it.zonaAlvo) }, mensagem, ocupado,
+                    aoCriar = vm::criarAulaAvulsa,
                     aoVoltar = vm::voltar,
                 )
             }

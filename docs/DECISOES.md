@@ -339,3 +339,15 @@ com SDK.
   pulseira recomeçam). "Tirar da aula" segue a regra do banco: quem já tem batimentos fica.
 - Banco: `tv_aula` devolve também `pulseira_modelo`, `aulas_mes` e `recorde_pontos`
   (migração `20261221000012`).
+
+### D39. Aula avulsa criada pela TV
+- Para eventos fora da grade: na pré-aula (sala sem aula aberta nem em andamento) e no Menu há o
+  botão **+ Aula avulsa**. A professora escolhe o tipo de aula (a zona-alvo vem dele) e a duração
+  (30/45/50/60 min, 50 marcado); a aula começa agora e vira a aula da vez da sala.
+- As alunas vinculam pelo app na hora (a vinculação já está aberta) ou a professora adiciona pela TV.
+- Qualquer TV logada pode criar, sem PIN. O banco recusa se já houver aula em andamento na sala
+  ou se o intervalo cruzar com outra aula agendada (da grade ou avulsa): "já tem aula marcada às 19:00".
+- Banco: `aulas.grade_id` passa a aceitar nulo (nulo = avulsa); a academia da aula é conferida pela
+  sala. `tv_criar_aula_avulsa(sala, tipo, duração)`; `tv_aula` e `aluna_aulas` dizem se é avulsa.
+  Avulsa não tem vagas da grade: o limite são as pulseiras ativas. Migração `20261221000013`.
+- Gestão (Horários e página da aula), app da aluna (resumo, histórico, card) e TV mostram "avulsa".

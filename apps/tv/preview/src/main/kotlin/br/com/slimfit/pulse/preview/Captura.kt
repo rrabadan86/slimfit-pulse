@@ -149,7 +149,17 @@ fun main(args: Array<String>) {
     )
     salvarTela("11-pre-aula") { TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro"), {}, {}, {}) }
     salvarTela("12-pre-aula-vazia") {
-        TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", rodape = "TV box da sala · online"), {}, {}, {})
+        TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", rodape = "TV box da sala · online", podeAvulsa = true), {}, {}, {})
+    }
+    salvarTela("22-aula-avulsa") {
+        br.com.slimfit.pulse.tv.ui.TelaAulaAvulsa(
+            listOf(
+                br.com.slimfit.pulse.tv.ui.OpcaoTipoAula("1", "SlimFit", br.com.slimfit.pulse.dominio.Zona.Z4),
+                br.com.slimfit.pulse.tv.ui.OpcaoTipoAula("2", "Funcional", br.com.slimfit.pulse.dominio.Zona.Z3),
+                br.com.slimfit.pulse.tv.ui.OpcaoTipoAula("3", "Evento especial", br.com.slimfit.pulse.dominio.Zona.Z5),
+            ),
+            null, false, { _, _ -> }, {},
+        )
     }
     salvarTela("13-escolher-aluna") {
         TelaEscolherAluna(

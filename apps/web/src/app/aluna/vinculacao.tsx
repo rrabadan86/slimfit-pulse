@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { supabaseNavegador } from '@/lib/supabase/client';
-import { textoAbre, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
+import { textoAbre, nomeAula, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
 import { carregarVez, type DadosVez, type InfoAula } from '@/lib/alunaDados';
 
 const ATUALIZA_MS = 5000;
@@ -249,7 +249,7 @@ function CartaoUltimoResumo({ aula }: { aula: AulaAluna }) {
       <span>
         <span className="block text-xs font-bold tracking-widest text-rosa">SUA AULA DE HOJE</span>
         <span className="mt-1 block font-bold">
-          {aula.tipo} · {hora(aula.inicio)} · {lugar(aula.posicao)}
+          {nomeAula(aula.tipo, aula.avulsa)} · {hora(aula.inicio)} · {lugar(aula.posicao)}
         </span>
         <span className="block text-sm text-suave">{Math.round(num(aula.calorias))} kcal · {Math.round(num(aula.pontos))} pontos</span>
       </span>
