@@ -167,6 +167,36 @@ select pg_temp.falha($$insert into public.participacoes (aula_id, usuario_id, pu
          (select id from t_pulseiras where numero = 49)$$,
   'manutenção', 'banco recusa vincular pulseira em manutenção');
 
+-- ------------------------------------------------ gestão (fase 2)
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+insert into public.usuarios (academia_id, perfil, nome, email, nascimento, sexo)
+values ('00000000-0000-0000-0000-00000000a001', 'aluna', 'Nova Aluna Exemplo', 'nova@exemplo.test', '1990-01-01', 'F');
+select pg_temp.ok((select fc_max from public.usuarios where email = 'nova@exemplo.test') is not null,
+  'professora cadastra aluna (FC máx calculada)');
+select pg_temp.falha($$insert into public.usuarios (academia_id, perfil, nome)
+  values ('00000000-0000-0000-0000-00000000a001', 'coach', 'Outra Professora')$$,
+  'row-level security', 'professora não cadastra equipe');
+select pg_temp.falha($$update public.usuarios set perfil = 'admin' where email = 'nova@exemplo.test'$$,
+  'row-level security', 'professora não promove aluna');
+select pg_temp.falha($$update public.usuarios set auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000004'
+  where email = 'nova@exemplo.test'$$, 'só o admin', 'professora não liga login a cadastro');
+select pg_temp.falha($$insert into public.usuarios (academia_id, perfil, nome, email)
+  values ('00000000-0000-0000-0000-00000000a001', 'aluna', 'Duplicada', 'nova@exemplo.test')$$,
+  'usuarios_email_unico', 'e-mail único por academia');
+select pg_temp.falha($$update public.pulseiras set ble_id = 'c4:8a:1f' where numero = 50$$,
+  'pulseiras_ble_id_formato', 'ble_id no formato AA:BB:CC:DD:EE:FF');
+update public.pulseiras set ble_id = 'C4:8A:1F:00:00:50' where numero = 50;
+select pg_temp.ok((select ultima_aluna from public.pulseiras_resumo where numero = 42) =
+  (select u.nome from public.participacoes pa join public.usuarios u on u.id = pa.usuario_id
+    where pa.pulseira_id = (select id from t_pulseiras where numero = 42) order by pa.vinculada_em desc limit 1)
+  and (select ultima_aluna from public.pulseiras_resumo where numero = 51) is null,
+  'resumo mostra a última aluna da pulseira');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.ok((select count(*) from public.pulseiras_resumo) = (select count(*) from public.pulseiras_resumo where status = 'ativa'),
+  'aluna não vê pulseiras em manutenção no resumo');
+reset role;
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');

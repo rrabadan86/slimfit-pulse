@@ -32,6 +32,11 @@ insert into public.pulseiras (academia_id, numero, modelo, ant_id, status, bater
 select '00000000-0000-0000-0000-00000000a001', n, 'Coospo HW807', 10000 + n, 'ativa', 100 - (n - 40) * 6
 from generate_series(40, 49) n;
 
+-- 3 pulseiras Coospo HW9 de reserva, números 50–52 (Bluetooth; ble_id cadastrado na gestão).
+insert into public.pulseiras (academia_id, numero, modelo, status)
+select '00000000-0000-0000-0000-00000000a001', n, 'Coospo HW9', 'ativa'
+from generate_series(50, 52) n;
+
 insert into public.receptores (academia_id, sala_id, tipo, nome, versao_app) values
   ('00000000-0000-0000-0000-00000000a001', '00000000-0000-0000-0000-0000000005a1', 'ble', 'TV box da sala', '0.1.0');
 
