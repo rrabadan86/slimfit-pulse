@@ -496,4 +496,4 @@ Agora `/sair` usa `scope: 'local'`. Para encerrar um aparelho perdido, remova as
 
 ### D53. Política de privacidade pública
 `/privacidade`, sem login, exigida pelo Google para publicar o app. Texto e dados da academia em `apps/web/src/lib/privacidade.ts`;
-o que falta (razão social, CNPJ, endereço, contato, prazo, país da VPS) aparece destacado na página. **Precisa de revisão jurídica**, junto com o termo.
+campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após a saída ainda **não** é automático: o sistema não apaga sozinho. **Precisa de revisão jurídica**, junto com o termo.
