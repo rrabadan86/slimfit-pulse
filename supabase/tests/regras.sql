@@ -682,6 +682,15 @@ select pg_temp.falha(format($$select public.aluna_trocar_foto(%L)$$, :'ana_ac' |
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
 select pg_temp.falha($$select public.aluna_salvar_perfil('Prof', 165, 60)$$, 'só a aluna', 'equipe não usa a edição da aluna');
 
+-- Dados que faltam (D54).
+reset role;
+update public.usuarios set peso_kg = null, sexo = null where id = :'ana_id';
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select pg_temp.ok(public.aluna_inicio()->'faltam' = '["peso", "sexo"]', 'a tela inicial diz o que falta');
+select public.aluna_salvar_perfil('Ana Paula Nova', 165, 61.5, null, 'F');
+select pg_temp.ok(public.aluna_inicio()->'faltam' = '[]', 'preenchido, nada falta');
+
 -- ------------------------------------------------ entrar com Google (D52)
 reset role;
 insert into auth.users (id, email, email_confirmed_at) values

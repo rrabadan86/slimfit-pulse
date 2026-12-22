@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { nomeAula, type AulaAluna, type EstadoVez, type PulseiraGrade } from './aluna';
+import type { Falta } from './medidas';
 import type { MeuTermo } from './termo';
 
 /** Dados da tela inicial da aluna; serve ao servidor (1ª carga) e ao navegador (a cada 5 s). */
@@ -16,12 +17,13 @@ export type DadosVez = {
   /** Aulas finalizadas dela desde segunda-feira. */
   semana: { aulas: number; pontos: number | string };
 };
-export type Inicio = { sala: string | null; termo: Omit<MeuTermo, 'texto' | 'resumo'> | null; vez: DadosVez };
+export type Inicio = { sala: string | null; termo: Omit<MeuTermo, 'texto' | 'resumo'> | null; faltam: Falta[]; vez: DadosVez };
 
 type AulaBanco = Omit<InfoAula, 'zona_alvo'> & { zona_alvo: number | null; avulsa: boolean };
 export type InicioBanco = Omit<DadosVez, 'abreEm' | 'aula' | 'proxima'> & {
   sala: string | null;
   termo: Inicio['termo'];
+  faltam: Falta[] | null;
   abre_em: string | null;
   aula: AulaBanco | null;
   proxima: AulaBanco | null;
@@ -35,6 +37,7 @@ export function lerInicio(b: InicioBanco): Inicio {
   return {
     sala: b.sala,
     termo: b.termo,
+    faltam: b.faltam ?? [],
     vez: { em: b.em, estado: aula && b.estado, abreEm: b.abre_em, aula, proxima: infoAula(b.proxima), pulseiras: b.pulseiras, ultima: b.ultima, semana: b.semana },
   };
 }

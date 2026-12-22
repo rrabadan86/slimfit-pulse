@@ -497,3 +497,10 @@ Agora `/sair` usa `scope: 'local'`. Para encerrar um aparelho perdido, remova as
 ### D53. Política de privacidade pública
 `/privacidade`, sem login, exigida pelo Google para publicar o app. Texto e dados da academia em `apps/web/src/lib/privacidade.ts`;
 campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após a saída ainda **não** é automático: o sistema não apaga sozinho. **Precisa de revisão jurídica**, junto com o termo.
+
+### D54. Pedir peso e altura depois do login
+- Se faltar peso, altura, nascimento ou sexo, o app abre `/aluna/medidas` antes da tela Aula. Sem peso, a TV calcula com 65 kg; sem nascimento
+  nem FC manual, com 35 anos. A altura não entra em cálculo.
+- **Não obriga:** "Agora não" adia por 7 dias neste aparelho e deixa um lembrete na tela Aula. Peso e altura não aparecem na TV.
+- Um pedido por vez: primeiro o termo. Quem não autorizou os batimentos, ou pediu a exclusão, não é perguntada.
+- O que falta vem em `aluna_inicio()` (migração `20261221000021`), sem consulta a mais.

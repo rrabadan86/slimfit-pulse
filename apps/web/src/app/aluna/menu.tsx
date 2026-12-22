@@ -31,6 +31,7 @@ const ITENS = [
 /** Menu fixo embaixo. "Sair" fica no Perfil, para não deslogar com um toque errado (D44). */
 export function MenuAluna() {
   const caminho = usePathname();
+  if (caminho === '/aluna/medidas') return null; // uma pergunta só, sem distração (D54)
   return (
     <nav
       aria-label="App da aluna"
