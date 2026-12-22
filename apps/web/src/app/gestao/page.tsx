@@ -15,6 +15,7 @@ import {
   type Periodo,
   type Tom,
 } from '@/lib/inicio';
+import { limiteAviso, quandoApaga } from '@/lib/exclusao';
 import { doisNomes } from '@/lib/perfil';
 import { situacaoPulseira, type UsoPulseira } from '@/lib/pulseiras';
 import { temChaveServico } from '@/lib/supabase/admin';
@@ -69,7 +70,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
   const agora = new Date();
   const desde30h = new Date(agora.getTime() - 30 * 3600_000).toISOString();
 
-  const [alunas, manutencao, pulseirasAtivas, aulasHoje, proxima, usos, treinos, ranking, ultimaGerada, pedidos] = await Promise.all([
+  const [alunas, manutencao, pulseirasAtivas, aulasHoje, proxima, usos, treinos, ranking, ultimaGerada, pedidos, saindo] = await Promise.all([
     sb.from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'aluna').eq('ativo', true),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao').is('arquivada_em', null),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'ativa').is('arquivada_em', null),
@@ -89,6 +90,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
     sb.rpc('gestao_ranking', { p_metrica: metrica, p_periodo: periodo, p_limite: 10 }),
     sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pedidos_acesso').select('id', { count: 'exact', head: true }).is('recusado_em', null),
+    sb.from('usuarios').select('id, nome, inativa_desde').is('apagada_em', null).lte('inativa_desde', limiteAviso(agora)).order('inativa_desde').limit(20),
   ]);
 
   const listaHoje = (aulasHoje.data ?? []) as unknown as Aula[];
@@ -162,6 +164,12 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
       </header>
 
       <div className="-mb-4 empty:hidden"><AvisoPedidos n={pedidos.count ?? 0} /></div>
+
+      {(saindo.data ?? []).map((s) => (
+        <Link key={s.id} href={`/gestao/alunas/${s.id}/editar`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-yellow-400/15 px-4 py-2 text-sm font-semibold text-yellow-200">
+          Os dados de {doisNomes(s.nome)} serão apagados {quandoApaga(s.inativa_desde!, agora)} <span className="shrink-0 font-bold">Ver →</span>
+        </Link>
+      ))}
 
       {!temChaveServico() && (
         <p className="rounded-xl bg-yellow-400/15 p-4 text-sm text-yellow-200">

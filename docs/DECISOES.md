@@ -496,7 +496,7 @@ Agora `/sair` usa `scope: 'local'`. Para encerrar um aparelho perdido, remova as
 
 ### D53. Política de privacidade pública
 `/privacidade`, sem login, exigida pelo Google para publicar o app. Texto e dados da academia em `apps/web/src/lib/privacidade.ts`;
-campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após a saída ainda **não** é automático: o sistema não apaga sozinho. **Precisa de revisão jurídica**, junto com o termo.
+campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após a saída é cumprido pela D55. **Precisa de revisão jurídica**, junto com o termo.
 
 ### D54. Pedir peso e altura depois do login
 - Se faltar peso, altura, nascimento ou sexo, o app abre `/aluna/medidas` antes da tela Aula. Sem peso, a TV calcula com 65 kg; sem nascimento
@@ -504,3 +504,14 @@ campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após 
 - **Não obriga:** "Agora não" adia por 7 dias neste aparelho e deixa um lembrete na tela Aula. Peso e altura não aparecem na TV.
 - Um pedido por vez: primeiro o termo. Quem não autorizou os batimentos, ou pediu a exclusão, não é perguntada.
 - O que falta vem em `aluna_inicio()` (migração `20261221000021`), sem consulta a mais.
+
+### D55. Exclusão automática 30 dias depois da saída
+- A contagem começa quando a equipe desmarca **Cadastro ativo** (`usuarios.inativa_desde`, por gatilho; não se edita pela API). Reativar cancela.
+  Vale só para alunas. Quem parou de vir mas continua ativa não é apagada.
+- Apaga aulas, batimentos, metas, dados pessoais, foto e login. Se ela aceitou o termo algum dia, ficam o nome e o histórico do termo, como prova
+  (por quanto tempo: **a definir com o advogado**); se nunca aceitou, o cadastro some. As colegas mantêm pontos e posição.
+- `servico_exclusoes()` roda no servidor web 1 min depois de subir e a cada 24 h (`lib/exclusaoRotina.ts`), só com a chave de serviço. Foto e login saem
+  pela API do Supabase a partir de `exclusoes_restos`: o que falhar fica na lista para o dia seguinte. Quem está em aula espera.
+- Gestão: data e "Apagar agora" (só admin) no cadastro inativo, prazo na aba Inativas e aviso no Início nos últimos 7 dias.
+- Pedidos de acesso recusados também somem em 30 dias, com o login. O prazo está em dois lugares: `lib/exclusao.ts` e na migração `20261221000022`.
+- Os backups do Supabase guardam cópias por mais alguns dias, conforme o plano contratado.

@@ -3,6 +3,7 @@ import { idadeEm } from '@slimfit/shared';
 import { Avatar, BotaoLink, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
 import { AvisoPedidos } from './avisoPedidos';
+import { quandoApaga } from '@/lib/exclusao';
 import type { TermoAluna } from '@/lib/termo';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
@@ -17,6 +18,8 @@ type Linha = {
   ativo: boolean;
   auth_user_id: string | null;
   foto_url: string | null;
+  inativa_desde: string | null;
+  apagada_em: string | null;
 };
 
 export default async function Alunas({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string }> }) {
@@ -25,7 +28,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
   const sb = await supabaseServidor();
   let consulta = sb
     .from('usuarios')
-    .select('id, nome, email, perfil, nascimento, fc_max, ativo, auth_user_id, foto_url')
+    .select('id, nome, email, perfil, nascimento, fc_max, ativo, auth_user_id, foto_url, inativa_desde, apagada_em')
     .order('nome');
   consulta = ver === 'equipe' && eu.perfil === 'admin' ? consulta.neq('perfil', 'aluna') : consulta.eq('perfil', 'aluna');
   if (ver === 'inativas') consulta = consulta.eq('ativo', false);
@@ -91,8 +94,8 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
                 </div>
                 {l.perfil !== 'aluna' && <Selo cor="rosa">{l.perfil === 'admin' ? 'admin' : 'professora'}</Selo>}
                 <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
-                  {l.auth_user_id ? <Selo cor="ok">com acesso</Selo> : <Selo>sem acesso</Selo>}
-                  <SelosTermo t={termos.get(l.id)} />
+                  {l.ativo && (l.auth_user_id ? <Selo cor="ok">com acesso</Selo> : <Selo>sem acesso</Selo>)}
+                  {l.apagada_em ? <Selo>dados apagados</Selo> : l.inativa_desde ? <Selo cor="alerta">apaga {quandoApaga(l.inativa_desde, hoje)}</Selo> : <SelosTermo t={termos.get(l.id)} />}
                 </span>
               </Link>
             </li>

@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { exigirAdmin, exigirEquipe, mensagemErroBanco, origemDoSite, type EstadoForm } from '@/lib/gestao';
+import { limparRestos } from '@/lib/exclusaoRotina';
 import { supabaseAdmin, temChaveServico } from '@/lib/supabase/admin';
 import { esquecerUsuarios } from '@/lib/supabase/memoria';
 import { supabaseServidor } from '@/lib/supabase/server';
@@ -138,4 +139,18 @@ export async function apagarDados(id: string, _: EstadoForm): Promise<EstadoForm
   if (error) return { erro: mensagemErroBanco(error) };
   revalidatePath('/gestao', 'layout');
   return { ok: 'Dados apagados.' };
+}
+
+/** Apaga de vez uma aluna inativa, sem esperar os 30 dias (D55). Só admin; conferido também no banco. */
+export async function apagarAluna(id: string, _: EstadoForm): Promise<EstadoForm> {
+  esquecerUsuarios(); // confere o perfil no banco, não na memória
+  await exigirAdmin();
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc('admin_apagar_aluna', { p_usuario: id });
+  if (error) return { erro: mensagemErroBanco(error) };
+  esquecerUsuarios();
+  // Foto e login saem já; se falhar, a rotina diária tenta de novo.
+  if (temChaveServico()) await limparRestos(supabaseAdmin()).catch((e) => console.error('[exclusao]', e));
+  revalidatePath('/gestao', 'layout');
+  redirect('/gestao/alunas?ver=inativas');
 }

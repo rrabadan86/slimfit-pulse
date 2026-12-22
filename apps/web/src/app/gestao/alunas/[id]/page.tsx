@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { AvisoExclusao } from '../avisoExclusao';
 import { notFound, redirect } from 'next/navigation';
 import { idadeEm } from '@slimfit/shared';
 import { Abas, Pilulas } from '@/components/filtros';
@@ -52,7 +53,7 @@ export default async function PerfilAluna({
       .eq('aulas.status', 'finalizada');
 
   const [{ data: p }, resumos, daSemana, historico, termos] = await Promise.all([
-    sb.from('usuarios').select('nome, perfil, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em').eq('id', id).maybeSingle(),
+    sb.from('usuarios').select('nome, perfil, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde, apagada_em').eq('id', id).maybeSingle(),
     sb.rpc('gestao_resumo_aluna', { p_usuario: id, p_periodo: periodo }),
     feitas().gte('aulas.data', semana).lt('aulas.data', somarDias(semana, 7)),
     feitas().order('aulas(inicio_previsto)', { ascending: false }).limit(ver),
@@ -107,6 +108,9 @@ export default async function PerfilAluna({
           </div>
         </header>
 
+        <div className="-mb-4 empty:hidden">
+          <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} apagadaEm={p.apagada_em} admin={false} />
+        </div>
         <AvisoTermo id={id} t={termo} />
 
         <div className="grid items-start gap-5 lg:grid-cols-2">

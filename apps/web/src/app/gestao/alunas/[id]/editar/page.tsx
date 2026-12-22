@@ -6,6 +6,7 @@ import { exigirEquipe } from '@/lib/gestao';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
 import type { TermoAluna } from '@/lib/termo';
+import { AvisoExclusao } from '../../avisoExclusao';
 import { CartaoTermo } from './cartaoTermo';
 import { enviarFoto, gerarAcesso, salvarPessoa } from '../../actions';
 import { urlsDasFotos } from '@/lib/fotos';
@@ -27,7 +28,7 @@ export default async function EditarCadastro({
     ? { data: null }
     : await sb
         .from('usuarios')
-        .select('id, nome, email, perfil, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url')
+        .select('id, nome, email, perfil, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde, apagada_em')
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
@@ -42,6 +43,8 @@ export default async function EditarCadastro({
       <Titulo>{nova ? 'Nova aluna' : p!.nome}</Titulo>
       {!nova && <p className="-mt-4 mb-6 text-sm text-suave">Editar cadastro</p>}
       {criada && <p className="mb-4 rounded-xl bg-green-500/15 p-3 text-sm text-green-300">Cadastro criado. Agora você pode enviar a foto e gerar o acesso ao app.</p>}
+
+      {p && <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} apagadaEm={p.apagada_em} admin={eu.perfil === 'admin'} editando />}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Cartao>
@@ -99,6 +102,11 @@ export default async function EditarCadastro({
                 <input name="ativo" type="checkbox" defaultChecked={p?.ativo ?? true} className="size-4 accent-rosa" />
                 Cadastro ativo
               </label>
+              {(nova || p?.perfil === 'aluna') && (
+                <p className="-mt-2 text-xs text-suave sm:col-span-2">
+                  Desmarque quando ela sair da academia. Os dados são apagados 30 dias depois; reativar antes cancela.
+                </p>
+              )}
             </fieldset>
             {!nova && p!.fc_max && <p className="text-sm text-suave">FC máxima em uso: <strong className="text-texto">{p!.fc_max} bpm</strong></p>}
           </FormAcao>

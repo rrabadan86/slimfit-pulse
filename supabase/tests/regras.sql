@@ -746,6 +746,67 @@ select pg_temp.como('cccccccc-0000-0000-0000-000000000002');
 select pg_temp.ok(public.entrar_com_google() = 'ok', 'aprovada entra');
 select pg_temp.ok((select j->'semana'->>'aulas' = '0' from public.aluna_inicio() j), 'semana zerada para quem não treinou');
 
+-- ------------------------------------------------ exclusão automática (D55)
+reset role;
+insert into public.usuarios (academia_id, perfil, nome, email, peso_kg) values
+  (:'ana_ac', 'aluna', 'Saiu Sem Termo', 'saiu1@x.test', 60), (:'ana_ac', 'aluna', 'Saiu Com Termo', 'saiu2@x.test', 60),
+  (:'ana_ac', 'aluna', 'Saiu Ontem', 'saiu3@x.test', 60), (:'ana_ac', 'aluna', 'Em Aula Exemplo', 'saiu4@x.test', 60);
+insert into auth.users (id, email) values ('cccccccc-0000-0000-0000-000000000007', 'saiu2@x.test');
+update public.usuarios set auth_user_id = 'cccccccc-0000-0000-0000-000000000007' where nome = 'Saiu Com Termo';
+insert into public.consentimentos (academia_id, usuario_id, termo_id, acao, origem)
+  select :'ana_ac', u.id, (select id from public.termos where academia_id = :'ana_ac' limit 1), 'aceito', 'app' from public.usuarios u where u.nome = 'Saiu Com Termo';
+set session_replication_role = replica; -- participações prontas, sem as regras de vinculação
+insert into public.participacoes (academia_id, aula_id, usuario_id, pulseira_id, aula_status)
+  select :'ana_ac', (select a from t_aulas), u.id, p.id, case when u.nome like 'Em Aula%' then 'em_andamento' else 'finalizada' end::public.status_aula
+    from (select id, nome, row_number() over (order by nome) n from public.usuarios where nome like 'Saiu%Termo' or nome like 'Em Aula%') u
+    join (select id, row_number() over (order by numero desc) n from public.pulseiras where academia_id = :'ana_ac'
+            and id not in (select pulseira_id from public.participacoes where aula_id = (select a from t_aulas))) p using (n);
+insert into public.leituras_fc (academia_id, participacao_id, ts, bpm)
+  select academia_id, id, now(), 120 from public.participacoes where usuario_id = (select id from public.usuarios where nome = 'Saiu Com Termo');
+set session_replication_role = origin;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.ok((select bool_and(inativa_desde is null) from public.usuarios where ativo), 'cadastro ativo não conta prazo');
+update public.usuarios set ativo = false, inativa_desde = '2020-01-01', apagada_em = '2020-01-01' where nome like 'Saiu %' or nome like 'Em Aula%';
+select pg_temp.ok((select bool_and(inativa_desde = now() and apagada_em is null) from public.usuarios where nome like 'Saiu %'), 'desativar começa a contar, e a data não se edita');
+update public.usuarios set ativo = true where nome = 'Saiu Ontem';
+select pg_temp.ok((select inativa_desde is null from public.usuarios where nome = 'Saiu Ontem'), 'reativar cancela');
+update public.usuarios set ativo = false where nome = 'Saiu Ontem';
+select pg_temp.falha($$select public.admin_apagar_aluna((select id from public.usuarios where nome = 'Saiu Ontem'))$$, 'não encontrada', 'professora não apaga antes do prazo');
+select pg_temp.falha($$select public.servico_exclusoes()$$, 'permission denied', 'rotina só pelo servidor');
+select pg_temp.falha($$select count(*) from public.exclusoes_restos$$, 'permission denied', 'restos só pelo servidor');
+reset role;
+set local role service_role;
+select pg_temp.ok(public.servico_exclusoes() = '{"apagadas": 0, "falhas": 0, "pedidos": 0}', 'antes do prazo, nada é apagado');
+reset role;
+alter table public.usuarios disable trigger usuarios_marcar_inativa;
+update public.usuarios set inativa_desde = now() - interval '30 days' where nome in ('Saiu Sem Termo', 'Saiu Com Termo', 'Em Aula Exemplo');
+update public.usuarios set inativa_desde = now() - interval '29 days 23 hours' where nome = 'Saiu Ontem';
+alter table public.usuarios enable trigger usuarios_marcar_inativa;
+update public.pedidos_acesso set recusado_em = now() - interval '31 days' where recusado_em is not null;
+create temp table t_antes on commit drop as select count(*) n from public.usuarios;
+set local role service_role;
+select pg_temp.ok(public.servico_exclusoes() = '{"apagadas": 2, "falhas": 1, "pedidos": 1}', 'no prazo, apaga as duas; quem está em aula espera');
+select pg_temp.ok((select count(*) = 3 and count(auth_user_id) = 2 and count(usuario_id) = 2 from public.exclusoes_restos), 'fotos e logins na lista do servidor');
+reset role;
+select pg_temp.ok((select count(*) = (select n - 1 from t_antes) from public.usuarios), 'só um cadastro sumiu');
+select pg_temp.ok(not exists (select 1 from public.usuarios where nome = 'Saiu Sem Termo'), 'sem termo aceito, some por completo');
+select pg_temp.ok((select apagada_em is not null and email is null and peso_kg is null and auth_user_id is null and fc_max is null and nascimento is null
+  and not exists (select 1 from public.participacoes p where p.usuario_id = u.id) from public.usuarios u where nome = 'Saiu Com Termo'), 'com termo aceito, fica só o nome');
+select pg_temp.ok((select array_agg(c.acao::text order by c.id) = '{aceito,dados_apagados}' from public.consentimentos c join public.usuarios u on u.id = c.usuario_id where u.nome = 'Saiu Com Termo'), '...e o histórico do termo');
+select pg_temp.ok((select count(*) = 1 from public.usuarios where nome = 'Saiu Ontem' and email is not null), '29 dias ainda não apaga');
+set local role service_role;
+select pg_temp.ok(public.servico_exclusoes() = '{"apagadas": 0, "falhas": 1, "pedidos": 0}', 'rodar de novo não repete');
+reset role;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select pg_temp.falha($$select public.admin_apagar_aluna((select id from public.usuarios where auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000001'))$$, 'inativo', 'aluna ativa não é apagada');
+select pg_temp.falha($$select public.admin_apagar_aluna((select id from public.usuarios where auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000003'))$$, 'inativo', 'equipe não é apagada');
+select public.admin_apagar_aluna((select id from public.usuarios where nome = 'Saiu Ontem'));
+select pg_temp.ok(not exists (select 1 from public.usuarios where nome = 'Saiu Ontem'), 'admin apaga antes do prazo');
+update public.usuarios set ativo = true where nome = 'Saiu Com Termo';
+select pg_temp.ok((select apagada_em is null and inativa_desde is null from public.usuarios where nome = 'Saiu Com Termo'), 'se voltar a treinar, o cadastro é reaproveitado');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
