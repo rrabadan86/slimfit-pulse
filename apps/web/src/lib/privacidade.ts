@@ -5,7 +5,7 @@
 export const DADOS_ACADEMIA: Record<'razaoSocial' | 'cnpj' | 'endereco' | 'contato' | 'prazo' | 'paisServidor', string | null> = {
   razaoSocial: 'Slim Fit Setor Bueno',
   cnpj: '47.599.856/0001-99',
-  endereco: 'Rua C235, 847',
+  endereco: 'Rua C235, 847, Setor Nova Suíça, Goiânia',
   /** Nome e e-mail ou telefone da academia para assuntos de privacidade (não use contato pessoal). */
   contato: 'Juliana Rodrigues, slimfit.setorbueno@gmail.com ou (62) 98550-8065',
   /** Ex.: "1 ano". Entra em "por [prazo] depois". */
