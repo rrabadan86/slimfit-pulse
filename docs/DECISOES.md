@@ -456,14 +456,15 @@ App da aluna:
 - Perfil mostra idade, altura, peso e FC máxima, só para leitura.
 
 ### D49. Velocidade do app da aluna
-A VPS sai pela região de Boston e o banco fica em São Paulo: cada consulta leva ~165 ms (~570 ms com conexão nova), embora o
-banco responda em poucos ms. O que conta é o número de viagens em fila, não o peso da consulta.
+A VPS sai pela região de Boston e o banco fica em São Paulo: cada consulta leva ~165 ms, embora o
+banco responda em poucos ms. Cerca de 1 em 3 leva ~570 ms no trecho Cloudflare → São Paulo, mesmo com a conexão aberta, e 3 em 4
+depois de 2 minutos sem uso: isso não está no nosso controle. O que conta é o número de viagens em fila, não o peso da consulta.
 - `aluna_inicio()` (migração `20261221000019`) traz a tela inicial inteira numa consulta. Roda com a RLS de quem chama e
   reaproveita as funções que já existiam. Serve à primeira carga e à atualização de 5 em 5 s.
 - O cadastro de quem está logado (perfil, nome, foto) fica na memória do servidor por até 5 minutos (`lib/supabase/memoria.ts`),
   dividido entre middleware e páginas. Salvar cadastro, foto ou acesso pela gestão limpa na hora; mudar o perfil direto no banco
   pode levar até 5 minutos para valer na navegação. A RLS confere toda consulta, e as ações de `/gestao/alunas` leem o perfil de novo.
-- O servidor mantém 3 conexões abertas com o Supabase (`lib/supabase/conexao.ts`). Vale para um contêiner só, como é hoje.
+- O servidor mantém 3 conexões abertas com o Supabase (`lib/supabase/conexao.ts`), o que diminui as consultas lentas mas não acaba com elas. Vale para um contêiner só, como é hoje.
 - O menu carrega Histórico e Perfil inteiros antes do toque. Quando a aula dela termina, o que foi carregado é descartado.
 - Simulação com as distâncias medidas e celular em 4G: abrir o app depois de uma pausa foi de 2,6 s para 0,3 s; trocar de tela
   pelo menu, de 0,85–1,35 s para menos de 0,1 s.

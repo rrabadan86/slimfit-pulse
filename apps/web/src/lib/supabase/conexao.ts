@@ -9,7 +9,7 @@ const OCIOSA_MS = 150_000;
 
 /**
  * Mantém conexões abertas com o Supabase (D49). O `fetch` do Node fecha a conexão depois de 4 s parada, e
- * abrir outra custa umas três viagens até o banco. A visita periódica também renova as chaves do login.
+ * abrir outra custa mais viagens. A visita periódica também renova as chaves do login.
  */
 export function manterConexao() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -19,15 +19,17 @@ export function manterConexao() {
   void globalThis.fetch; // o Node só cria o despachante depois do primeiro acesso ao fetch
   aumentarOcioso();
 
+  const buscar = async (caminho: string) => {
+    const r = await fetch(`${url}/auth/v1/${caminho}`, { headers: { apikey }, cache: 'no-store', signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) throw new Error(String(r.status));
+    return (await r.json()) as { keys?: JWK[] };
+  };
   const visitar = async () => {
-    const visita = async () => {
-      const r = await fetch(`${url}/auth/v1/.well-known/jwks.json`, { headers: { apikey }, cache: 'no-store', signal: AbortSignal.timeout(10_000) });
-      if (!r.ok) throw new Error(String(r.status));
-      return (await r.json()) as { keys?: JWK[] };
-    };
-    const [primeira] = await Promise.allSettled(Array.from({ length: CONEXOES }, visita));
+    // As chaves saem do cache da Cloudflare; `health` vai até o Supabase e aquece também esse trecho.
+    await Promise.allSettled(Array.from({ length: CONEXOES }, () => buscar('health')));
+    const chaves = await buscar('.well-known/jwks.json').catch(() => null);
     // Sem resposta, volta ao comportamento padrão do cliente em vez de confiar em chave velha.
-    guardarJwks(primeira?.status === 'fulfilled' && primeira.value.keys?.length ? { keys: primeira.value.keys } : undefined);
+    guardarJwks(chaves?.keys?.length ? { keys: chaves.keys } : undefined);
   };
   void visitar();
   setInterval(visitar, INTERVALO_MS).unref();
