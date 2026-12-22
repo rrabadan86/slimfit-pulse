@@ -29,9 +29,10 @@ export default async function Perfil() {
       <h1 className="text-2xl font-bold">Perfil</h1>
       <section className="flex items-center gap-4 rounded-3xl bg-superficie p-5">
         <Avatar nome={u.nome} url={fotos.get(u.foto_url ?? '')} tamanho={64} />
-        <div className="min-w-0">
-          <p className="text-lg font-bold">{u.nome}</p>
-        </div>
+        <p className="min-w-0 flex-1 text-lg font-bold [overflow-wrap:anywhere]">{u.nome}</p>
+        <Link href="/aluna/perfil/editar" className="flex h-11 shrink-0 items-center rounded-xl border border-borda px-4 text-sm font-bold">
+          Editar
+        </Link>
       </section>
       <section className="rounded-3xl bg-superficie p-5">
         <h2 className="font-bold">Meus dados</h2>
@@ -41,7 +42,7 @@ export default async function Perfil() {
           <Dado rotulo="Altura" valor={d?.altura_cm ? `${(Number(d.altura_cm) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} m` : null} />
           <Dado rotulo="Peso" valor={d?.peso_kg ? `${Number(d.peso_kg).toLocaleString('pt-BR')} kg` : null} />
         </dl>
-        <p className="mt-4 text-sm text-suave">Usamos esses dados para calcular sua zona e suas calorias. Algo errado ou quer trocar a foto? Fale com a professora.</p>
+        <p className="mt-4 text-sm text-suave">Usamos esses dados para calcular sua zona e suas calorias.</p>
       </section>
       {termo && (termo.versao || termo.ultima_acao) && <Privacidade t={termo} />}
       <form action="/sair" method="post">

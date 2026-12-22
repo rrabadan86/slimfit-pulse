@@ -16,9 +16,9 @@ export interface UsuarioAtual {
 
 const VALE_MS = 5 * 60_000;
 const MAXIMO = 2000;
-type Memoria = { usuarios: Map<string, { u: UsuarioAtual; ate: number }>; jwks?: { keys: JWK[] } };
+type Memoria = { usuarios: Map<string, { u: UsuarioAtual; ate: number }>; jwks?: { keys: JWK[] }; urls: Map<string, { url: string; ate: number }> };
 const g = globalThis as typeof globalThis & { __slimfit?: Memoria };
-const memoria: Memoria = (g.__slimfit ??= { usuarios: new Map() });
+const memoria: Memoria = (g.__slimfit ??= { usuarios: new Map(), urls: new Map() });
 
 /** Cadastro ligado ao login `sub`. "Sem cadastro" nunca é guardado: o acesso pode estar sendo criado agora. */
 export async function lembrarUsuario(sub: string, buscar: () => Promise<UsuarioAtual | null>, agora = Date.now()): Promise<UsuarioAtual | null> {
@@ -36,6 +36,16 @@ export async function lembrarUsuario(sub: string, buscar: () => Promise<UsuarioA
 
 /** Depois de mudar cadastro, perfil ou foto; e antes de usar a chave de serviço. */
 export const esquecerUsuarios = () => memoria.usuarios.clear();
+
+/** URL assinada de uma foto (vale 1 h; guardada por meia, para chegar à tela com folga). */
+export function urlLembrada(caminho: string, agora = Date.now()): string | undefined {
+  const g = memoria.urls.get(caminho);
+  return g && g.ate > agora ? g.url : undefined;
+}
+export function lembrarUrl(caminho: string, url: string, agora = Date.now()) {
+  if (memoria.urls.size >= MAXIMO) memoria.urls.clear();
+  memoria.urls.set(caminho, { url, ate: agora + 30 * 60_000 });
+}
 
 /** Chaves públicas que conferem o login; se faltar a chave certa, o cliente do Supabase busca sozinho. */
 export const opcoesClaims = () => (memoria.jwks ? { jwks: memoria.jwks } : undefined);

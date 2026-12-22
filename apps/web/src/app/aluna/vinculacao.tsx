@@ -2,17 +2,20 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { maiuscula } from '@/components/ui';
+import { Avatar, maiuscula } from '@/components/ui';
 import { supabaseNavegador } from '@/lib/supabase/client';
 import { diaDaAula, mostraContagem, semBatimentos, textoAbre, nomeAula, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
 import { carregarInicio, maisNova, type DadosVez, type InfoAula } from '@/lib/alunaDados';
+import { fraseDoDia, saudacao } from '@/lib/saudacao';
 
 const ATUALIZA_MS = 5000;
 
 /** Última leitura vista: ao voltar pelo menu, a tela guardada pode ser de minutos atrás (D49). */
 let ultimaLeitura: DadosVez | null = null;
 
-export function Vinculacao({ inicial, bloqueio = null }: { inicial: DadosVez; bloqueio?: React.ReactNode }) {
+type Props = { inicial: DadosVez; nome: string; foto?: string; bloqueio?: React.ReactNode; aviso?: React.ReactNode };
+
+export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null }: Props) {
   const [dados, setDados] = useState(() => maisNova(inicial, ultimaLeitura));
   const router = useRouter();
   const [agora, setAgora] = useState(() => Date.now());
@@ -98,6 +101,8 @@ export function Vinculacao({ inicial, bloqueio = null }: { inicial: DadosVez; bl
 
   return (
     <>
+      <Saudacao nome={nome} foto={foto} dados={dados} agora={new Date(agora)} />
+      {aviso}
       {resumoHoje && !escolhendo && <CartaoUltimoResumo aula={resumoHoje} />}
 
       {!dados.estado || !dados.aula ? (
@@ -186,6 +191,23 @@ export function Vinculacao({ inicial, bloqueio = null }: { inicial: DadosVez; bl
       )}
       {resumoHoje && escolhendo && <CartaoUltimoResumo aula={resumoHoje} />}
     </>
+  );
+}
+
+/** "Boa tarde, Juliana!" com a foto e uma linha sobre o dia ou a semana dela (D51). */
+function Saudacao({ nome, foto, dados, agora }: { nome: string; foto?: string; dados: DadosVez; agora: Date }) {
+  return (
+    <Link href="/aluna/perfil" aria-label="Meu perfil" className="flex items-center gap-4">
+      <span className="shrink-0 rounded-full ring-2 ring-rosa ring-offset-2 ring-offset-fundo">
+        <Avatar nome={nome} url={foto} tamanho={60} />
+      </span>
+      <span className="min-w-0">
+        <span suppressHydrationWarning className="block text-balance text-2xl font-bold leading-tight [overflow-wrap:anywhere]">
+          {saudacao(agora)}, {nome.split(' ')[0]}!
+        </span>
+        <span suppressHydrationWarning className="mt-0.5 block text-sm text-suave">{fraseDoDia(dados, agora)}</span>
+      </span>
+    </Link>
   );
 }
 

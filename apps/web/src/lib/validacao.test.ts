@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { esquemaGrade, esquemaPessoa, esquemaPulseira, esquemaTipoAula, normalizarBleId, pontosParaBanco, textoDias } from './validacao';
+import { esquemaGrade, esquemaMeuPerfil, esquemaPedido, esquemaPessoa, esquemaPulseira, esquemaTipoAula, normalizarBleId, pontosParaBanco, textoDias } from './validacao';
 
 describe('normalizarBleId', () => {
   it('aceita formatos comuns', () => {
@@ -10,6 +10,21 @@ describe('normalizarBleId', () => {
   it('recusa o que não é MAC', () => {
     expect(normalizarBleId('C4:8A:1F')).toBeNull();
     expect(normalizarBleId('ZZ:8A:1F:00:00:01')).toBeNull();
+  });
+});
+
+describe('perfil pela aluna e pedido de acesso', () => {
+  it('aceita vírgula e altura em metros', () => {
+    expect(esquemaMeuPerfil.parse({ nome: 'Ana', altura_cm: '1,65', peso_kg: '61,5' })).toMatchObject({ altura_cm: 165, peso_kg: 61.5, nascimento: null });
+    expect(esquemaMeuPerfil.parse({ nome: 'Ana', altura_cm: '165', peso_kg: '' })).toMatchObject({ altura_cm: 165, peso_kg: null });
+  });
+  it('recusa medida absurda', () => {
+    expect(esquemaMeuPerfil.safeParse({ nome: 'Ana', altura_cm: '16' }).success).toBe(false);
+    expect(esquemaMeuPerfil.safeParse({ nome: 'Ana', peso_kg: 'abc' }).success).toBe(false);
+  });
+  it('no pedido, o nascimento é obrigatório', () => {
+    expect(esquemaPedido.safeParse({ nome: 'Ana', nascimento: '' }).error?.issues[0]?.message).toBe('Informe a data de nascimento');
+    expect(esquemaPedido.parse({ nome: 'Ana', nascimento: '1990-05-01' }).nascimento).toBe('1990-05-01');
   });
 });
 

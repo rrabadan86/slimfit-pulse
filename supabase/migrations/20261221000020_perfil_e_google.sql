@@ -89,6 +89,16 @@ create policy pedidos_acesso_equipe_ler on public.pedidos_acesso for select to a
 revoke all on public.pedidos_acesso from anon, authenticated;
 grant select on public.pedidos_acesso to authenticated;
 
+-- O login ganhou cadastro (aprovado, ligado pelo e-mail ou pelo link da gestão): o pedido some.
+create or replace function app.pedido_resolvido() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.pedidos_acesso where auth_user_id = new.auth_user_id;
+  return null;
+end $$;
+create trigger usuarios_pedido_resolvido after insert or update of auth_user_id on public.usuarios
+  for each row when (new.auth_user_id is not null) execute function app.pedido_resolvido();
+
 -- E-mail do login atual, só se o Google o confirmou. Digitar um e-mail alheio não serve.
 create or replace function app.email_google() returns text
 language sql stable security definer set search_path = '' as $$
@@ -122,7 +132,6 @@ begin
       return 'recepcao';
     end if;
     update public.usuarios set auth_user_id = auth.uid() where id = c.id;
-    delete from public.pedidos_acesso where auth_user_id = auth.uid();
     return 'ok';
   end if;
   select * into p from public.pedidos_acesso where auth_user_id = auth.uid();
@@ -184,7 +193,6 @@ begin
            altura_cm = coalesce(altura_cm, p.altura_cm), peso_kg = coalesce(peso_kg, p.peso_kg)
      where id = c.id;
   end if;
-  delete from public.pedidos_acesso where id = p.id;
   return c.id;
 end $$;
 
@@ -241,6 +249,6 @@ revoke execute on function public.aluna_salvar_perfil, public.aluna_trocar_foto,
   public.equipe_aprovar_pedido, public.equipe_recusar_pedido, public.aluna_semana from public, anon;
 grant execute on function public.aluna_salvar_perfil, public.aluna_trocar_foto, public.entrar_com_google, public.pedir_acesso,
   public.equipe_aprovar_pedido, public.equipe_recusar_pedido, public.aluna_semana to authenticated;
-revoke execute on function app.email_google, app.nascimento_valido from public, anon, authenticated;
+revoke execute on function app.email_google, app.nascimento_valido, app.pedido_resolvido from public, anon, authenticated;
 revoke execute on function app.foto_e_minha from public, anon;
 grant execute on function app.foto_e_minha to authenticated; -- usada nas regras do bucket

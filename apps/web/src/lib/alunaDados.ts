@@ -13,6 +13,8 @@ export type DadosVez = {
   proxima: InfoAula | null;
   pulseiras: PulseiraGrade[];
   ultima: AulaAluna | null;
+  /** Aulas finalizadas dela desde segunda-feira. */
+  semana: { aulas: number; pontos: number | string };
 };
 export type Inicio = { sala: string | null; termo: Omit<MeuTermo, 'texto' | 'resumo'> | null; vez: DadosVez };
 
@@ -33,7 +35,7 @@ export function lerInicio(b: InicioBanco): Inicio {
   return {
     sala: b.sala,
     termo: b.termo,
-    vez: { em: b.em, estado: aula && b.estado, abreEm: b.abre_em, aula, proxima: infoAula(b.proxima), pulseiras: b.pulseiras, ultima: b.ultima },
+    vez: { em: b.em, estado: aula && b.estado, abreEm: b.abre_em, aula, proxima: infoAula(b.proxima), pulseiras: b.pulseiras, ultima: b.ultima, semana: b.semana },
   };
 }
 

@@ -17,18 +17,18 @@ const numero = (min: number, max: number, rotulo: string) =>
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 
+const nascimento = data.refine((d) => {
+  const ano = Number(d.slice(0, 4));
+  return ano > 1920 && new Date(d) < new Date();
+}, 'Data de nascimento fora do intervalo');
+
 export const PERFIS = ['aluna', 'coach', 'admin'] as const;
 
 export const esquemaPessoa = z.object({
   nome: z.string().trim().min(2, 'Informe o nome completo').max(120),
   email: opcional(z.string().trim().toLowerCase().email('E-mail inválido')),
   perfil: z.enum(PERFIS).default('aluna'),
-  nascimento: opcional(
-    data.refine((d) => {
-      const ano = Number(d.slice(0, 4));
-      return ano > 1920 && new Date(d) < new Date();
-    }, 'Data de nascimento fora do intervalo'),
-  ),
+  nascimento: opcional(nascimento),
   sexo: opcional(z.enum(['F', 'M'], { message: 'Escolha o sexo' })),
   peso_kg: opcional(numero(20, 300, 'Peso')),
   altura_cm: opcional(numero(100, 250, 'Altura')),
@@ -37,6 +37,32 @@ export const esquemaPessoa = z.object({
   ativo: z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.boolean()),
 });
 export type Pessoa = z.infer<typeof esquemaPessoa>;
+
+/** "61,5" → "61.5": no celular o teclado brasileiro escreve vírgula. */
+const comVirgula = (v: unknown) => (typeof v === 'string' ? v.trim().replace(',', '.') : v);
+
+/** Peso e altura digitados pela aluna. Altura aceita 165 ou 1,65. */
+const medidas = {
+  altura_cm: z.preprocess((v) => {
+    const t = comVirgula(v);
+    const n = Number(t);
+    return t !== '' && n > 0 && n < 3 ? Math.round(n * 1000) / 10 : t;
+  }, opcional(numero(100, 250, 'Altura'))),
+  peso_kg: z.preprocess(comVirgula, opcional(numero(20, 300, 'Peso'))),
+};
+const sexo = opcional(z.enum(['F', 'M'], { message: 'Escolha o sexo' }));
+const nomeProprio = z.string().trim().min(2, 'Informe o seu nome').max(120, 'Nome muito longo');
+
+/** O que a aluna muda no próprio perfil (D51). */
+export const esquemaMeuPerfil = z.object({ nome: nomeProprio, ...medidas, nascimento: opcional(nascimento), sexo });
+
+/** Pedido de acesso de quem entrou com Google sem ter cadastro (D52). */
+export const esquemaPedido = z.object({
+  nome: nomeProprio,
+  ...medidas,
+  nascimento: z.preprocess((v) => v || undefined, z.string({ message: 'Informe a data de nascimento' }).pipe(nascimento)),
+  sexo,
+});
 
 export const esquemaTipoAula = z.object({
   nome: z.string().trim().min(2, 'Informe o nome').max(60),

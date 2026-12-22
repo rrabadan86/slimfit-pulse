@@ -1,7 +1,8 @@
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { supabaseServidor } from '@/lib/supabase/server';
+import { urlsDasFotos } from '@/lib/fotos';
+import { supabaseServidor, usuarioAtual } from '@/lib/supabase/server';
 import { carregarInicio, type Inicio } from '@/lib/alunaDados';
 import { COOKIE_DEPOIS, termoAbreSozinho, termoBloqueia } from '@/lib/termo';
 import { Vinculacao } from './vinculacao';
@@ -10,22 +11,20 @@ export const dynamic = 'force-dynamic';
 
 /** Início do app da aluna: aula da vez, vinculação da pulseira e o resumo de hoje (D34). */
 export default async function Aluna() {
-  const [{ sala, termo, vez }, biscoitos] = await Promise.all([supabaseServidor().then(carregarInicio), cookies()]);
+  const u = await usuarioAtual();
+  if (!u) redirect('/login?volta=/aluna');
+  const [{ sala, termo, vez }, fotos, biscoitos] = await Promise.all([supabaseServidor().then(carregarInicio), urlsDasFotos([u.foto_url]), cookies()]);
   if (termoAbreSozinho(termo, biscoitos.get(COOKIE_DEPOIS)?.value)) redirect('/aluna/termo');
   if (!sala) {
     return <p className="rounded-3xl bg-superficie p-6 text-suave">A academia ainda não tem sala cadastrada.</p>;
   }
   const bloqueio = termo && termoBloqueia(termo) ? <SemPulseira termo={termo} /> : null;
-  return (
-    <>
-      {!bloqueio && termo?.situacao === 'pendente' && (
-        <Link href="/aluna/termo" className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-yellow-500/50 bg-yellow-400/10 px-4 py-2 text-sm font-semibold text-yellow-200">
-          Falta responder ao termo de uso dos batimentos <span aria-hidden>→</span>
-        </Link>
-      )}
-      <Vinculacao inicial={vez} bloqueio={bloqueio} />
-    </>
+  const aviso = !bloqueio && termo?.situacao === 'pendente' && (
+    <Link href="/aluna/termo" className="flex min-h-12 items-center justify-between gap-3 rounded-2xl border border-yellow-500/50 bg-yellow-400/10 px-4 py-2 text-sm font-semibold text-yellow-200">
+      Falta responder ao termo de uso dos batimentos <span aria-hidden>→</span>
+    </Link>
   );
+  return <Vinculacao inicial={vez} bloqueio={bloqueio} aviso={aviso} nome={u.nome} foto={fotos.get(u.foto_url ?? '')} />;
 }
 
 /** No lugar da escolha da pulseira, para quem não autorizou (D45). */
