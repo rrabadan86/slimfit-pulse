@@ -22,7 +22,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
       .single();
     if (error) return { erro: mensagemErroBanco(error) };
     revalidatePath('/gestao/alunas');
-    redirect(`/gestao/alunas/${data.id}?criada=1`);
+    redirect(`/gestao/alunas/${data.id}/editar?criada=1`);
   }
 
   const { data: antes } = await sb.from('usuarios').select('email, auth_user_id').eq('id', id).single();
@@ -39,6 +39,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
     if (e2) return { erro: `Cadastro salvo, mas o e-mail de login não mudou: ${e2.message}` };
   }
   revalidatePath('/gestao/alunas');
+  revalidatePath(`/gestao/alunas/${id}`, 'layout');
   return { ok: 'Salvo.' };
 }
 
@@ -60,7 +61,7 @@ export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Pro
   const { error: e2 } = await sb.from('usuarios').update({ foto_url: caminho }).eq('id', id);
   if (e2) return { erro: mensagemErroBanco(e2) };
   if (p?.foto_url) await sb.storage.from('fotos').remove([p.foto_url]);
-  revalidatePath(`/gestao/alunas/${id}`);
+  revalidatePath(`/gestao/alunas/${id}`, 'layout');
   return { ok: 'Foto atualizada.' };
 }
 
@@ -118,7 +119,7 @@ export async function registrarTermo(id: string, aceito: boolean, _: EstadoForm,
   });
   if (error) return { erro: mensagemErroBanco(error) };
   revalidatePath('/gestao/alunas');
-  revalidatePath(`/gestao/alunas/${id}`);
+  revalidatePath(`/gestao/alunas/${id}`, 'layout');
   return { ok: 'Registrado.' };
 }
 

@@ -18,7 +18,7 @@ export default async function TermoPapel({ params }: { params: Promise<{ id: str
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3 print:hidden">
-        <Voltar href={`/gestao/alunas/${id}`}>{p.nome}</Voltar>
+        <Voltar href={`/gestao/alunas/${id}/editar#termo`}>{p.nome}</Voltar>
         <Imprimir />
       </div>
       <article className="mx-auto flex max-w-2xl flex-col gap-5 rounded-2xl bg-white p-6 text-black print:max-w-none print:p-0">

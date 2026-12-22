@@ -422,3 +422,16 @@ com SDK.
 - Com `loading.tsx` na rota, cerca de metade dos "Salvar" da gestão gravava os dados mas não atualizava a tela: o botão
   ficava em "Salvando…" até recarregar. Medido em 20 envios: 10 presos com o arquivo, 0 sem ele (igual no Next 15.5.0 e 15.5.31).
 - Os `loading.tsx` saíram. A resposta ao toque (D37) agora é uma barra fina no topo (`components/barraNavegacao.tsx`).
+- Não recolocar `Suspense` em volta do conteúdo da página: um limite fixo no layout prende igual. O custo é um aviso raro de
+  hidratação do React (#418), que ele corrige sozinho: 6 a 16 em 222 páginas com o servidor sobrecarregado de propósito,
+  0 em 74 em uso normal.
+
+### D47. Perfil da aluna na gestão
+- Tocar na aluna (Início, Ranking, Alunas, Pulseiras) abre o **perfil**: medidas, resultados por semana/mês/desde o início
+  com a posição no ranking, gráfico da semana (pontos **ou** calorias, sem dois eixos) e histórico de aulas.
+- O cadastro, a foto, o acesso ao app e o termo ficam em **Editar cadastro** (`/gestao/alunas/[id]/editar`), só para a equipe.
+  Professoras e admins não têm perfil de resultados: abrem direto no cadastro.
+- Tocar numa aula do histórico, ou na aluna dentro de uma aula finalizada, abre a **aula dela**: calorias, pontos, posição,
+  duração real, tempo em cada zona e ranking da turma por pontos ou calorias.
+- "No SlimFit Pulse desde" é a data do cadastro neste sistema, não a da matrícula na academia.
+- Função `gestao_resumo_aluna` (migração `20261221000018`), com as mesmas regras do ranking da D42. PAR-Q continua de fora.

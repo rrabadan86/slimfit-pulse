@@ -1,4 +1,3 @@
-import { Suspense } from 'react';
 import { BarraNavegacao } from '@/components/barraNavegacao';
 import { exigirEquipe } from '@/lib/gestao';
 import { MenuGestao } from './menu';
@@ -20,9 +19,7 @@ export default async function LayoutGestao({ children }: { children: React.React
   const secoes = u.perfil === 'admin' ? [...SECOES, ...SECOES_ADMIN] : SECOES;
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
-      <Suspense>
-        <BarraNavegacao />
-      </Suspense>
+      <BarraNavegacao />
       <MenuGestao secoes={secoes}>
         <form action="/sair" method="post" className="flex items-center justify-between gap-3 border-t border-borda pt-3 lg:mt-auto lg:flex-col lg:items-stretch lg:gap-1">
           <p className="min-w-0 truncate px-3 text-xs text-suave">

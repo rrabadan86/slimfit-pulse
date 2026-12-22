@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FormAcao } from '@/components/formulario';
 import { Avatar, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula, Voltar } from '@/components/ui';
@@ -136,9 +137,13 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
                       </div>
                     </details>
                   ) : (
-                    <div className="flex items-center gap-3 px-4 py-3">
+                    <Link
+                      href={`/gestao/alunas/${p.usuario_id}${a.status === 'finalizada' ? `/aula/${a.id}` : ''}`}
+                      className="flex items-center gap-3 px-4 py-3 hover:bg-fundo"
+                    >
                       <LinhaAluna p={p} foto={fotos.get(p.usuarios?.foto_url ?? '')} status={a.status} />
-                    </div>
+                      <span aria-hidden className="text-suave">›</span>
+                    </Link>
                   )}
                 </li>
               ))}

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Abas, LinhaRanking, Pilulas } from '@/components/filtros';
 import { Avatar, Cartao, Selo, maiuscula } from '@/components/ui';
 import { exigirEquipe, hojeNoFuso } from '@/lib/gestao';
 import {
@@ -14,6 +15,7 @@ import {
   type Periodo,
   type Tom,
 } from '@/lib/inicio';
+import { doisNomes } from '@/lib/perfil';
 import { situacaoPulseira, type UsoPulseira } from '@/lib/pulseiras';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
@@ -54,7 +56,6 @@ const COR_TOM: Record<Tom, string> = {
 };
 const METRICAS: [Metrica, string][] = [['pontos', 'Pontos'], ['calorias', 'Calorias'], ['aulas', 'Aulas']];
 const PERIODOS: [Periodo, string][] = [['semana', 'Semana'], ['mes', 'Mês'], ['sempre', 'Desde o início']];
-const PODIO = ['bg-yellow-400/15 text-yellow-300', 'bg-zinc-400/15 text-zinc-200', 'bg-orange-400/15 text-orange-300'];
 
 export default async function Gestao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await exigirEquipe();
@@ -266,7 +267,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
                     <span className="rounded-full ring-2 ring-rosa">
                       <Avatar nome={t.usuarios.nome} url={fotos.get(t.usuarios.foto_url ?? '')} tamanho={52} />
                     </span>
-                    <span className="text-xs font-semibold leading-tight">{t.usuarios.nome.split(' ').slice(0, 2).join(' ')}</span>
+                    <span className="text-xs font-semibold leading-tight">{doisNomes(t.usuarios.nome)}</span>
                     <span className="text-xs text-suave">{quando(t)}</span>
                   </Link>
                 ))}
@@ -276,47 +277,21 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
 
           <section aria-label="Ranking da academia" className="flex flex-col gap-3 rounded-2xl border border-borda bg-superficie p-4">
             <h2 className="text-lg font-bold">Ranking da academia</h2>
-            <nav aria-label="Métrica" className="grid grid-cols-3 gap-1 rounded-xl bg-fundo p-1">
-              {METRICAS.map(([m, rotulo]) => (
-                <Link
-                  key={m}
-                  href={filtro(m, periodo)}
-                  scroll={false}
-                  aria-current={m === metrica ? 'true' : undefined}
-                  className={`flex h-11 items-center justify-center rounded-lg text-sm font-semibold ${m === metrica ? 'border border-rosa bg-rosa/15 text-pink-300' : 'text-zinc-300 hover:bg-superficie'}`}
-                >
-                  {rotulo}
-                </Link>
-              ))}
-            </nav>
-            <nav aria-label="Período" className="flex flex-wrap gap-2">
-              {PERIODOS.map(([p, rotulo]) => (
-                <Link
-                  key={p}
-                  href={filtro(metrica, p)}
-                  scroll={false}
-                  aria-current={p === periodo ? 'true' : undefined}
-                  className={`flex h-9 items-center rounded-full border px-3.5 text-sm font-semibold ${p === periodo ? 'border-rosa bg-rosa/15 text-pink-300' : 'border-borda text-zinc-300 hover:bg-fundo'}`}
-                >
-                  {rotulo}
-                </Link>
-              ))}
-            </nav>
+            <Abas rotulo="Métrica" opcoes={METRICAS.map(([m, rotulo]) => ({ href: filtro(m, periodo), rotulo, ativo: m === metrica }))} />
+            <Pilulas rotulo="Período" opcoes={PERIODOS.map(([p, rotulo]) => ({ href: filtro(metrica, p), rotulo, ativo: p === periodo }))} />
             {linhasRanking.length === 0 ? (
               <p className="py-4 text-center text-sm text-suave">Nenhuma aula finalizada neste período.</p>
             ) : (
               <ol className="flex flex-col gap-1.5">
                 {linhasRanking.map((r) => (
                   <li key={r.usuario_id}>
-                    <Link
+                    <LinhaRanking
                       href={`/gestao/alunas/${r.usuario_id}`}
-                      className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 ${r.posicao <= 3 ? PODIO[r.posicao - 1] : 'hover:bg-fundo'}`}
-                    >
-                      <span className={`w-7 shrink-0 font-bold ${r.posicao <= 3 ? '' : 'text-suave'}`}>{r.posicao}º</span>
-                      <Avatar nome={r.nome} url={fotos.get(r.foto_url ?? '')} tamanho={34} />
-                      <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-tight text-texto">{r.nome}</span>
-                      <span className="font-bold tabular-nums text-texto">{valorRanking(metrica, Number(r.valor))}</span>
-                    </Link>
+                      posicao={r.posicao}
+                      nome={r.nome}
+                      foto={fotos.get(r.foto_url ?? '')}
+                      valor={valorRanking(metrica, Number(r.valor))}
+                    />
                   </li>
                 ))}
               </ol>

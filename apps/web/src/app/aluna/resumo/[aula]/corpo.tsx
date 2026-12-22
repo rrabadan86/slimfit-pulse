@@ -1,8 +1,7 @@
 import Link from 'next/link';
+import { BarrasZonas } from '@/components/zonas';
 import { barrasZonas, nomeAula, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
 import { Compartilhar } from './compartilhar';
-
-const COR_ZONA = ['', 'bg-z1', 'bg-z2', 'bg-z3', 'bg-z4', 'bg-z5'];
 
 /** Corpo do resumo (mockup Aluna-Resumo). A meta semanal fica para a integração com o plano (D34). */
 export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
@@ -53,17 +52,7 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
           <h2 className="font-bold">Tempo em cada zona</h2>
           {a.zona_alvo > 0 && <p className="text-sm text-suave">{minutos(a.min_alvo)} na zona-alvo Z{a.zona_alvo}</p>}
         </div>
-        <ul className="flex flex-col gap-3">
-          {zonas.map((z) => (
-            <li key={z.zona} className="flex items-center gap-3">
-              <span className={`w-8 text-sm font-bold ${z.zona === a.zona_alvo ? 'text-rosa' : 'text-suave'}`}>Z{z.zona}</span>
-              <span className="h-3 flex-1 overflow-hidden rounded-full bg-fundo">
-                <span className={`block h-full rounded-full ${COR_ZONA[z.zona]}`} style={{ width: `${Math.max(z.min > 0 ? 3 : 0, z.fracao * 100)}%` }} />
-              </span>
-              <span className="w-14 text-right text-sm tabular-nums">{minutos(z.min)}</span>
-            </li>
-          ))}
-        </ul>
+        <BarrasZonas minZona={a.min_zona} zonaAlvo={a.zona_alvo} />
       </section>
 
       <section className="grid grid-cols-2 gap-3">

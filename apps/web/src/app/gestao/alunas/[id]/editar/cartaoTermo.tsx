@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { FormAcao } from '@/components/formulario';
 import { Campo, Cartao, Selo, classeCampo } from '@/components/ui';
 import type { TermoAluna } from '@/lib/termo';
-import { apagarDados, registrarTermo } from '../actions';
+import { apagarDados, registrarTermo } from '../../actions';
 
 const DIA = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' });
 const dia = (iso: string) => DIA.format(new Date(iso));

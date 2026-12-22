@@ -494,6 +494,26 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
 select pg_temp.ok((select count(*) from public.gestao_ranking('pontos', 'sempre')) = 0, 'outra academia não vê o ranking');
 reset role;
 
+-- -------------------------------------------- D47: perfil da aluna na gestão
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- coach
+select pg_temp.ok((select bool_and(x.pontos = r.valor and x.posicao = r.posicao)
+                     from public.gestao_ranking('pontos', 'sempre', 50) r, public.gestao_resumo_aluna(r.usuario_id, 'sempre') x),
+  'resumo da aluna bate com o ranking: mesmos pontos e mesma posição');
+select pg_temp.ok((select bool_and(x.aulas = r.valor) from public.gestao_ranking('aulas', 'mes', 50) r, public.gestao_resumo_aluna(r.usuario_id, 'mes') x),
+  'resumo do mês conta as mesmas aulas do ranking');
+select pg_temp.ok((select count(*) = 1 and bool_and(x.aulas = 0 and x.posicao is null)
+                     from (select id from public.usuarios u where perfil = 'aluna'
+                            and not exists (select 1 from public.participacoes p where p.usuario_id = u.id) limit 1) u,
+                          public.gestao_resumo_aluna(u.id, 'sempre') x), 'quem nunca treinou aparece zerada e sem posição');
+select pg_temp.falha($$select * from public.gestao_resumo_aluna(gen_random_uuid(), 'ano')$$, 'período inválido', 'resumo recusa período desconhecido');
+create temp table t_perfil on commit drop as select usuario_id from public.gestao_ranking('pontos', 'sempre') limit 1;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- aluna
+select pg_temp.ok((select count(*) = 0 from t_perfil t, public.gestao_resumo_aluna(t.usuario_id, 'sempre')), 'aluna não lê o resumo da gestão');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.ok((select count(*) = 0 from t_perfil t, public.gestao_resumo_aluna(t.usuario_id, 'sempre')), 'outra academia não lê o resumo');
+reset role;
+
 -- -------------------------------------------- servidor (service_role) liga o login ao cadastro
 -- Com nascimento, o gatilho chama app.fc_max_tanaka: era aí que o servidor batia em "permission denied for schema app".
 update public.usuarios set nascimento = '1990-05-10' where nome = 'Bruna Lima Exemplo';
