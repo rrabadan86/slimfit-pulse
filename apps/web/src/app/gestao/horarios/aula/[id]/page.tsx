@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { EscolherAluna } from '@/components/escolherAluna';
 import { FormAcao } from '@/components/formulario';
 import { Avatar, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula, Voltar } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
@@ -159,19 +160,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
             </p>
             {!cheia && (
               <FormAcao acao={vincularAluna.bind(null, a.id)} rotulo="Adicionar" rotuloEnviando="Adicionando…" className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1 text-sm font-semibold">
-                  Aluna
-                  <select name="usuario_id" required defaultValue="" className={classeCampo}>
-                    <option value="" disabled>
-                      Escolha
-                    </option>
-                    {foraDaAula.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nome}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <EscolherAluna name="usuario_id" rotulo="Aluna" alunas={foraDaAula} obrigatoria />
                 <label className="flex flex-col gap-1 text-sm font-semibold">
                   Pulseira
                   <select name="pulseira_id" required defaultValue="" className={classeCampo}>

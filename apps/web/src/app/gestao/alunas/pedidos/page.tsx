@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { idadeEm } from '@slimfit/shared';
 import { AtualizarSozinha } from '@/components/atualizarSozinha';
+import { EscolherAluna } from '@/components/escolherAluna';
 import { FormAcao } from '@/components/formulario';
-import { Campo, Cartao, Selo, Titulo, Vazio, Voltar, classeCampo } from '@/components/ui';
+import { Cartao, Selo, Titulo, Vazio, Voltar } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
 import { cadastroParecido } from '@/lib/pedidos';
 import { supabaseServidor } from '@/lib/supabase/server';
@@ -64,17 +65,10 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                     </p>
                   </div>
                   <FormAcao key={parecida?.id ?? ''} acao={aprovarPedido.bind(null, p.id)} rotulo="Liberar acesso" rotuloEnviando="Liberando…" className="flex flex-col gap-4" manter>
-                    <Campo
-                      rotulo="Ela já tem cadastro?"
-                      dica={parecida ? `Parece ser ${parecida.nome}. Confira antes de liberar.` : 'Se já tiver, escolha o nome para não criar outro cadastro.'}
-                    >
-                      <select name="usuario" defaultValue={parecida?.id ?? ''} className={classeCampo}>
-                        <option value="">Não, criar aluna nova</option>
-                        {alunas.map((a) => (
-                          <option key={a.id} value={a.id}>{a.nome}</option>
-                        ))}
-                      </select>
-                    </Campo>
+                    <EscolherAluna
+                      name="usuario" rotulo="Ela já tem cadastro?" alunas={alunas} inicial={parecida?.id} vazio="Não: criar aluna nova"
+                      dica={parecida ? `Parece ser ${parecida.nome}. Confira antes de liberar.` : 'Se já tiver, digite o nome e escolha, para não criar outro cadastro.'}
+                    />
                   </FormAcao>
                   <FormAcao
                     acao={recusarPedido.bind(null, p.id)}
