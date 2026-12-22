@@ -746,6 +746,42 @@ select pg_temp.como('cccccccc-0000-0000-0000-000000000002');
 select pg_temp.ok(public.entrar_com_google() = 'ok', 'aprovada entra');
 select pg_temp.ok((select j->'semana'->>'aulas' = '0' from public.aluna_inicio() j), 'semana zerada para quem não treinou');
 
+-- ------------------------------------------------ ranking da aula (D57)
+reset role;
+create temp table t_rank on commit drop as select gen_random_uuid() as aula, gen_random_uuid() as ana, gen_random_uuid() as bia, gen_random_uuid() as cris, gen_random_uuid() as fora;
+grant select on t_rank to authenticated;
+insert into auth.users (id, email) select ana, 'r1@x.test' from t_rank union all select fora, 'r2@x.test' from t_rank;
+insert into public.usuarios (id, academia_id, auth_user_id, perfil, nome, email, nascimento, foto_url)
+  select ana, :'ana_ac'::uuid, ana, 'aluna'::public.perfil, 'Rita Exemplo', 'r1@x.test', '1990-01-01'::date, null from t_rank union all
+  select bia, :'ana_ac'::uuid, null, 'aluna', 'Bia Maria Souza', 'bia-privado@x.test', '1990-01-01', 'x/bia.jpg' from t_rank union all
+  select cris, :'ana_ac'::uuid, null, 'aluna', 'Cris Segredo', null, '1990-01-01', 'x/cris.jpg' from t_rank union all
+  select fora, :'ana_ac'::uuid, fora, 'aluna', 'Fora Da Aula', 'r2@x.test', '1990-01-01', null from t_rank;
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min, status, iniciada_em, finalizada_em)
+  select r.aula, a.academia_id, a.sala_id, a.tipo_aula_id, current_date - 3, now() - interval '3 days', 50, 'finalizada', now() - interval '3 days', now() - interval '3 days' + interval '49 minutes'
+    from t_rank r, public.aulas a where a.id = (select a from t_aulas);
+set session_replication_role = replica;
+insert into public.participacoes (academia_id, aula_id, usuario_id, pulseira_id, aula_status, pontos, calorias, min_ativos, posicao)
+  select :'ana_ac', r.aula, x.u, (select id from public.pulseiras where academia_id = :'ana_ac' order by numero limit 1 offset x.n), 'finalizada', x.pts, x.kcal, 30, x.n
+    from t_rank r cross join lateral (values (r.bia, 1, 90, 300), (r.ana, 2, 80, 400), (r.cris, 3, 70, 350)) x(u, n, pts, kcal);
+insert into public.leituras_fc (academia_id, participacao_id, ts, bpm)
+  select p.academia_id, p.id, now() - interval '3 days' + d.s * interval '1 second', d.bpm from public.participacoes p, t_rank r,
+    (values (-20, 99), (0, 100), (5, 110), (10, 150), (3600, 200)) d(s, bpm) where p.aula_id = r.aula and p.usuario_id in (r.ana, r.bia);
+insert into public.consentimentos (academia_id, usuario_id, acao, origem) select :'ana_ac', cris, 'revogado', 'equipe' from t_rank;
+set session_replication_role = origin;
+set local role authenticated;
+select pg_temp.como((select ana from t_rank));
+select pg_temp.ok((select j->'curva' = '[[0,110],[10,150]]' and j->>'media' = '120' and j->>'segundos' = '2940' from public.aluna_aula_detalhe((select aula from t_rank)) j), 'curva só dela, dentro da aula');
+select pg_temp.ok((select j->'ranking' @> '[{"nome":"Bia S.","foto":"x/bia.jpg","pontos":90,"calorias":300,"pos_pontos":1,"pos_calorias":3,"eu":false},{"nome":"Rita E.","eu":true,"pos_pontos":2,"pos_calorias":1}]'
+  and jsonb_array_length(j->'ranking') = 3 from public.aluna_aula_detalhe((select aula from t_rank)) j), 'ranking da turma por pontos e calorias');
+select pg_temp.ok((select j->'ranking'->2 = '{"eu":false,"nome":null,"foto":null,"pontos":null,"calorias":null,"pos_pontos":3,"pos_calorias":2}' from public.aluna_aula_detalhe((select aula from t_rank)) j), 'quem retirou a autorização não é identificada');
+select pg_temp.ok((select j::text !~ 'Souza|privado|1990|Segredo' from public.aluna_aula_detalhe((select aula from t_rank)) j), 'nada do cadastro das colegas');
+select pg_temp.ok((select count(*) = 1 from public.participacoes where aula_id = (select aula from t_rank)), '...e a tabela continua fechada para ela');
+select pg_temp.ok((select jsonb_array_length(j->'ultimas') = 1 and j->'ultimas'->0->>'turma' = '3' from public.aluna_inicio() j), 'início traz as últimas aulas terminadas');
+select pg_temp.como((select fora from t_rank));
+select pg_temp.ok(public.aluna_aula_detalhe((select aula from t_rank)) is null, 'quem não fez a aula não vê o ranking');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
+select pg_temp.ok(public.aluna_aula_detalhe((select aula from t_rank)) is null, 'outra academia também não');
+
 -- ------------------------------------------------ exclusão automática (D55)
 reset role;
 insert into public.usuarios (academia_id, perfil, nome, email, peso_kg) values

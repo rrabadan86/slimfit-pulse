@@ -64,7 +64,7 @@ export const temLacuna = (t: string) => t.includes('[PREENCHER');
 
 // Rascunho para o advogado revisar. Nada disto aparece para as alunas antes de o admin publicar.
 export const RASCUNHO_RESUMO = `- A pulseira mede seus batimentos durante a aula para mostrar sua zona de esforço, calorias e pontos.
-- Seu nome, sua foto, seus batimentos e sua posição aparecem na TV da sala, para toda a turma.
+- Seu nome, sua foto, seus batimentos e sua posição aparecem na TV da sala, para toda a turma. Depois da aula, quem participou vê no app o ranking com nome, foto, pontos e calorias.
 - Você pode treinar sem a pulseira, e pode mudar de ideia quando quiser no Perfil do app.`;
 
 export const RASCUNHO_TEXTO = `## Quem cuida dos seus dados
@@ -80,7 +80,7 @@ export const RASCUNHO_TEXTO = `## Quem cuida dos seus dados
 - Montar o resumo da sua aula, o seu histórico e os rankings da academia.
 
 ## O que aparece para outras pessoas
-Durante a aula, a TV da sala mostra para toda a turma seu nome, foto, batimentos, zona, calorias, pontos e posição. Se o seu cartão for aberto na TV, ele também mostra idade, frequência máxima, aulas no mês e recorde. As professoras e a administração veem o seu cadastro e os seus resultados.
+Durante a aula, a TV da sala mostra para toda a turma seu nome, foto, batimentos, zona, calorias, pontos e posição. Se o seu cartão for aberto na TV, ele também mostra idade, frequência máxima, aulas no mês e recorde. Depois da aula, quem participou dela vê no aplicativo o ranking da turma: primeiro nome com a inicial do sobrenome, foto, pontos, calorias e posição, sem os batimentos. As professoras e a administração veem o seu cadastro e os seus resultados.
 
 ## Com quem compartilhamos
 Não vendemos os seus dados. Eles ficam guardados em serviços contratados de hospedagem e banco de dados em nuvem: [PREENCHER fornecedores e país onde os dados ficam].

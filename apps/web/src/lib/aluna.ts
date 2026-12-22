@@ -72,6 +72,9 @@ export function textoComeco(inicioIso: string, agora = new Date()) {
 /** Posição em texto: "1º lugar". */
 export const lugar = (p: number | null | undefined) => (p ? `${p}º lugar` : '—');
 
+/** "3º de 9". Sozinha na aula, ou se alguém foi apagado e a conta não fecha, só o lugar. */
+export const lugarDe = (p: number | null | undefined, turma: number) => (p && turma > 1 && p <= turma ? `${p}º de ${turma}` : lugar(p));
+
 /** Minutos de cada zona Z1–Z5, com a fração da maior para desenhar as barras. */
 export function barrasZonas(minZona: Record<string, number | string> | null | undefined) {
   const v = [1, 2, 3, 4, 5].map((z) => ({ zona: z, min: num(minZona?.[String(z)]) }));

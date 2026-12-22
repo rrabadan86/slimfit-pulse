@@ -14,6 +14,8 @@ export type DadosVez = {
   proxima: InfoAula | null;
   pulseiras: PulseiraGrade[];
   ultima: AulaAluna | null;
+  /** As três últimas aulas terminadas (D57). */
+  ultimas: AulaAluna[];
   /** Aulas finalizadas dela desde segunda-feira. */
   semana: { aulas: number; pontos: number | string };
 };
@@ -38,7 +40,7 @@ export function lerInicio(b: InicioBanco): Inicio {
     sala: b.sala,
     termo: b.termo,
     faltam: b.faltam ?? [],
-    vez: { em: b.em, estado: aula && b.estado, abreEm: b.abre_em, aula, proxima: infoAula(b.proxima), pulseiras: b.pulseiras, ultima: b.ultima, semana: b.semana },
+    vez: { em: b.em, estado: aula && b.estado, abreEm: b.abre_em, aula, proxima: infoAula(b.proxima), pulseiras: b.pulseiras, ultima: b.ultima, ultimas: b.ultimas, semana: b.semana },
   };
 }
 

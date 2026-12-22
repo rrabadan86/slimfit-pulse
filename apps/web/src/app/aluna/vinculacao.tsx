@@ -4,9 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Avatar, maiuscula } from '@/components/ui';
 import { supabaseNavegador } from '@/lib/supabase/client';
-import { diaDaAula, mostraContagem, semBatimentos, textoAbre, nomeAula, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
+import { diaDaAula, mostraContagem, textoAbre, contagem, erroVinculo, hora, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
 import { carregarInicio, maisNova, type DadosVez, type InfoAula } from '@/lib/alunaDados';
 import { fraseDoDia, saudacao } from '@/lib/saudacao';
+import { LinhaAula } from './linhaAula';
 
 const ATUALIZA_MS = 5000;
 
@@ -93,17 +94,10 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
     setEnviando(false);
   }
 
-  const resumoHoje = dados.ultima?.status === 'finalizada' &&
-    diaLocal(new Date(dados.ultima.inicio)) === diaLocal(new Date(agora)) ? dados.ultima : null;
-
-  // Na hora de escolher a pulseira, a lista vem primeiro e o resumo de hoje desce.
-  const escolhendo = dados.estado === 'aberta' || (dados.estado === 'em_andamento' && atrasada && !minha);
-
   return (
     <>
       <Saudacao nome={nome} foto={foto} dados={dados} agora={new Date(agora)} />
       {aviso}
-      {resumoHoje && !escolhendo && <CartaoUltimoResumo aula={resumoHoje} />}
 
       {!dados.estado || !dados.aula ? (
         <section className="rounded-3xl bg-superficie p-6">
@@ -189,7 +183,7 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
           )}
         </>
       )}
-      {resumoHoje && escolhendo && <CartaoUltimoResumo aula={resumoHoje} />}
+      <UltimasAulas aulas={dados.ultimas} agora={new Date(agora)} />
     </>
   );
 }
@@ -331,22 +325,18 @@ function NaAula({ aula, numero }: { aula: InfoAula; numero: number }) {
   );
 }
 
-function CartaoUltimoResumo({ aula }: { aula: AulaAluna }) {
+/** As três últimas aulas dela, com o lugar na turma (D57). */
+function UltimasAulas({ aulas, agora }: { aulas: AulaAluna[]; agora: Date }) {
+  if (aulas.length === 0) return null;
   return (
-    <Link href={`/aluna/resumo/${aula.aula_id}`} className="flex items-center justify-between gap-3 rounded-3xl border border-rosa/40 bg-rosa/10 px-5 py-4">
-      <span className="min-w-0">
-        <span className="block text-xs font-bold tracking-widest text-rosa">SUA AULA DE HOJE</span>
-        <span className="mt-1 block font-bold">{nomeAula(aula.tipo, aula.avulsa)} · {hora(aula.inicio)}</span>
-        <span className="block text-sm text-suave">
-          {semBatimentos(aula) ? 'Sem batimentos registrados' : (
-            <>
-              <span className="whitespace-nowrap">{lugar(aula.posicao)}</span> · <span className="whitespace-nowrap">{Math.round(num(aula.calorias))} kcal</span> ·{' '}
-              <span className="whitespace-nowrap">{Math.round(num(aula.pontos))} pontos</span>
-            </>
-          )}
-        </span>
-      </span>
-      <span className="shrink-0 whitespace-nowrap text-sm font-bold text-rosa">Ver →</span>
-    </Link>
+    <section>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="font-bold">Últimas aulas</h2>
+        <Link href="/aluna/historico" className="flex min-h-11 items-center text-sm font-bold text-rosa">Ver todas →</Link>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {aulas.map((a) => <li key={a.aula_id}><LinhaAula a={a} agora={agora} /></li>)}
+      </ul>
+    </section>
   );
 }

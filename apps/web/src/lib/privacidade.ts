@@ -49,7 +49,7 @@ Se você escolher entrar com o Google, recebemos dele seu nome, seu e-mail e o e
 Se você ainda não for cadastrada, a equipe da academia confere o seu pedido. Se ele for recusado, apagamos na hora data de nascimento, sexo, peso e altura, e guardamos nome e e-mail por ${v('prazo')} para o pedido não se repetir.
 
 ## O que aparece para outras pessoas
-Durante a aula, a TV da sala mostra para toda a turma seu nome, foto, batimentos, zona, calorias, pontos e posição. Se o seu cartão for aberto na TV, ele também mostra idade, frequência máxima, aulas no mês e recorde. As professoras e a administração veem o seu cadastro e os seus resultados.
+Durante a aula, a TV da sala mostra para toda a turma seu nome, foto, batimentos, zona, calorias, pontos e posição. Se o seu cartão for aberto na TV, ele também mostra idade, frequência máxima, aulas no mês e recorde. Depois da aula, quem participou dela vê no aplicativo o ranking da turma: primeiro nome com a inicial do sobrenome, foto, pontos, calorias e posição, sem os batimentos. As professoras e a administração veem o seu cadastro e os seus resultados.
 
 ## Com quem compartilhamos
 Não vendemos os seus dados. Para o aplicativo funcionar, eles passam por serviços contratados:

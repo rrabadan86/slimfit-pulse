@@ -1,11 +1,14 @@
 import Link from 'next/link';
 import { BarrasZonas } from '@/components/zonas';
 import { barrasZonas, semBatimentos, nomeAula, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
+import type { DetalheAula } from '@/lib/resumo';
+import { GraficoBatimentos } from './batimentos';
+import { RankingAula } from './ranking';
 import { Compartilhar } from './compartilhar';
 
 /** Corpo do resumo (mockup Aluna-Resumo). A meta semanal fica para a integração com o plano (D34). */
-export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
-  a: AulaAluna; aulasSemana: number; agora?: Date; nome?: string; foto?: string | null;
+export function CorpoResumo({ a, detalhe, aulasSemana, agora, nome = '', foto = null }: {
+  a: AulaAluna; detalhe: DetalheAula | null; aulasSemana: number; agora?: Date; nome?: string; foto?: string | null;
 }) {
   const titulo = `${nomeAula(a.tipo, a.avulsa)} · ${hora(a.inicio)}`;
   const quando = dataCurta(a.inicio, agora);
@@ -50,10 +53,12 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
       <section className="rounded-3xl bg-rosa p-6 text-white">
         <p className="text-xs font-bold tracking-widest">
           {quando.toUpperCase()} · {titulo.toUpperCase()}
+          {detalhe && detalhe.segundos >= 60 && ` · ${Math.floor(detalhe.segundos / 60)} MIN`}
         </p>
         <div className="mt-3 flex items-center justify-between gap-3">
           <div>
             <p className="text-5xl font-extrabold">{lugar(a.posicao)}</p>
+            {a.posicao && a.turma > 1 && a.posicao <= a.turma && <p className="mt-1 font-semibold">de {a.turma} alunas</p>}
           </div>
           <FotoAluna nome={nome} url={foto} />
         </div>
@@ -71,6 +76,9 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
         </div>
         <BarrasZonas minZona={a.min_zona} zonaAlvo={a.zona_alvo} />
       </section>
+
+      {detalhe && <GraficoBatimentos d={detalhe} zonaAlvo={a.zona_alvo} />}
+      {detalhe && <RankingAula turma={detalhe.ranking} />}
 
       <section className="grid grid-cols-2 gap-3">
         <div className="rounded-3xl bg-superficie p-5">

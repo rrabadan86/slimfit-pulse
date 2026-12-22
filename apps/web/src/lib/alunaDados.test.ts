@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { lerInicio, maisNova, type InicioBanco } from './alunaDados';
 
-const base: InicioBanco = { em: '2026-12-22T12:00:00+00:00', sala: 's', termo: null, faltam: null, estado: null, abre_em: null, aula: null, proxima: null, pulseiras: [], ultima: null, semana: { aulas: 0, pontos: 0 } };
+const base: InicioBanco = { em: '2026-12-22T12:00:00+00:00', sala: 's', termo: null, faltam: null, estado: null, abre_em: null, aula: null, proxima: null, pulseiras: [], ultima: null, ultimas: [], semana: { aulas: 0, pontos: 0 } };
 
 describe('tela inicial da aluna', () => {
   it('monta a aula da vez', () => {

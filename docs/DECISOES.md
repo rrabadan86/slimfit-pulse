@@ -515,3 +515,12 @@ campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após 
 - Gestão: data e "Apagar agora" (só admin) no cadastro inativo, prazo na aba Inativas e aviso no Início nos últimos 7 dias.
 - Pedidos de acesso recusados também somem em 30 dias, com o login. O prazo está em dois lugares: `lib/exclusao.ts` e na migração `20261221000022`.
 - Os backups do Supabase guardam cópias por mais alguns dias, conforme o plano contratado.
+
+### D57. Ranking da turma e gráfico de batimentos no app da aluna
+Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a parte da D34 que escondia as outras alunas.
+- **Início:** as três últimas aulas ("3º de 9"), no lugar do cartão "Sua aula de hoje".
+- **Resumo:** tamanho da turma e duração, gráfico dos próprios batimentos (o maior de cada 10 s, com a faixa da zona-alvo) e ranking por pontos ou calorias.
+- **Privacidade:** só quem fez a aula vê o ranking, só depois do fim, e só primeiro nome com inicial, foto, pontos e calorias. Quem retirou a autorização
+  ou pediu a exclusão aparece como "Aluna", sem foto nem números. `participacoes` continua fechada pela RLS: tudo sai de `aluna_aula_detalhe`
+  (migração `20261221000024`), e as fotos são assinadas pelo servidor. O texto do termo e a política de privacidade dizem isso.
+- A imagem do Instagram continua só com os dados dela.
