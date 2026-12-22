@@ -504,6 +504,127 @@ select pg_temp.ok((select auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000002' 
   'service_role liga o login ao cadastro (gatilhos do schema app)');
 reset role;
 
+-- -------------------------------------------- termo de consentimento (D45)
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- Ana
+select pg_temp.ok(public.meu_termo() ->> 'situacao' = 'sem_termo', 'sem termo publicado, nada muda para a aluna');
+select pg_temp.falha($$select public.aceitar_termo(1)$$, 'o termo mudou', 'não dá para aceitar o que não existe');
+select pg_temp.falha($$select public.admin_publicar_termo('r', 't')$$, 'só o admin', 'aluna não publica termo');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select pg_temp.falha($$select public.admin_publicar_termo('r', 't')$$, 'só o admin', 'professora não publica termo');
+reset role;
+insert into auth.users (id, email) values ('aaaaaaaa-0000-0000-0000-000000000009', 'dono@exemplo.test');
+insert into public.usuarios (academia_id, auth_user_id, perfil, nome)
+values ('00000000-0000-0000-0000-00000000a001', 'aaaaaaaa-0000-0000-0000-000000000009', 'admin', 'Dono Exemplo');
+create temp table t_termo on commit drop as select
+  (select id from public.usuarios where nome = 'Ana Paula Exemplo') as ana,
+  (select id from public.usuarios where nome = 'Bruna Lima Exemplo') as bruna,
+  gen_random_uuid() as aula, gen_random_uuid() as aula2;
+grant select on t_termo to authenticated;
+update public.usuarios set nascimento = '1990-05-10', peso_kg = 60 where nome = 'Ana Paula Exemplo';
+-- Duas aulas avulsas bem no futuro, sem interferir nas outras.
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min)
+select x.id, s.academia_id, s.id, (select id from public.tipos_aula where academia_id = s.academia_id limit 1),
+       current_date + 400 + x.n, now() + make_interval(days => 400 + x.n), 50
+  from public.salas s, (select aula as id, 0 as n from t_termo union all select aula2, 1 from t_termo) x
+ where s.id = '00000000-0000-0000-0000-0000000005a1';
+
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000009'); -- admin
+select pg_temp.falha($$select public.admin_exigir_termo(true)$$, 'publique o termo antes', 'bloqueio exige termo publicado');
+select pg_temp.falha($$select public.admin_publicar_termo('r', 'Controladora: [PREENCHER nome]')$$, 'PREENCHER', 'rascunho incompleto não é publicado');
+select pg_temp.ok(public.admin_publicar_termo('Resumo', 'Texto um') = 1, 'admin publica a versão 1');
+select pg_temp.falha($$insert into public.termos (academia_id, versao, resumo, texto) values ('00000000-0000-0000-0000-00000000a001', 9, 'a', 'b')$$,
+  'permission denied', 'ninguém grava termo direto na tabela');
+select pg_temp.ok((select situacao = 'pendente' from public.gestao_termos((select ana from t_termo))), 'com termo publicado, Ana fica pendente');
+select pg_temp.ok((public.equipe_vincular((select aula from t_termo), (select ana from t_termo), (select id from t_pulseiras where numero = 40))).id is not null,
+  'bloqueio desligado: pendente ainda recebe pulseira');
+select public.equipe_desvincular((select aula from t_termo), (select ana from t_termo));
+select public.admin_exigir_termo(true);
+select pg_temp.falha($$select public.equipe_vincular((select aula from t_termo), (select ana from t_termo), (select id from t_pulseiras where numero = 40))$$,
+  'Ana ainda não aceitou o termo', 'bloqueio ligado: gestão e TV não vinculam pendente');
+
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- Ana
+select pg_temp.falha($$select public.aceitar_termo(2)$$, 'o termo mudou', 'aceite vale só para a versão lida');
+select public.aceitar_termo(1);
+select public.aceitar_termo(1);
+select pg_temp.ok((select count(*) = 1 from public.consentimentos), 'toque duplo grava um aceite só, e ela só vê os dela');
+select pg_temp.ok(public.meu_termo() ->> 'situacao' = 'aceito', 'Ana aceitou pelo app');
+select pg_temp.falha($$update public.consentimentos set acao = 'revogado'$$, 'permission denied', 'aluna não edita o histórico');
+select pg_temp.falha($$select public.equipe_registrar_termo((select ana from t_termo), true)$$, 'aluna não encontrada', 'aluna não registra papel');
+select pg_temp.ok((select count(*) = 0 from public.gestao_termos()), 'aluna não vê a situação das outras');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
+select pg_temp.ok((select count(*) = 0 from public.consentimentos), 'uma aluna não vê o aceite da outra');
+
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select pg_temp.ok((public.equipe_vincular((select aula from t_termo), (select ana from t_termo), (select id from t_pulseiras where numero = 40))).id is not null,
+  'quem aceitou recebe pulseira com o bloqueio ligado');
+select pg_temp.falha($$select public.admin_exigir_termo(false)$$, 'só o admin', 'professora não muda o bloqueio');
+
+-- Menor de idade: só papel, com responsável.
+reset role;
+update public.usuarios set nascimento = current_date - interval '17 years' where id = (select bruna from t_termo);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002');
+select pg_temp.falha($$select public.aceitar_termo(1)$$, 'menor de 18', 'menor não aceita pelo app');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.equipe_registrar_termo((select bruna from t_termo), true, ' ')$$, 'responsável', 'papel de menor exige o responsável');
+select public.equipe_registrar_termo((select bruna from t_termo), true, 'Mãe Exemplo');
+select pg_temp.ok((select situacao = 'aceito' and origem = 'papel' and responsavel = 'Mãe Exemplo' and registrado_por = 'Professora Exemplo'
+  from public.gestao_termos((select bruna from t_termo))), 'papel registrado com responsável e quem registrou');
+
+-- Revogar tira das aulas futuras, bloqueia sempre e para de guardar batimentos.
+reset role;
+insert into public.participacoes (aula_id, usuario_id, pulseira_id)
+select aula2, ana, (select id from t_pulseiras where numero = 40) from t_termo;
+update public.aulas set status = 'finalizada', iniciada_em = now(), finalizada_em = now() where id = (select aula2 from t_termo);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select public.revogar_termo();
+select pg_temp.ok(public.meu_termo() ->> 'situacao' = 'revogado', 'Ana revogou');
+reset role;
+select pg_temp.ok(not exists (select 1 from public.participacoes x, t_termo t where x.aula_id = t.aula and x.usuario_id = t.ana), 'revogar tira da aula que ainda não começou');
+select pg_temp.ok(exists (select 1 from public.participacoes x, t_termo t where x.aula_id = t.aula2 and x.usuario_id = t.ana), '...e mantém as aulas já feitas');
+insert into public.leituras_fc (participacao_id, ts, bpm)
+select x.id, clock_timestamp() + d, 120 from public.participacoes x, t_termo t, (values (interval '1 minute'), (interval '-1 hour')) v(d)
+ where x.aula_id = t.aula2 and x.usuario_id = t.ana;
+select pg_temp.ok((select count(*) = 1 from public.leituras_fc l join public.participacoes x on x.id = l.participacao_id join t_termo t on x.aula_id = t.aula2 and x.usuario_id = t.ana),
+  'batimento depois da revogação não é guardado; o anterior sim');
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000009');
+select public.admin_exigir_termo(false);
+select pg_temp.falha($$select public.equipe_vincular((select aula from t_termo), (select ana from t_termo), (select id from t_pulseiras where numero = 41))$$,
+  'não autoriza', 'revogado bloqueia mesmo com o bloqueio desligado');
+select pg_temp.falha($$select public.admin_apagar_dados((select ana from t_termo))$$, 'não há pedido', 'sem pedido, nada é apagado');
+
+-- Exclusão a pedido.
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select public.pedir_exclusao_dados();
+select public.pedir_exclusao_dados();
+select pg_temp.ok((select count(*) = 1 from public.consentimentos where acao = 'exclusao_pedida'), 'pedido de exclusão registrado uma vez');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.admin_apagar_dados((select ana from t_termo))$$, 'não encontrada', 'professora não apaga dados');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
+select pg_temp.falha($$select public.admin_apagar_dados((select ana from t_termo))$$, 'não encontrada', 'admin de outra academia não apaga dados');
+select pg_temp.ok((select count(*) = 0 from public.termos), 'outra academia não vê o termo');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000009');
+select public.admin_apagar_dados((select ana from t_termo));
+select pg_temp.ok((select exclusao_pedida_em is null from public.gestao_termos((select ana from t_termo))), 'pedido atendido');
+reset role;
+select pg_temp.ok(not exists (select 1 from public.participacoes where usuario_id = (select ana from t_termo))
+  and (select peso_kg is null and nome = 'Ana Paula Exemplo' from public.usuarios where id = (select ana from t_termo)), 'aulas e medidas apagadas; cadastro fica');
+
+-- Versão nova pede novo aceite; histórico não muda nem para o servidor.
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000009');
+select pg_temp.ok(public.admin_publicar_termo('Resumo 2', 'Texto dois') = 2, 'versão 2 publicada');
+select pg_temp.ok((select situacao = 'pendente' from public.gestao_termos((select bruna from t_termo))), 'versão nova pede novo aceite');
+reset role;
+select pg_temp.falha($$delete from public.consentimentos$$, 'não pode ser alterado', 'histórico não é apagado');
+select pg_temp.falha($$update public.termos set texto = 'x'$$, 'não pode ser alterado', 'termo publicado não muda');
+delete from public.usuarios where nome = 'Dono Exemplo';
+select pg_temp.ok((select count(*) = 2 from public.termos where publicado_por is null), 'excluir quem publicou não perde o termo');
+
 -- -------------------------------------------- isolamento entre academias
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
