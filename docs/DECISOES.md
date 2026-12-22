@@ -469,3 +469,7 @@ depois de 2 minutos sem uso: isso não está no nosso controle. O que conta é o
 - Simulação com as distâncias medidas e celular em 4G: abrir o app depois de uma pausa foi de 2,6 s para 0,3 s; trocar de tela
   pelo menu, de 0,85–1,35 s para menos de 0,1 s.
 - Aberto: hospedar a gestão em São Paulo, para cada consulta custar perto de 20 ms.
+
+### D50. Sair encerra só o aparelho em que a pessoa tocou
+O padrão do Supabase (`scope: 'global'`) encerra todas as sessões do login: sair no site com o login da TV derrubava a TV.
+Agora `/sair` usa `scope: 'local'`. Para encerrar um aparelho perdido, remova as sessões da pessoa no painel do Supabase.
