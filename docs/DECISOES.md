@@ -393,3 +393,32 @@ com SDK.
 - "Sair" agora é um formulário HTML comum que faz POST em `/sair` (limpa a sessão e volta ao login): não depende da versão.
 - `app/error.tsx`: tela "Algo deu errado" com Recarregar; se o erro for de versão antiga (ação ou arquivo JS sumido),
   recarrega sozinha uma vez.
+
+### D44. Revisão de leiaute dos três apps
+- **Aluna** (celular): botão "Vincular pulseira" sempre visível acima do menu; aba **Perfil** com "Sair"; pulseira livre
+  bem diferente da em uso; respeita a área segura do iPhone.
+- **Gestão**: menu recolhido abaixo de 1024 px; tabelas viram cartões no celular; aula ao vivo compacta ("Alterar" por aluna).
+- **TV** (0.7.0): com 10+ alunas o card usa letras maiores, sem o mini gráfico e com a zona em duas linhas; nome repetido
+  na turma ganha inicial ("Ana P."), também na pré-aula e no pódio; pulseiras livres em faixas ("41–43 · 47");
+  cabeçalho sem encostar em "+ Aluna"; "não aconteceu" e rodapé mais claros.
+
+### D45. Termo de consentimento (LGPD)
+- `termos` guarda as versões publicadas (não mudam); `consentimentos` guarda aceite, revogação, pedido e execução da
+  exclusão, e só recebe linhas novas, nem o servidor edita. Migração `20261221000017`.
+- **Aluna**: no primeiro acesso depois da publicação, o termo abre com resumo, texto completo e a caixa **desmarcada**.
+  "Agora não" adia por 7 dias naquela versão. No Perfil ela relê, vê a data, retira a autorização e pede a exclusão.
+- **Versão nova** pede novo aceite de todas. **Revogar** tira das aulas ainda não iniciadas, impede nova pulseira
+  (mesmo com o bloqueio desligado) e o banco descarta os batimentos dali em diante. Quem não autoriza treina sem pulseira.
+- **Menor de 18**: não aceita pelo app; a equipe registra o papel com o nome do responsável. Sem data de nascimento no
+  cadastro, a caixa inclui a declaração de ter 18 anos ou mais.
+- **Exclusão**: ela pede (o que também revoga) e só o admin executa, na ficha. Apaga aulas, batimentos, metas, desafios,
+  PAR-Q, peso, altura e FC manual. O cadastro e o histórico do termo ficam.
+- **Bloqueio** ("pulseira só com o termo aceito"): começa **desligado**, só o admin liga (Gestão → Termo). É um gatilho em
+  `participacoes`, então vale igual para app, gestão e TV; a TV mostra a mensagem do banco, sem precisar de versão nova.
+- O rascunho do texto está em `apps/web/src/lib/termo.ts`. **Precisa de revisão jurídica**; enquanto houver
+  `[PREENCHER`, o sistema não deixa publicar. O arquivamento do papel assinado é da academia.
+
+### D46. Sem `loading.tsx`: "Salvando…" preso
+- Com `loading.tsx` na rota, cerca de metade dos "Salvar" da gestão gravava os dados mas não atualizava a tela: o botão
+  ficava em "Salvando…" até recarregar. Medido em 20 envios: 10 presos com o arquivo, 0 sem ele (igual no Next 15.5.0 e 15.5.31).
+- Os `loading.tsx` saíram. A resposta ao toque (D37) agora é uma barra fina no topo (`components/barraNavegacao.tsx`).

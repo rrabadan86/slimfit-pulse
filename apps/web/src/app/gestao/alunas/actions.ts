@@ -1,7 +1,7 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { exigirEquipe, mensagemErroBanco, origemDoSite, type EstadoForm } from '@/lib/gestao';
+import { exigirAdmin, exigirEquipe, mensagemErroBanco, origemDoSite, type EstadoForm } from '@/lib/gestao';
 import { supabaseAdmin, temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { esquemaPessoa, primeiroErro } from '@/lib/validacao';
@@ -105,4 +105,29 @@ export async function gerarAcesso(id: string, _: EstadoForm): Promise<EstadoForm
     ok: tipo === 'invite' ? 'Acesso criado. Envie o link para ela criar a senha.' : 'Ela já tinha acesso: este link é para definir uma nova senha.',
     link,
   };
+}
+
+/** Termo assinado em papel (aceito) ou retirada pedida na recepção (D45). */
+export async function registrarTermo(id: string, aceito: boolean, _: EstadoForm, form: FormData): Promise<EstadoForm> {
+  await exigirEquipe();
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc('equipe_registrar_termo', {
+    p_usuario: id,
+    p_aceito: aceito,
+    p_responsavel: String(form.get('responsavel') ?? '').trim() || null,
+  });
+  if (error) return { erro: mensagemErroBanco(error) };
+  revalidatePath('/gestao/alunas');
+  revalidatePath(`/gestao/alunas/${id}`);
+  return { ok: 'Registrado.' };
+}
+
+/** Atende ao pedido de exclusão feito pela aluna (só admin; conferido também no banco). */
+export async function apagarDados(id: string, _: EstadoForm): Promise<EstadoForm> {
+  await exigirAdmin();
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc('admin_apagar_dados', { p_usuario: id });
+  if (error) return { erro: mensagemErroBanco(error) };
+  revalidatePath('/gestao', 'layout');
+  return { ok: 'Dados apagados.' };
 }

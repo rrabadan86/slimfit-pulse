@@ -156,7 +156,7 @@ O Moovz só é cancelado depois do piloto em paralelo (fase 5).
 - [ ] Definir zona-alvo e pontos por zona de cada tipo de aula.
 - [ ] Ver em Configurações → ANT+ e Múltiplos pontos de coleta como o Moovz está configurado.
 - [ ] Pedir ao Moovz a exportação do histórico das alunas (pontos, aulas, PAR-Q).
-- [ ] Termo de consentimento LGPD para dados de frequência cardíaca.
+- [ ] Termo de consentimento LGPD para dados de frequência cardíaca: sistema pronto (D45); falta a revisão jurídica do texto e publicar.
 
 ## Prompt para o Claude Code
 

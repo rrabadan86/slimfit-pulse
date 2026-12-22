@@ -23,3 +23,16 @@ body {
   background: var(--color-fundo);
   color: var(--color-texto);
 }
+
+/* Barra de navegação (components/barraNavegacao.tsx). */
+@keyframes ir {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+/* Termo em papel (gestao/alunas/[id]/termo). */
+@media print {
+  @page { margin: 16mm; }
+  body { background: #fff; }
+  h2 { break-after: avoid; }
+}

@@ -7,7 +7,7 @@ import { carregarVez, type DadosVez, type InfoAula } from '@/lib/alunaDados';
 
 const ATUALIZA_MS = 5000;
 
-export function Vinculacao({ salaId, inicial }: { salaId: string; inicial: DadosVez }) {
+export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: string; inicial: DadosVez; bloqueio?: React.ReactNode }) {
   const [dados, setDados] = useState(inicial);
   const [agora, setAgora] = useState(() => Date.now());
   const [escolhida, setEscolhida] = useState<string | null>(null);
@@ -83,6 +83,8 @@ export function Vinculacao({ salaId, inicial }: { salaId: string; inicial: Dados
           <p className="mt-3 text-lg font-semibold">Nenhuma aula prevista por agora.</p>
           <p className="mt-1 text-sm text-suave">Quando houver, ela aparece aqui.</p>
         </section>
+      ) : bloqueio && !minha ? (
+        bloqueio
       ) : dados.estado === 'fechada' ? (
         <Bloqueado
           titulo={textoAbre(dados.abreEm!, new Date(agora))}

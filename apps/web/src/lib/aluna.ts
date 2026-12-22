@@ -125,6 +125,7 @@ export const rotuloSemana = (inicio: string) => `${inicio.slice(8, 10)}/${inicio
 export function erroVinculo(msg: string | undefined) {
   if (!msg) return 'Não deu para vincular. Tente de novo.';
   if (/já está em uso/.test(msg)) return 'Essa pulseira acabou de ser escolhida por outra aluna. Escolha outra.';
+  if (/termo/.test(msg)) return 'Para usar a pulseira, leia e aceite o termo no Perfil.';
   if (/turma cheia/.test(msg)) return 'A turma está cheia.';
   if (/vinculação fechada/.test(msg)) return 'A vinculação desta aula está fechada.';
   if (/indisponível/.test(msg)) return 'Essa pulseira não está disponível. Escolha outra.';

@@ -14,7 +14,7 @@ export function MenuGestao({ secoes, children }: { secoes: Secao[]; children: Re
   return (
     <nav
       aria-label="Gestão"
-      className="sticky top-0 z-20 flex shrink-0 flex-col border-b border-borda bg-superficie px-4 pt-[env(safe-area-inset-top)] lg:h-dvh lg:w-60 lg:border-b-0 lg:border-r lg:p-4"
+      className="sticky top-0 z-20 flex print:hidden shrink-0 flex-col border-b border-borda bg-superficie px-4 pt-[env(safe-area-inset-top)] lg:h-dvh lg:w-60 lg:border-b-0 lg:border-r lg:p-4"
     >
       <div className="flex h-14 items-center justify-between lg:mb-2">
         <p className="text-xl font-bold text-rosa">

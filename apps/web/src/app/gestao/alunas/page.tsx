@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { idadeEm } from '@slimfit/shared';
 import { Avatar, BotaoLink, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
+import type { TermoAluna } from '@/lib/termo';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
 
@@ -31,6 +32,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
   if (q.trim()) consulta = consulta.ilike('nome', `%${q.trim()}%`);
   const { data, error } = await consulta;
   const linhas = (data ?? []) as Linha[];
+  const termos = new Map(((await sb.rpc('gestao_termos')).data as TermoAluna[] | null ?? []).map((t) => [t.usuario_id, t]));
   const fotos = await urlsDasFotos(linhas.map((l) => l.foto_url));
   const hoje = new Date();
 
@@ -82,7 +84,10 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
                   </p>
                 </div>
                 {l.perfil !== 'aluna' && <Selo cor="rosa">{l.perfil === 'admin' ? 'admin' : 'professora'}</Selo>}
-                {l.auth_user_id ? <Selo cor="ok">com acesso</Selo> : <Selo>sem acesso</Selo>}
+                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
+                  {l.auth_user_id ? <Selo cor="ok">com acesso</Selo> : <Selo>sem acesso</Selo>}
+                  <SelosTermo t={termos.get(l.id)} />
+                </span>
               </Link>
             </li>
           ))}
@@ -90,4 +95,12 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
       )}
     </>
   );
+}
+
+/** Só o que pede atenção: aceito não aparece na lista. */
+function SelosTermo({ t }: { t?: TermoAluna }) {
+  if (t?.exclusao_pedida_em) return <Selo cor="alerta">pediu exclusão</Selo>;
+  if (t?.situacao === 'pendente') return <Selo cor="alerta">termo pendente</Selo>;
+  if (t?.situacao === 'revogado') return <Selo>sem pulseira</Selo>;
+  return null;
 }

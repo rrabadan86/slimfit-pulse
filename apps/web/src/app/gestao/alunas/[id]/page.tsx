@@ -5,6 +5,8 @@ import { Avatar, Campo, Cartao, Selo, Titulo, classeArquivo, classeCampo, Voltar
 import { exigirEquipe } from '@/lib/gestao';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
+import type { TermoAluna } from '@/lib/termo';
+import { CartaoTermo } from './cartaoTermo';
 import { enviarFoto, gerarAcesso, salvarPessoa } from '../actions';
 import { urlsDasFotos } from '@/lib/fotos';
 
@@ -28,6 +30,7 @@ export default async function Pessoa({
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
+  const termo = p?.perfil === 'aluna' ? (((await sb.rpc('gestao_termos', { p_usuario: id })).data as TermoAluna[] | null)?.[0] ?? null) : null;
   const fotos = await urlsDasFotos([p?.foto_url ?? null]);
   const podeEditar = nova || eu.perfil === 'admin' || p?.perfil === 'aluna';
   const fcIdade = p?.nascimento ? fcMaxPorIdade(idadeEm(p.nascimento, new Date())) : null;
@@ -132,6 +135,9 @@ export default async function Pessoa({
                 />
               ) : null}
             </Cartao>
+            {termo && (
+              <CartaoTermo id={id} nome={p!.nome} t={termo} menor={!!p!.nascimento && idadeEm(p!.nascimento, new Date()) < 18} admin={eu.perfil === 'admin'} />
+            )}
           </div>
         )}
       </div>

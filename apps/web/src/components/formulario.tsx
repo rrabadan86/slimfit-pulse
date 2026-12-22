@@ -1,5 +1,5 @@
 'use client';
-import { useActionState } from 'react';
+import { startTransition, useActionState } from 'react';
 import type { EstadoForm } from '@/lib/gestao';
 
 type Acao = (estado: EstadoForm, form: FormData) => Promise<EstadoForm>;
@@ -16,6 +16,8 @@ export function FormAcao({
   className = 'flex flex-col gap-5',
   perigo = false,
   discreto = false,
+  largo = false,
+  manter = false,
   confirmar,
 }: {
   acao: Acao;
@@ -26,6 +28,10 @@ export function FormAcao({
   perigo?: boolean;
   /** Botão só com borda, para ações secundárias. */
   discreto?: boolean;
+  /** Botão na largura toda (app da aluna). */
+  largo?: boolean;
+  /** Não limpa os campos depois de um erro (o React limpa o formulário ao fim da ação). */
+  manter?: boolean;
   confirmar?: string;
 }) {
   const [estado, executar, enviando] = useActionState(acao, undefined);
@@ -34,7 +40,15 @@ export function FormAcao({
       action={executar}
       className={className}
       onSubmit={(e) => {
-        if (confirmar && !window.confirm(confirmar)) e.preventDefault();
+        if (confirmar && !window.confirm(confirmar)) {
+          e.preventDefault();
+          return;
+        }
+        if (manter) {
+          e.preventDefault();
+          const dados = new FormData(e.currentTarget);
+          startTransition(() => executar(dados));
+        }
       }}
     >
       {children}
@@ -42,7 +56,7 @@ export function FormAcao({
         <button
           type="submit"
           disabled={enviando}
-          className={`h-11 rounded-xl px-6 text-sm font-bold disabled:opacity-60 ${
+          className={`${largo ? 'h-14 w-full rounded-2xl text-base' : 'h-11 rounded-xl text-sm'} px-6 font-bold disabled:opacity-60 ${
             perigo ? 'border border-red-500/60 text-red-400 hover:bg-red-500/10' : discreto ? 'border border-borda text-texto hover:bg-fundo' : 'bg-rosa text-fundo'
           }`}
         >
