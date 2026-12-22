@@ -20,7 +20,8 @@ import { situacaoPulseira, type UsoPulseira } from '@/lib/pulseiras';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
-import { AtualizarSozinha } from './atualizar';
+import { AtualizarSozinha } from '@/components/atualizarSozinha';
+import { AvisoPedidos } from './alunas/avisoPedidos';
 
 type Aula = AulaInicio & {
   grade_id: string | null;
@@ -68,7 +69,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
   const agora = new Date();
   const desde30h = new Date(agora.getTime() - 30 * 3600_000).toISOString();
 
-  const [alunas, manutencao, pulseirasAtivas, aulasHoje, proxima, usos, treinos, ranking, ultimaGerada] = await Promise.all([
+  const [alunas, manutencao, pulseirasAtivas, aulasHoje, proxima, usos, treinos, ranking, ultimaGerada, pedidos] = await Promise.all([
     sb.from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'aluna').eq('ativo', true),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao').is('arquivada_em', null),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'ativa').is('arquivada_em', null),
@@ -87,6 +88,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
       .limit(40),
     sb.rpc('gestao_ranking', { p_metrica: metrica, p_periodo: periodo, p_limite: 10 }),
     sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle(),
+    sb.from('pedidos_acesso').select('id', { count: 'exact', head: true }).is('recusado_em', null),
   ]);
 
   const listaHoje = (aulasHoje.data ?? []) as unknown as Aula[];
@@ -158,6 +160,8 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
         <h1 className="text-3xl font-bold">Olá, {u.nome.split(' ')[0]}</h1>
         <span className="text-sm text-suave">{hojeTexto} · atualiza sozinha</span>
       </header>
+
+      <div className="-mb-4 empty:hidden"><AvisoPedidos n={pedidos.count ?? 0} /></div>
 
       {!temChaveServico() && (
         <p className="rounded-xl bg-yellow-400/15 p-4 text-sm text-yellow-200">

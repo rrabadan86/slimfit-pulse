@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { idadeEm } from '@slimfit/shared';
 import { Avatar, BotaoLink, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
+import { AvisoPedidos } from './avisoPedidos';
 import type { TermoAluna } from '@/lib/termo';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
@@ -30,9 +31,13 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
   if (ver === 'inativas') consulta = consulta.eq('ativo', false);
   else consulta = consulta.eq('ativo', true);
   if (q.trim()) consulta = consulta.ilike('nome', `%${q.trim()}%`);
-  const { data, error } = await consulta;
+  const [{ data, error }, resTermos, pedidos] = await Promise.all([
+    consulta,
+    sb.rpc('gestao_termos'),
+    sb.from('pedidos_acesso').select('id', { count: 'exact', head: true }).is('recusado_em', null),
+  ]);
   const linhas = (data ?? []) as Linha[];
-  const termos = new Map(((await sb.rpc('gestao_termos')).data as TermoAluna[] | null ?? []).map((t) => [t.usuario_id, t]));
+  const termos = new Map((resTermos.data as TermoAluna[] | null ?? []).map((t) => [t.usuario_id, t]));
   const fotos = await urlsDasFotos(linhas.map((l) => l.foto_url));
   const hoje = new Date();
 
@@ -45,6 +50,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <Titulo acao={<BotaoLink href="/gestao/alunas/nova" destaque>+ Nova aluna</BotaoLink>}>Alunas</Titulo>
+      <AvisoPedidos n={pedidos.count ?? 0} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <nav className="flex gap-1 rounded-xl border border-borda p-1">
           {abas.map((a) => (

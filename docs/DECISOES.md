@@ -473,3 +473,27 @@ depois de 2 minutos sem uso: isso não está no nosso controle. O que conta é o
 ### D50. Sair encerra só o aparelho em que a pessoa tocou
 O padrão do Supabase (`scope: 'global'`) encerra todas as sessões do login: sair no site com o login da TV derrubava a TV.
 Agora `/sair` usa `scope: 'local'`. Para encerrar um aparelho perdido, remova as sessões da pessoa no painel do Supabase.
+
+### D51. Saudação e edição do perfil pela aluna
+- A tela Aula abre com a foto, "Boa tarde, Juliana!" e uma linha escolhida nesta ordem: em aula, "Sua aula é hoje às 18h" (só com pulseira
+  vinculada), "Aula concluída", resumo da semana, convite para treinar. O resumo da semana (aulas finalizadas desde segunda, como na D42) vem em
+  `aluna_inicio()`, sem consulta a mais. Nas outras telas, só a foto pequena no topo, que leva ao Perfil.
+- A URL assinada da foto fica na memória do servidor por meia hora, para a foto não custar uma viagem por tela (D49).
+- No Perfil, **Editar** muda foto, nome, altura e peso. Nascimento e sexo entram **uma vez**, se estiverem vazios. FC máxima, e-mail e
+  nascimento já preenchido ficam com a equipe: o nascimento define as zonas e se o termo precisa ser em papel (D45).
+- A aluna continua sem permissão de escrita em `usuarios`: a mudança passa por `aluna_salvar_perfil` e `aluna_trocar_foto`, e o bucket só
+  aceita o arquivo dela. A foto é cortada e reduzida para 800 px no celular, o que também tira a localização gravada pela câmera.
+
+### D52. Entrar com Google e pedidos de acesso
+- `/auth/google` recebe a volta do Google e chama `entrar_com_google()`. E-mail igual ao de uma **aluna ativa sem login**: liga e entra.
+  Sem cadastro: `/pedir-acesso` (nome, nascimento, sexo, altura, peso) e espera. Quem espera não vê nada do sistema.
+- Só vale e-mail **confirmado pelo Google**: criar login com o e-mail de outra pessoa não liga ao cadastro dela.
+- Professora e admin nunca ganham acesso assim. Quem da equipe já tem login pode usar o Google com o mesmo e-mail (o Supabase junta os dois).
+- Gestão → Alunas → Pedidos (admin e professora): **Liberar** cria a aluna ou liga a um cadastro existente sem login; o que a equipe já
+  cadastrou prevalece, e o e-mail passa a ser o do Google. **Recusar** apaga nascimento, sexo e medidas e guarda nome e e-mail, para o pedido
+  não voltar. Recusa por engano: cadastrar a aluna com o mesmo e-mail.
+- Com mais de uma academia, o pedido precisará dizer qual; hoje vai para a primeira.
+
+### D53. Política de privacidade pública
+`/privacidade`, sem login, exigida pelo Google para publicar o app. Texto e dados da academia em `apps/web/src/lib/privacidade.ts`;
+o que falta (razão social, CNPJ, endereço, contato, prazo, país da VPS) aparece destacado na página. **Precisa de revisão jurídica**, junto com o termo.

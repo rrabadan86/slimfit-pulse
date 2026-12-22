@@ -45,6 +45,9 @@ export default async function Perfil() {
         <p className="mt-4 text-sm text-suave">Usamos esses dados para calcular sua zona e suas calorias.</p>
       </section>
       {termo && (termo.versao || termo.ultima_acao) && <Privacidade t={termo} />}
+      <Link href="/privacidade" className="mx-auto flex min-h-11 items-center text-sm text-suave underline">
+        Política de privacidade
+      </Link>
       <form action="/sair" method="post">
         <button type="submit" className="h-12 w-full rounded-2xl border border-borda text-sm font-bold text-suave">
           Sair do app
