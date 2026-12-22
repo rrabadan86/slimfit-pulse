@@ -83,7 +83,8 @@ fun TelaAulaAoVivo(
             ConfirmarFinalizar(
                 passouDoHorario = estado.perguntarFinalizar,
                 aoConfirmar = { confirmando = false; aoFinalizar() },
-                aoContinuar = { confirmando = false; adiouPergunta = true },
+                // Só adia o lembrete se era ele: cancelar um "Finalizar" tocado antes não o desliga (D48).
+                aoContinuar = { confirmando = false; if (estado.perguntarFinalizar) adiouPergunta = true },
             )
         }
         if (estado.fase == FaseAula.FINALIZADA) ApresentacaoFimAula(estado, titulo, rotuloFim, aoNovaTurma, aoReabrir)
@@ -137,12 +138,11 @@ private fun Cabecalho(
 
 @Composable
 private fun AvisoPulseirasSemAluna(numeros: List<Int>, dica: String) {
-    val texto = if (numeros.size == 1) "Pulseira ${numeros[0]} ligada sem aluna" else "Pulseiras ${numeros.joinToString(", ")} ligadas sem aluna"
     Box(
         Modifier.fillMaxWidth().background(Cores.Alerta, RoundedCornerShape(10.dp)).padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("⚠  $texto — $dica", color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text("⚠  ${LayoutTv.semAluna(numeros)} — $dica", color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -238,8 +238,9 @@ private fun ConfirmarFinalizar(passouDoHorario: Boolean, aoConfirmar: () -> Unit
             Text("A aula passou 10 min do horário previsto.", color = Cores.TextoSuave, fontSize = 20.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            BotaoTv("Continuar aula", aoContinuar)
-            BotaoTv("Finalizar aula", aoConfirmar, Modifier.focusRequester(foco), destaque = true)
+            // O foco começa em Continuar: dois OK seguidos no controle não encerram a aula (D48).
+            BotaoTv("Continuar aula", aoContinuar, Modifier.focusRequester(foco), destaque = true)
+            BotaoTv("Finalizar aula", aoConfirmar)
         }
     }
 }

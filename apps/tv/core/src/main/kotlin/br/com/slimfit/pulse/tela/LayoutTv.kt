@@ -47,5 +47,29 @@ object LayoutTv {
         return grupos.joinToString(" · ") { g -> if (g.size > 2) "${g.first()}–${g.last()}" else g.joinToString(" · ") }
     }
 
+    /** Aviso de pulseira ligada sem aluna: números só até três; acima disso, a contagem (D48). */
+    fun semAluna(numeros: List<Int>): String = when (numeros.size) {
+        1 -> "Pulseira ${numeros[0]} ligada sem aluna"
+        2, 3 -> "Pulseiras ${numeros.dropLast(1).joinToString(", ")} e ${numeros.last()} ligadas sem aluna"
+        else -> "${numeros.size} pulseiras ligadas sem aluna"
+    }
+
+    /** Colunas dos cards antes da aula: até 6 alunas, 2 colunas largas; depois, 3. */
+    fun colunasPreAula(n: Int): Int = if (n <= 6) 2 else 3
+
+    /** Colunas da escolha de pulseira: poucas opções viram botões maiores. */
+    fun colunasPulseiras(n: Int): Int = when {
+        n <= 3 -> 3
+        n <= 8 -> 4
+        n <= 10 -> 5
+        else -> 6
+    }
+
+    /** Altura de cada linha para ocupar o espaço [total], entre [minima] e [maxima]; acima disso a lista rola. */
+    fun alturaLinha(total: Float, linhas: Int, espaco: Float, minima: Float, maxima: Float): Float {
+        val n = linhas.coerceAtLeast(1)
+        return ((total - espaco * (n - 1)) / n).coerceIn(minima, maxima)
+    }
+
     fun kcal(v: Double): String = "${v.roundToInt()} kcal"
 }

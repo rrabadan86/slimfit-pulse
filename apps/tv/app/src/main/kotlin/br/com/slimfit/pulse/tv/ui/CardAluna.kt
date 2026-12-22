@@ -12,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -95,9 +95,9 @@ fun CardAluna(
         giro.animateTo(0f, tween(220))
     }
     val interacao = remember { MutableInteractionSource() }
-    val focado by interacao.collectIsFocusedAsState()
+    var focado by remember { mutableStateOf(false) }
     val toque = if (aoTocar != null) {
-        Modifier.clickable(interactionSource = interacao, indication = null, onClick = aoTocar)
+        Modifier.onFocusChanged { focado = it.isFocused }.clickable(interactionSource = interacao, indication = null, onClick = aoTocar)
     } else Modifier
     Box(
         modifier
@@ -205,8 +205,8 @@ private fun CorpoAoVivo(card: EstadoCard, zona: Zona, zonaAlvo: Zona, compacto: 
             }
             Text("${card.bpm} bpm  ${if (compacto) seta.take(1) else seta}", color = tinta, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
-                linhaTotais(card, compacto),
-                color = tinta, fontSize = if (compacto) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                linhaTotais(card),
+                color = tinta, fontSize = if (compacto) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             if (!compacto) MiniGrafico(card.historicoPct, tinta)
         }
@@ -214,8 +214,7 @@ private fun CorpoAoVivo(card: EstadoCard, zona: Zona, zonaAlvo: Zona, compacto: 
     }
 }
 
-private fun linhaTotais(card: EstadoCard, compacto: Boolean) =
-    "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min ${if (compacto) "no alvo" else "na zona-alvo"}"
+private fun linhaTotais(card: EstadoCard) = "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min no alvo"
 
 /** Pulseira mandando batimento, mas abaixo de 50% da FC máx (aquecendo ou parada). */
 @Composable
@@ -229,8 +228,8 @@ private fun CorpoRepouso(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean) {
             Text("REPOUSO", color = Cores.Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             Text(if (compacto) "${card.bpm} bpm" else "${card.bpm} bpm · abaixo de 50%", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
-                linhaTotais(card, compacto),
-                color = Cores.TextoSuave, fontSize = if (compacto) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                linhaTotais(card),
+                color = Cores.TextoSuave, fontSize = if (compacto) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             MiniGrafico(card.historicoPct, Cores.Texto)
         }
@@ -248,8 +247,8 @@ private fun CorpoSemSinal(card: EstadoCard) {
             Text("SEM SINAL", color = Cores.Fundo, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text("Aproxime-se da TV", color = Cores.Fundo, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Text(
-                "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min na zona-alvo",
-                color = Cores.Fundo, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                linhaTotais(card),
+                color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             )
         }
     }
@@ -273,22 +272,22 @@ private fun VersoAluna(card: EstadoCard, modifier: Modifier) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(card.nome, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val linha1 = listOfNotNull(f.idade?.let { "$it anos" }, if (f.fcMax > 0) "FC máx ${f.fcMax}" else null).joinToString(" · ")
-                        if (linha1.isNotEmpty()) Text(linha1, color = Color(0xFFD4D4D8), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        f.aulasNoMes?.let { Text(if (it == 1) "1 aula no mês" else "$it aulas no mês", color = Color(0xFFD4D4D8), fontSize = 13.sp, maxLines = 1) }
+                        if (linha1.isNotEmpty()) Text(linha1, color = Color(0xFFD4D4D8), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        f.aulasNoMes?.let { Text(if (it == 1) "1 aula no mês" else "$it aulas no mês", color = Color(0xFFD4D4D8), fontSize = 15.sp, maxLines = 1) }
                     }
                     Column(
                         Modifier.size(72.dp).background(Cores.Rosa, RoundedCornerShape(16.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        Text(f.posicao?.let { "${it}º" } ?: "—", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
-                        Text("agora", color = Color.White, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("${card.pontos.roundToInt()} pts", color = Color.White, fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(f.posicao?.let { "${it}º" } ?: "—", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp)
+                        Text("agora", color = Color.White, fontSize = 12.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("${card.pontos.roundToInt()} pts", color = Color.White, fontSize = 13.sp, lineHeight = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Dado("PICO HOJE", f.picoBpm?.let { "$it bpm" } ?: "—", Modifier.weight(1f))
-                    Dado("MÉDIA HOJE", f.mediaBpm?.let { "$it bpm" } ?: "—", Modifier.weight(1f))
+                    Dado("PICO", f.picoBpm?.let { "$it bpm" } ?: "—", Modifier.weight(1f))
+                    Dado("MÉDIA", f.mediaBpm?.let { "$it bpm" } ?: "—", Modifier.weight(1f))
                     Dado("RECORDE", f.recordePontos?.let { "${it.roundToInt()} pts" } ?: "—", Modifier.weight(1f))
                 }
             }
@@ -299,8 +298,8 @@ private fun VersoAluna(card: EstadoCard, modifier: Modifier) {
 @Composable
 private fun Dado(rotulo: String, valor: String, modifier: Modifier) {
     Column(modifier.background(Cores.Repouso, RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(rotulo, color = Cores.TextoSuave, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(valor, color = Cores.Texto, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Text(rotulo, color = Cores.TextoSuave, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(valor, color = Cores.Texto, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
     }
 }
 
@@ -349,12 +348,12 @@ private fun Info(rotulo: String, valor: String, modifier: Modifier) {
 @Composable
 private fun BotaoVerso(texto: String, cor: Color, aoClicar: () -> Unit, modifier: Modifier) {
     val interacao = remember { MutableInteractionSource() }
-    val focado by interacao.collectIsFocusedAsState()
+    var focado by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(10.dp)
     Box(
         modifier.height(30.dp).clip(forma).background(Cores.Repouso)
             .border(if (focado) 3.dp else 2.dp, if (focado) Color.White else Cores.Borda, forma)
-            .clickable(interactionSource = interacao, indication = null, onClick = aoClicar),
+            .onFocusChanged { focado = it.isFocused }.clickable(interactionSource = interacao, indication = null, onClick = aoClicar),
         contentAlignment = Alignment.Center,
     ) {
         Text(texto, color = cor, fontSize = 13.sp, fontWeight = FontWeight.Bold)

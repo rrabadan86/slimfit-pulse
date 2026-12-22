@@ -40,4 +40,19 @@ class LayoutTest {
         assertEquals("40 · 41 · 50", LayoutTv.faixas(listOf(40, 41, 50)))
         assertEquals("", LayoutTv.faixas(emptyList()))
     }
+
+    @Test
+    fun `aviso de pulseira sem aluna fica curto`() {
+        assertEquals("Pulseira 47 ligada sem aluna", LayoutTv.semAluna(listOf(47)))
+        assertEquals("Pulseiras 47 e 48 ligadas sem aluna", LayoutTv.semAluna(listOf(47, 48)))
+        assertEquals("Pulseiras 41, 47 e 48 ligadas sem aluna", LayoutTv.semAluna(listOf(41, 47, 48)))
+        assertEquals("4 pulseiras ligadas sem aluna", LayoutTv.semAluna(listOf(41, 42, 47, 48)))
+    }
+
+    @Test
+    fun `linhas crescem ate o maximo e nunca ficam menores que o minimo`() {
+        assertEquals(120f, LayoutTv.alturaLinha(330f, 1, 8f, 72f, 120f))
+        assertEquals(105f, LayoutTv.alturaLinha(331f, 3, 8f, 72f, 120f), 0.1f)
+        assertEquals(72f, LayoutTv.alturaLinha(200f, 4, 8f, 72f, 120f))
+    }
 }

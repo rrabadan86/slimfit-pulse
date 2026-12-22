@@ -109,7 +109,7 @@ fun main(args: Array<String>) {
             }
         }
     }
-    salvarTela("06-inicio") { TelaInicio({}, {}, "SlimFit Pulse 0.3.0") }
+    salvarTela("06-inicio") { TelaInicio({}, {}, "SlimFit Pulse 0.8.0") }
     val agora = 100_000L
     val pulseiras = listOf(
         DispositivoDetectado(IdSensor.Ble("C4:8A:1F:00:00:01"), "COOSPO HW9 000001", -58, 132, 80, conectado = true, ultimoSinalMs = agora),
@@ -137,14 +137,14 @@ fun main(args: Array<String>) {
     }
     // Fase 3: telas com o banco (dados fictícios).
     salvarTela("09-configuracao-login") {
-        TelaConfiguracao(ConfiguracaoUi(versao = "SlimFit Pulse 0.3.0"), { _, _ -> }, {}, {}, {}, {}, null)
+        TelaConfiguracao(ConfiguracaoUi(versao = "SlimFit Pulse 0.8.0"), { _, _ -> }, {}, {}, {}, {}, null)
     }
     salvarTela("10-configuracao-receptor") {
         TelaConfiguracao(
             ConfiguracaoUi(
                 conectadaComo = "tv.sala@exemplo.com · TV da sala",
                 receptores = listOf(OpcaoReceptor("r1", "TV box da sala", "Sala principal")),
-                receptorAtual = "r1", versao = "SlimFit Pulse 0.3.0",
+                receptorAtual = "r1", versao = "SlimFit Pulse 0.8.0",
             ),
             { _, _ -> }, {}, {}, {}, {}, {},
         )
@@ -159,7 +159,7 @@ fun main(args: Array<String>) {
         pulseirasLivres = listOf(46, 48, 49, 51, 52),
         semAluna = listOf(47),
         podeIniciar = true, podeAdicionar = true,
-        rodape = "TV box da sala · online · SlimFit Pulse 0.3.0",
+        rodape = "TV box da sala · online · SlimFit Pulse 0.8.0",
     )
     salvarTela("11-pre-aula") { TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro"), {}, {}, {}) }
     salvarTela("12-pre-aula-vazia") {
@@ -258,5 +258,17 @@ fun main(args: Array<String>) {
     }
     salvarTela("20-retomar-ou-recomecar") {
         TelaReabrirAula("Funcional · 06:30", null, false, {}, {}, {})
+    }
+
+    // D48: confirmação com o foco em Continuar e as grades que crescem com poucas opções.
+    salvar("27-confirmar-finalizar", rodar(61 * 60, iniciar = true).copy(perguntarFinalizar = true))
+    salvarTela("28-pre-aula-3-alunas") {
+        TelaPreAula(preAula.copy(alunas = preAula.alunas.take(2) + preAula.alunas.last().copy(nome = "Maximiliana Prado"), semAluna = (46..52).toList()), {}, {}, {})
+    }
+    salvarTela("29-pre-aula-12-alunas") {
+        TelaPreAula(preAula.copy(alunas = (nove + listOf("Maximiliana Prado", "Júlia Reis", "Karina Lopes")).mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, i % 3 != 2, i == 5) }, vagas = 12), {}, {}, {})
+    }
+    salvarTela("30-escolher-pulseira-12") {
+        TelaEscolherPulseira("Pulseira para Gabriela", "Coloque a pulseira na aluna e escolha o número.", (40..51).map { OpcaoPulseira("$it", it, ligada = it < 43, semId = it == 48) }, null, {}, {})
     }
 }
