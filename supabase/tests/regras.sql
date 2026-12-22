@@ -862,6 +862,36 @@ select pg_temp.falha($$select public.admin_apagar_aluna((select id from public.u
 select public.admin_apagar_aluna((select id from public.usuarios where nome = 'Saiu Ontem'));
 select pg_temp.ok(not exists (select 1 from public.usuarios where nome = 'Saiu Ontem'), 'admin apaga antes do prazo');
 
+-- Link de acesso com confirmação (D61).
+reset role;
+update public.usuarios set email = 'link@exemplo.test', nascimento = '1990-05-10', celular = '62988887777', ativo = true where nome = 'Bruna Lima Exemplo';
+select pg_temp.falha($$update public.usuarios set celular = '(62) 98888' where nome = 'Bruna Lima Exemplo'$$, 'celular', 'celular só com DDD e dígitos');
+set local role service_role;
+insert into public.links_acesso (usuario_id, codigo_hash) select id, 'h1' from public.usuarios where nome = 'Bruna Lima Exemplo';
+select pg_temp.ok(public.servico_conferir_link('h1') = '{"situacao": "valido"}', 'abrir a página não gasta tentativa nem diz de quem é');
+select pg_temp.ok(public.servico_conferir_link('outro') = '{"situacao": "invalido"}', 'código desconhecido');
+select pg_temp.ok(public.servico_conferir_link('h1', '1990-05-10', '0000') = '{"situacao": "errado", "restam": 4}', 'só o nascimento certo não entra');
+select pg_temp.ok(public.servico_conferir_link('h1', '1990-05-11', '7777') = '{"situacao": "errado", "restam": 3}', 'só o celular certo não entra');
+select pg_temp.ok(public.servico_conferir_link('h1', '1990-05-10', null) = '{"situacao": "errado", "restam": 2}', 'faltando um dado, não entra');
+select pg_temp.ok(public.servico_conferir_link('h1', '1990-05-10', '7777') ->> 'email' = 'link@exemplo.test', 'com os dois certos, entra');
+select public.servico_conferir_link('h1', '1990-05-11', '7777');
+select pg_temp.ok(public.servico_conferir_link('h1', '1990-05-11', '7777') = '{"situacao": "bloqueado"}', 'quinto erro bloqueia');
+select pg_temp.ok(public.servico_conferir_link('h1', '1990-05-10', '7777') = '{"situacao": "bloqueado"}', 'bloqueado, nem com os dados certos');
+update public.links_acesso set codigo_hash = 'h2', erros = 0 where codigo_hash = 'h1';
+select pg_temp.ok(public.servico_conferir_link('h1') = '{"situacao": "invalido"}' and public.servico_conferir_link('h2') = '{"situacao": "valido"}', 'link novo cancela o anterior');
+update public.links_acesso set expira_em = now() where codigo_hash = 'h2';
+select pg_temp.ok(public.servico_conferir_link('h2', '1990-05-10', '7777') = '{"situacao": "invalido"}', 'vencido não entra');
+reset role;
+update public.links_acesso set expira_em = now() + interval '1 hour' where codigo_hash = 'h2';
+update public.usuarios set celular = null where nome = 'Bruna Lima Exemplo';
+set local role service_role;
+select pg_temp.ok(public.servico_conferir_link('h2', '1990-05-10', '7777') ->> 'situacao' = 'errado', 'sem celular no cadastro, não entra');
+reset role;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select pg_temp.falha('select * from public.links_acesso', 'permission denied', 'nem o admin lê os links');
+select pg_temp.falha($$select public.servico_conferir_link('h2')$$, 'permission denied', 'só o servidor confere');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
