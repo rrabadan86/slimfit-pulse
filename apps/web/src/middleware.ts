@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import type { Perfil } from '@slimfit/shared';
 import { decidirAcesso } from './lib/permissoes';
+import { lembrarUsuario, opcoesClaims, type UsuarioAtual } from './lib/supabase/memoria';
 
 type CookieParaGravar = { name: string; value: string; options: CookieOptions };
 
@@ -29,16 +29,19 @@ export async function middleware(req: NextRequest) {
   const caminho = req.nextUrl.pathname;
   // getClaims confere o token localmente (chave assimétrica) e renova a sessão quando precisa:
   // evita uma ida ao Supabase a cada clique.
-  const { data } = await sb.auth.getClaims();
+  const { data } = await sb.auth.getClaims(undefined, opcoesClaims());
   // Plano B: se a verificação local não der certo, confere no Supabase como antes.
   const sub = data?.claims?.sub ?? (await sb.auth.getUser()).data.user?.id;
-  let perfil: Perfil | null = null;
+  let u: UsuarioAtual | null = null;
   if (sub && decidirAcesso(caminho, 'admin').tipo !== 'livre') {
-    const { data: u } = await sb.from('usuarios').select('perfil').eq('auth_user_id', sub).maybeSingle();
-    perfil = (u?.perfil as Perfil | undefined) ?? null;
+    // Guardado por alguns minutos e dividido com as páginas (D49).
+    u = await lembrarUsuario(sub, async () => {
+      const { data: d } = await sb.from('usuarios').select('id, academia_id, perfil, nome, foto_url').eq('auth_user_id', sub).maybeSingle();
+      return d as UsuarioAtual | null;
+    });
   }
 
-  const acesso = decidirAcesso(caminho, perfil);
+  const acesso = decidirAcesso(caminho, u?.perfil ?? null);
   if (acesso.tipo === 'login') {
     const destino = req.nextUrl.clone();
     destino.pathname = '/login';
@@ -55,5 +58,7 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
+  // No mesmo processo das páginas: divide com elas a memória e as conexões abertas (D49).
+  runtime: 'nodejs',
   matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)'],
 };

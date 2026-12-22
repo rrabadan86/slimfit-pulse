@@ -2,23 +2,19 @@ import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { supabaseServidor } from '@/lib/supabase/server';
-import { carregarVez, type DadosVez } from '@/lib/alunaDados';
-import { meuTermo } from '@/lib/meuTermo';
-import { COOKIE_DEPOIS, termoAbreSozinho, termoBloqueia, type MeuTermo } from '@/lib/termo';
+import { carregarInicio, type Inicio } from '@/lib/alunaDados';
+import { COOKIE_DEPOIS, termoAbreSozinho, termoBloqueia } from '@/lib/termo';
 import { Vinculacao } from './vinculacao';
 
 export const dynamic = 'force-dynamic';
 
 /** Início do app da aluna: aula da vez, vinculação da pulseira e o resumo de hoje (D34). */
 export default async function Aluna() {
-  const [sb, termo, biscoitos] = await Promise.all([supabaseServidor(), meuTermo(), cookies()]);
+  const [{ sala, termo, vez }, biscoitos] = await Promise.all([supabaseServidor().then(carregarInicio), cookies()]);
   if (termoAbreSozinho(termo, biscoitos.get(COOKIE_DEPOIS)?.value)) redirect('/aluna/termo');
-  const { data: salas } = await sb.from('salas').select('id').order('criado_em').limit(1);
-  const sala = salas?.[0]?.id as string | undefined;
   if (!sala) {
     return <p className="rounded-3xl bg-superficie p-6 text-suave">A academia ainda não tem sala cadastrada.</p>;
   }
-  const inicial: DadosVez = await carregarVez(sb, sala);
   const bloqueio = termo && termoBloqueia(termo) ? <SemPulseira termo={termo} /> : null;
   return (
     <>
@@ -27,13 +23,13 @@ export default async function Aluna() {
           Falta responder ao termo de uso dos batimentos <span aria-hidden>→</span>
         </Link>
       )}
-      <Vinculacao salaId={sala} inicial={inicial} bloqueio={bloqueio} />
+      <Vinculacao inicial={vez} bloqueio={bloqueio} />
     </>
   );
 }
 
 /** No lugar da escolha da pulseira, para quem não autorizou (D45). */
-function SemPulseira({ termo }: { termo: MeuTermo }) {
+function SemPulseira({ termo }: { termo: NonNullable<Inicio['termo']> }) {
   return (
     <section className="rounded-3xl bg-superficie p-5">
       <h2 className="text-lg font-bold">Aula sem pulseira</h2>

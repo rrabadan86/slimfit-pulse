@@ -3,11 +3,13 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { exigirAdmin, exigirEquipe, mensagemErroBanco, origemDoSite, type EstadoForm } from '@/lib/gestao';
 import { supabaseAdmin, temChaveServico } from '@/lib/supabase/admin';
+import { esquecerUsuarios } from '@/lib/supabase/memoria';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { esquemaPessoa, primeiroErro } from '@/lib/validacao';
 
 /** Cria (id = null) ou atualiza um cadastro. A professora só mexe em alunas (RLS). */
 export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormData): Promise<EstadoForm> {
+  esquecerUsuarios(); // confere o perfil no banco, não na memória
   const eu = await exigirEquipe();
   const r = esquemaPessoa.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: primeiroErro(r.error) };
@@ -28,6 +30,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
   const { data: antes } = await sb.from('usuarios').select('email, auth_user_id').eq('id', id).single();
   if (id === eu.id && dados.perfil !== eu.perfil) return { erro: 'Você não pode mudar o seu próprio perfil.' };
   const { error } = await sb.from('usuarios').update(dados).eq('id', id);
+  esquecerUsuarios();
   if (error) return { erro: mensagemErroBanco(error) };
 
   // Mudou o e-mail de quem já tem acesso: atualiza o login também.
@@ -45,6 +48,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
 
 /** Envia a foto para o bucket privado e grava o caminho em usuarios.foto_url. */
 export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Promise<EstadoForm> {
+  esquecerUsuarios(); // confere o perfil no banco, não na memória
   const eu = await exigirEquipe();
   const arquivo = form.get('foto');
   if (!(arquivo instanceof File) || arquivo.size === 0) return { erro: 'Escolha uma foto.' };
@@ -59,6 +63,7 @@ export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Pro
   const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { contentType: arquivo.type });
   if (error) return { erro: `Não consegui enviar a foto: ${error.message}` };
   const { error: e2 } = await sb.from('usuarios').update({ foto_url: caminho }).eq('id', id);
+  esquecerUsuarios();
   if (e2) return { erro: mensagemErroBanco(e2) };
   if (p?.foto_url) await sb.storage.from('fotos').remove([p.foto_url]);
   revalidatePath(`/gestao/alunas/${id}`, 'layout');
@@ -71,6 +76,7 @@ export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Pro
  * pelo WhatsApp: assim não depende do envio de e-mail do Supabase.
  */
 export async function gerarAcesso(id: string, _: EstadoForm): Promise<EstadoForm> {
+  esquecerUsuarios(); // confere o perfil no banco, não na memória
   const eu = await exigirEquipe();
   if (!temChaveServico()) return { erro: 'Configure a SUPABASE_SERVICE_ROLE_KEY no servidor (ver README).' };
   const sb = await supabaseServidor();
@@ -98,6 +104,7 @@ export async function gerarAcesso(id: string, _: EstadoForm): Promise<EstadoForm
     .maybeSingle();
   if (outro) return { erro: `Este e-mail já é o login de ${outro.nome}.` };
   const { error } = await admin.from('usuarios').update({ auth_user_id: authId }).eq('id', p.id);
+  esquecerUsuarios();
   if (error) return { erro: mensagemErroBanco(error) };
 
   const link = `${await origemDoSite()}/auth/confirmar?token_hash=${encodeURIComponent(r.data.properties.hashed_token)}&type=${tipo}`;

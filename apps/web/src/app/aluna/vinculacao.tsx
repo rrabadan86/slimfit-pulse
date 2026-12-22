@@ -1,15 +1,20 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { maiuscula } from '@/components/ui';
 import { supabaseNavegador } from '@/lib/supabase/client';
 import { diaDaAula, mostraContagem, semBatimentos, textoAbre, nomeAula, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
-import { carregarVez, type DadosVez, type InfoAula } from '@/lib/alunaDados';
+import { carregarInicio, maisNova, type DadosVez, type InfoAula } from '@/lib/alunaDados';
 
 const ATUALIZA_MS = 5000;
 
-export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: string; inicial: DadosVez; bloqueio?: React.ReactNode }) {
-  const [dados, setDados] = useState(inicial);
+/** Última leitura vista: ao voltar pelo menu, a tela guardada pode ser de minutos atrás (D49). */
+let ultimaLeitura: DadosVez | null = null;
+
+export function Vinculacao({ inicial, bloqueio = null }: { inicial: DadosVez; bloqueio?: React.ReactNode }) {
+  const [dados, setDados] = useState(() => maisNova(inicial, ultimaLeitura));
+  const router = useRouter();
   const [agora, setAgora] = useState(() => Date.now());
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [atrasada, setAtrasada] = useState(false);
@@ -19,13 +24,17 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
 
   const recarregar = useCallback(async () => {
     try {
-      setDados(await carregarVez(supabaseNavegador(), salaId));
+      const { vez } = await carregarInicio(supabaseNavegador());
+      // Uma resposta atrasada não pode desfazer na tela o que acabou de mudar.
+      ultimaLeitura = maisNova(vez, ultimaLeitura);
+      setDados(ultimaLeitura);
     } catch {
       // Sem internet por um instante: mantém o que está na tela e tenta de novo no próximo ciclo.
     }
-  }, [salaId]);
+  }, []);
 
   useEffect(() => {
+    void recarregar();
     const t = setInterval(recarregar, ATUALIZA_MS);
     return () => clearInterval(t);
   }, [recarregar]);
@@ -34,6 +43,15 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
     const t = setInterval(() => setAgora(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  // A aula dela terminou: o Histórico que o menu carregou antes ficou velho.
+  const situacaoUltima = `${dados.ultima?.aula_id}:${dados.ultima?.status}`;
+  const situacaoVista = useRef(situacaoUltima);
+  useEffect(() => {
+    if (situacaoVista.current === situacaoUltima) return;
+    situacaoVista.current = situacaoUltima;
+    router.refresh();
+  }, [situacaoUltima, router]);
 
   // Quando a contagem chega a zero, confere na hora em vez de esperar o ciclo.
   const faltaMs = dados.abreEm ? new Date(dados.abreEm).getTime() - agora : null;

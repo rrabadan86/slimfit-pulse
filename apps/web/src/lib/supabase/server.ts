@@ -3,8 +3,10 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 type CookieParaGravar = { name: string; value: string; options: CookieOptions };
 import { cookies } from 'next/headers';
 import { cache } from 'react';
-import type { Perfil } from '@slimfit/shared';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../env';
+import { lembrarUsuario, opcoesClaims, type UsuarioAtual } from './memoria';
+
+export type { UsuarioAtual };
 
 /** Cliente Supabase para Server Components e Server Actions (sessão via cookies). */
 export async function supabaseServidor() {
@@ -23,28 +25,22 @@ export async function supabaseServidor() {
   });
 }
 
-export interface UsuarioAtual {
-  id: string;
-  academia_id: string;
-  perfil: Perfil;
-  nome: string;
-  foto_url: string | null;
-}
-
 /**
  * Cadastro do usuário logado (RLS: cada um lê o próprio registro).
  * `getClaims` confere o token localmente (chave assimétrica do projeto), sem ida ao Supabase;
- * `cache` faz layout e página da mesma requisição dividirem uma só consulta.
+ * `lembrarUsuario` guarda o cadastro por alguns minutos (D49).
  */
 export const usuarioAtual = cache(async (): Promise<UsuarioAtual | null> => {
   const sb = await supabaseServidor();
-  const { data: auth } = await sb.auth.getClaims();
+  const { data: auth } = await sb.auth.getClaims(undefined, opcoesClaims());
   const sub = auth?.claims?.sub ?? (await sb.auth.getUser()).data.user?.id;
   if (!sub) return null;
-  const { data } = await sb
-    .from('usuarios')
-    .select('id, academia_id, perfil, nome, foto_url')
-    .eq('auth_user_id', sub)
-    .maybeSingle();
-  return (data as UsuarioAtual | null) ?? null;
+  return lembrarUsuario(sub, async () => {
+    const { data } = await sb
+      .from('usuarios')
+      .select('id, academia_id, perfil, nome, foto_url')
+      .eq('auth_user_id', sub)
+      .maybeSingle();
+    return data as UsuarioAtual | null;
+  });
 });

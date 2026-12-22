@@ -41,6 +41,7 @@ export function MenuAluna() {
           <Link
             key={i.href}
             href={i.href}
+            prefetch // a tela inteira, com dados: o toque no menu responde na hora (D49)
             aria-current={i.ativo(caminho) ? 'page' : undefined}
             className={`flex h-16 flex-1 flex-col items-center justify-center gap-1 text-xs font-bold ${i.ativo(caminho) ? 'text-rosa' : 'text-suave'}`}
           >

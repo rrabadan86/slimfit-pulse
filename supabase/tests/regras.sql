@@ -652,6 +652,16 @@ select pg_temp.ok((select count(*) from public.usuarios) = 1, 'admin de outra ac
 select pg_temp.ok((select count(*) from public.pulseiras) = 0, '...e nenhuma pulseira da SlimFit');
 select pg_temp.ok((select count(*) from public.aulas) = 0, '...nem aulas');
 
+-- Tela inicial da aluna numa consulta (D49): igual às funções separadas, e só com o que é dela.
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select pg_temp.ok((select j->'aula'->>'id' is not distinct from v.aula_id::text and j->>'estado' is not distinct from v.estado
+    and j->'proxima'->>'id' is not distinct from v.proxima_id::text
+    from public.aluna_inicio() j left join public.aula_da_vez((select id from public.salas order by criado_em limit 1)) v on true), 'início traz a aula da vez');
+select pg_temp.ok((select j->'termo' = public.meu_termo() - 'texto' - 'resumo' from public.aluna_inicio() j), 'início traz o termo sem o texto');
+select pg_temp.ok((select j->'ultima'->>'aula_id' is not distinct from (select aula_id::text from public.aluna_aulas(null, 1)) from public.aluna_inicio() j), 'início traz a última aula dela');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
+select pg_temp.ok((select j->>'sala' is null and j->>'aula' is null from public.aluna_inicio() j), 'início de outra academia vem vazio');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
