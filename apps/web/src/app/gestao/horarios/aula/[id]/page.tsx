@@ -1,10 +1,9 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FormAcao } from '@/components/formulario';
-import { Avatar, Cartao, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
+import { Avatar, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula, Voltar } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
-import { urlsDasFotos } from '../../../alunas/fotos';
+import { urlsDasFotos } from '@/lib/fotos';
 import { SeloZona } from '../../../configuracoes/tipos-aula/zonas';
 import { removerAluna, vincularAluna } from '../actions';
 
@@ -70,11 +69,9 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/gestao/horarios" className="text-suave hover:text-texto">← Horários</Link>
-      </p>
+      <Voltar href="/gestao/horarios">Horários</Voltar>
       <Titulo>
-        <span className="capitalize">{DIA.format(new Date(`${a.data}T12:00:00Z`))}</span> · {HORA.format(new Date(a.inicio_previsto))}
+        {maiuscula(DIA.format(new Date(`${a.data}T12:00:00Z`)))} <span className="whitespace-nowrap">· {HORA.format(new Date(a.inicio_previsto))}</span>
       </Titulo>
       <div className="mb-6 flex flex-wrap items-center gap-3 text-sm">
         <span className="font-semibold">{a.tipos_aula?.nome}</span>
@@ -97,46 +94,51 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
           ) : (
             <ul className="divide-y divide-borda rounded-2xl border border-borda bg-superficie">
               {lista.map((p) => (
-                <li key={p.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
-                  {a.status === 'finalizada' && <span className="w-8 text-lg font-bold text-rosa">{p.posicao ?? '–'}º</span>}
-                  <Avatar nome={p.usuarios?.nome ?? '?'} url={fotos.get(p.usuarios?.foto_url ?? '')} />
-                  <div className="min-w-40 flex-1">
-                    <p className="font-semibold">{p.usuarios?.nome}</p>
-                    <p className="text-sm text-suave">
-                      Pulseira <strong className="text-texto">{p.pulseiras?.numero}</strong>
-                      {a.status === 'finalizada' &&
-                        ` · ${Number(p.pontos).toLocaleString('pt-BR')} pontos · ${Math.round(Number(p.calorias))} kcal · ${Number(p.min_alvo).toLocaleString('pt-BR')} min na zona-alvo`}
-                    </p>
-                  </div>
-                  {editavel && (
-                    <>
-                      <FormAcao
-                        acao={vincularAluna.bind(null, a.id)}
-                        rotulo="Trocar"
-                        rotuloEnviando="…"
-                        className="flex items-center gap-2"
-                      >
-                        <input type="hidden" name="usuario_id" value={p.usuario_id} />
-                        <select name="pulseira_id" aria-label={`Nova pulseira para ${p.usuarios?.nome}`} defaultValue="" className={`${classeCampo} h-10 w-28`}>
-                          <option value="" disabled>
-                            Pulseira
-                          </option>
-                          {livres.map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {l.numero}
+                <li key={p.id}>
+                  {editavel ? (
+                    // Uma linha por aluna; trocar pulseira e remover aparecem ao tocar (D44).
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-fundo [&::-webkit-details-marker]:hidden">
+                        <LinhaAluna p={p} foto={fotos.get(p.usuarios?.foto_url ?? '')} status={a.status} />
+                        <span className="shrink-0 text-sm font-semibold text-suave">
+                          <span className="group-open:hidden">Alterar ▾</span>
+                          <span className="hidden group-open:inline">Fechar ▴</span>
+                        </span>
+                      </summary>
+                      <div className="flex flex-wrap items-start gap-3 px-4 pb-4">
+                        <FormAcao
+                          acao={vincularAluna.bind(null, a.id)}
+                          rotulo="Trocar"
+                          rotuloEnviando="…"
+                          discreto
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <input type="hidden" name="usuario_id" value={p.usuario_id} />
+                          <select name="pulseira_id" aria-label={`Nova pulseira para ${p.usuarios?.nome}`} defaultValue="" className={`${classeCampo} !w-40`}>
+                            <option value="" disabled>
+                              Nova pulseira
                             </option>
-                          ))}
-                        </select>
-                      </FormAcao>
-                      <FormAcao
-                        acao={removerAluna.bind(null, a.id, p.usuario_id)}
-                        rotulo="Remover"
-                        rotuloEnviando="…"
-                        perigo
-                        confirmar={`Tirar ${p.usuarios?.nome} desta aula?`}
-                        className="flex items-center gap-2"
-                      />
-                    </>
+                            {livres.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.numero}
+                              </option>
+                            ))}
+                          </select>
+                        </FormAcao>
+                        <FormAcao
+                          acao={removerAluna.bind(null, a.id, p.usuario_id)}
+                          rotulo="Remover da aula"
+                          rotuloEnviando="…"
+                          perigo
+                          confirmar={`Tirar ${p.usuarios?.nome} desta aula?`}
+                          className="flex items-center gap-2"
+                        />
+                      </div>
+                    </details>
+                  ) : (
+                    <div className="flex items-center gap-3 px-4 py-3">
+                      <LinhaAluna p={p} foto={fotos.get(p.usuarios?.foto_url ?? '')} status={a.status} />
+                    </div>
                   )}
                 </li>
               ))}
@@ -182,6 +184,23 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
             )}
           </Cartao>
         )}
+      </div>
+    </>
+  );
+}
+
+function LinhaAluna({ p, foto, status }: { p: Part; foto?: string; status: Aula['status'] }) {
+  return (
+    <>
+      {status === 'finalizada' && <span className="w-8 shrink-0 text-lg font-bold text-rosa">{p.posicao ?? '–'}º</span>}
+      <Avatar nome={p.usuarios?.nome ?? '?'} url={foto} />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold leading-tight">{p.usuarios?.nome}</p>
+        <p className="text-sm text-suave">
+          Pulseira <strong className="text-texto">{p.pulseiras?.numero}</strong>
+          {status === 'finalizada' &&
+            ` · ${Number(p.pontos).toLocaleString('pt-BR')} pontos · ${Math.round(Number(p.calorias))} kcal · ${Number(p.min_alvo).toLocaleString('pt-BR')} min na zona-alvo`}
+        </p>
       </div>
     </>
   );

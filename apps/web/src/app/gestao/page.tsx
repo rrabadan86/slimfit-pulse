@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Avatar, Cartao, Selo } from '@/components/ui';
+import { Avatar, Cartao, Selo, maiuscula } from '@/components/ui';
 import { exigirEquipe, hojeNoFuso } from '@/lib/gestao';
 import {
   aulaDaVez,
@@ -17,7 +17,7 @@ import {
 import { situacaoPulseira, type UsoPulseira } from '@/lib/pulseiras';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
-import { urlsDasFotos } from './alunas/fotos';
+import { urlsDasFotos } from '@/lib/fotos';
 import { AtualizarSozinha } from './atualizar';
 
 type Aula = AulaInicio & {
@@ -55,8 +55,6 @@ const COR_TOM: Record<Tom, string> = {
 const METRICAS: [Metrica, string][] = [['pontos', 'Pontos'], ['calorias', 'Calorias'], ['aulas', 'Aulas']];
 const PERIODOS: [Periodo, string][] = [['semana', 'Semana'], ['mes', 'Mês'], ['sempre', 'Desde o início']];
 const PODIO = ['bg-yellow-400/15 text-yellow-300', 'bg-zinc-400/15 text-zinc-200', 'bg-orange-400/15 text-orange-300'];
-
-const maiuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export default async function Gestao({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await exigirEquipe();
@@ -233,17 +231,17 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
                   <Link
                     key={a.id}
                     href={`/gestao/horarios/aula/${a.id}`}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl p-3 hover:bg-fundo"
+                    className="grid grid-cols-[3.5rem_1fr_auto] items-center gap-x-3 rounded-xl px-3 py-2.5 hover:bg-fundo sm:grid-cols-[4rem_1fr_5rem_10rem]"
                   >
-                    <span className={`w-16 text-xl font-bold tabular-nums ${apagada ? 'text-zinc-500' : ''}`}>{hora(a.inicio_previsto)}</span>
-                    <span className={`flex min-w-32 flex-1 items-center gap-2 font-semibold ${apagada ? 'text-zinc-500' : ''}`}>
+                    <span className={`row-span-2 text-xl sm:row-span-1 font-bold tabular-nums ${apagada ? 'text-zinc-500' : ''}`}>{hora(a.inicio_previsto)}</span>
+                    <span className={`flex min-w-0 items-center gap-2 font-semibold ${apagada ? 'text-zinc-500' : ''}`}>
                       {a.tipos_aula?.nome ?? 'Aula'}
                       {a.grade_id === null && <Selo>avulsa</Selo>}
                     </span>
-                    <span className="w-20 text-sm text-suave">
+                    <span className="row-span-2 text-sm text-suave sm:row-span-1">
                       {a.participacoes.length}/{vagasDe(a)}
                     </span>
-                    <span className={`w-40 text-sm font-semibold ${COR_TOM[s.tom]}`}>{s.texto}</span>
+                    <span className={`col-start-2 text-sm font-semibold sm:col-start-auto ${COR_TOM[s.tom]}`}>{s.texto}</span>
                   </Link>
                 );
               })
@@ -312,11 +310,11 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
                   <li key={r.usuario_id}>
                     <Link
                       href={`/gestao/alunas/${r.usuario_id}`}
-                      className={`flex items-center gap-3 rounded-xl px-3 py-2 ${r.posicao <= 3 ? PODIO[r.posicao - 1] : 'hover:bg-fundo'}`}
+                      className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 ${r.posicao <= 3 ? PODIO[r.posicao - 1] : 'hover:bg-fundo'}`}
                     >
-                      <span className={`w-8 font-bold ${r.posicao <= 3 ? '' : 'text-suave'}`}>{r.posicao}º</span>
+                      <span className={`w-7 shrink-0 font-bold ${r.posicao <= 3 ? '' : 'text-suave'}`}>{r.posicao}º</span>
                       <Avatar nome={r.nome} url={fotos.get(r.foto_url ?? '')} tamanho={34} />
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold text-texto">{r.nome}</span>
+                      <span className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold leading-tight text-texto">{r.nome}</span>
                       <span className="font-bold tabular-nums text-texto">{valorRanking(metrica, Number(r.valor))}</span>
                     </Link>
                   </li>
@@ -378,8 +376,8 @@ function AulaDaVez({
           {selo}
         </span>
       </div>
-      <div className="flex flex-wrap gap-6 text-sm text-zinc-300">
-        <span>
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm text-zinc-300">
+        <span className="whitespace-nowrap">
           <strong className="text-xl text-texto">{naAula.length}</strong> de {vagas} alunas
         </span>
         {aula.tipos_aula && (

@@ -1,13 +1,12 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { fcMaxPorIdade, idadeEm } from '@slimfit/shared';
 import { FormAcao } from '@/components/formulario';
-import { Avatar, Campo, Cartao, Selo, Titulo, classeCampo } from '@/components/ui';
+import { Avatar, Campo, Cartao, Selo, Titulo, classeArquivo, classeCampo, Voltar } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
 import { temChaveServico } from '@/lib/supabase/admin';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { enviarFoto, gerarAcesso, salvarPessoa } from '../actions';
-import { urlsDasFotos } from '../fotos';
+import { urlsDasFotos } from '@/lib/fotos';
 
 export default async function Pessoa({
   params,
@@ -35,9 +34,7 @@ export default async function Pessoa({
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/gestao/alunas" className="text-suave hover:text-texto">← Alunas</Link>
-      </p>
+      <Voltar href="/gestao/alunas">Alunas</Voltar>
       <Titulo>{nova ? 'Nova aluna' : p!.nome}</Titulo>
       {criada && <p className="mb-4 rounded-xl bg-green-500/15 p-3 text-sm text-green-300">Cadastro criado. Agora você pode enviar a foto e gerar o acesso ao app.</p>}
 
@@ -111,7 +108,7 @@ export default async function Pessoa({
               </div>
               {podeEditar && (
                 <FormAcao acao={enviarFoto.bind(null, id)} rotulo="Enviar foto" rotuloEnviando="Enviando…" className="flex flex-col gap-3">
-                  <input name="foto" type="file" accept="image/jpeg,image/png,image/webp" capture="user" className="text-sm" />
+                  <input name="foto" type="file" accept="image/jpeg,image/png,image/webp" capture="user" className={classeArquivo} />
                 </FormAcao>
               )}
             </Cartao>

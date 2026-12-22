@@ -1,8 +1,7 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ZONAS } from '@slimfit/shared';
 import { FormAcao } from '@/components/formulario';
-import { Campo, Cartao, Titulo, classeCampo } from '@/components/ui';
+import { Campo, Cartao, Titulo, classeCampo, Voltar } from '@/components/ui';
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { salvarTipoAula } from '../actions';
@@ -20,9 +19,7 @@ export default async function TipoAula({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/gestao/configuracoes/tipos-aula" className="text-suave hover:text-texto">← Tipos de aula</Link>
-      </p>
+      <Voltar href="/gestao/configuracoes/tipos-aula">Tipos de aula</Voltar>
       <Titulo>{novo ? 'Novo tipo de aula' : t!.nome}</Titulo>
       <Cartao className="max-w-2xl">
         <FormAcao acao={salvarTipoAula.bind(null, novo ? null : id)} rotulo={novo ? 'Cadastrar' : 'Salvar'}>
@@ -31,12 +28,12 @@ export default async function TipoAula({ params }: { params: Promise<{ id: strin
           </Campo>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-semibold">Zona-alvo</legend>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid gap-2 sm:grid-cols-5">
               {ZONAS.map((z) => (
                 <label key={z.id} className="cursor-pointer">
                   <input type="radio" name="zona_alvo" value={z.id} defaultChecked={(t?.zona_alvo ?? 4) === z.id} className="peer sr-only" />
                   <span
-                    className="flex h-16 flex-col items-center justify-center rounded-xl text-xs font-bold text-fundo opacity-40 ring-white peer-checked:opacity-100 peer-checked:ring-4 peer-focus-visible:ring-2"
+                    className="flex h-11 items-center gap-3 rounded-xl px-4 text-sm sm:h-16 sm:flex-col sm:justify-center sm:gap-0 sm:px-1 sm:text-xs font-bold text-fundo opacity-40 ring-white peer-checked:opacity-100 peer-checked:ring-4 peer-focus-visible:ring-2"
                     style={{ background: z.cor }}
                   >
                     <span className="text-lg">Z{z.id}</span>
@@ -51,7 +48,7 @@ export default async function TipoAula({ params }: { params: Promise<{ id: strin
             <div className="grid grid-cols-5 gap-2">
               {ZONAS.map((z) => (
                 <Campo key={z.id} rotulo={`Z${z.id}`}>
-                  <input name={`p${z.id}`} type="number" min="0" max="100" step="0.5" required defaultValue={pontos[String(z.id)] ?? 0} className={classeCampo} />
+                  <input name={`p${z.id}`} type="number" min="0" max="100" step="0.5" required defaultValue={pontos[String(z.id)] ?? 0} className={`${classeCampo} !px-2 text-center`} />
                 </Campo>
               ))}
             </div>

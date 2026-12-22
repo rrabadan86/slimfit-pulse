@@ -65,7 +65,7 @@ function Grafico({ titulo, unidade, semanas, valor }: { titulo: string; unidade:
       </div>
       <div className="mt-2 flex gap-2 border-t border-borda pt-1">
         {semanas.map((s) => (
-          <span key={s.inicio} className="flex-1 text-center text-[10px] text-suave">{rotuloSemana(s.inicio)}</span>
+          <span key={s.inicio} className="min-w-0 flex-1 text-center text-[9px] tracking-tighter text-suave min-[360px]:text-[10px]">{rotuloSemana(s.inicio)}</span>
         ))}
       </div>
     </section>

@@ -86,7 +86,7 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
           zonas: zonas.map((z) => ({ zona: z.zona, min: z.min, fracao: z.fracao })), zonaAlvo: a.zona_alvo, foto,
         }}
       />
-      <Link href="/aluna/historico" className="text-center text-sm font-semibold text-suave underline">
+      <Link href="/aluna/historico" className="flex min-h-11 items-center justify-center text-sm font-semibold text-suave underline">
         Ver histórico de aulas
       </Link>
     </>
@@ -104,7 +104,7 @@ function Numero({ valor, rotulo }: { valor: number; rotulo: string }) {
 
 function Voltar() {
   return (
-    <Link href="/aluna" className="-mb-2 text-sm font-semibold text-suave">
+    <Link href="/aluna" className="-mb-3 -mt-3 flex min-h-11 w-fit items-center pr-4 text-sm font-semibold text-suave">
       ← Voltar
     </Link>
   );

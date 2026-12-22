@@ -7,7 +7,7 @@ export default async function LayoutAluna({ children }: { children: React.ReactN
   const u = await usuarioAtual();
   if (!u) redirect('/login?volta=/aluna');
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-24 pt-6">
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-[calc(1.5rem+env(safe-area-inset-top))]">
       <header className="mb-6 flex items-center justify-between">
         <p className="text-2xl font-extrabold tracking-tight text-rosa">slimfit</p>
         <p className="text-sm text-suave">Olá, {u.nome.split(' ')[0]}</p>

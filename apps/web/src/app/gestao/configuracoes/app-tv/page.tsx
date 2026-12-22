@@ -53,36 +53,22 @@ export default async function AppTv() {
           {lista.length === 0 ? (
             <Vazio>Nenhuma versão publicada ainda.</Vazio>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-borda bg-superficie">
-              <table className="w-full text-sm">
-                <thead className="text-left text-suave">
-                  <tr>
-                    <th className="p-4">Versão</th>
-                    <th className="p-4">Publicada</th>
-                    <th className="p-4">Tamanho</th>
-                    <th className="p-4">O que mudou</th>
-                    <th className="p-4" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-borda">
-                  {lista.map((v, i) => (
-                    <tr key={v.id}>
-                      <td className="p-4 font-semibold">
-                        {v.versao} <span className="text-suave">(nº {v.version_code})</span> {i === 0 && <Selo cor="ok">atual</Selo>}
-                      </td>
-                      <td className="p-4">{data.format(new Date(v.publicada_em))}</td>
-                      <td className="p-4">{formatarTamanho(v.tamanho_bytes)}</td>
-                      <td className="p-4 text-suave">{v.notas ?? '—'}</td>
-                      <td className="p-4 text-right">
-                        <form action={excluirVersao.bind(null, v.id)}>
-                          <button type="submit" className="text-sm text-red-400 hover:underline">Excluir</button>
-                        </form>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="divide-y divide-borda rounded-2xl border border-borda bg-superficie text-sm">
+              {lista.map((v, i) => (
+                <li key={v.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      {v.versao} <span className="font-normal text-suave">(nº {v.version_code})</span> {i === 0 && <Selo cor="ok">atual</Selo>}
+                    </p>
+                    <p className="text-xs text-suave">{data.format(new Date(v.publicada_em))} · {formatarTamanho(v.tamanho_bytes)}</p>
+                    {v.notas && <p className="mt-1 text-zinc-300">{v.notas}</p>}
+                  </div>
+                  <form action={excluirVersao.bind(null, v.id)}>
+                    <button type="submit" className="min-h-10 px-2 text-sm text-red-400 hover:underline">Excluir</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
           )}
           <p className="mt-3 text-sm text-suave">Excluir a versão atual faz as TVs pararem de oferecê-la; quem já atualizou continua nela.</p>
         </section>

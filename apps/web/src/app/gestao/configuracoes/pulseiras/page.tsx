@@ -31,7 +31,7 @@ export default async function Pulseiras({ searchParams }: { searchParams: Promis
           <Link
             key={a.href}
             href={a.href}
-            className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${a.ativa ? 'bg-rosa text-fundo' : 'text-suave'}`}
+            className={`flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold ${a.ativa ? 'bg-rosa text-fundo' : 'text-suave'}`}
           >
             {a.rotulo}
           </Link>

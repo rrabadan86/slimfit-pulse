@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FormAcao } from '@/components/formulario';
-import { Campo, Cartao, Titulo, classeCampo } from '@/components/ui';
+import { Campo, Cartao, Titulo, classeCampo, Voltar } from '@/components/ui';
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { DIAS } from '@/lib/validacao';
@@ -24,9 +23,7 @@ export default async function Grade({ params }: { params: Promise<{ id: string }
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/gestao/horarios" className="text-suave hover:text-texto">← Horários</Link>
-      </p>
+      <Voltar href="/gestao/horarios">Horários</Voltar>
       <Titulo>{novo ? 'Novo horário' : `Horário das ${g!.hora_inicio.slice(0, 5)}`}</Titulo>
       <Cartao className="max-w-2xl">
         <FormAcao acao={salvarGrade.bind(null, novo ? null : id)} rotulo={novo ? 'Cadastrar' : 'Salvar'}>

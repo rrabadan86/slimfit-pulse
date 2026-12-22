@@ -15,6 +15,7 @@ export function FormAcao({
   rotuloEnviando = 'Salvando…',
   className = 'flex flex-col gap-5',
   perigo = false,
+  discreto = false,
   confirmar,
 }: {
   acao: Acao;
@@ -23,6 +24,8 @@ export function FormAcao({
   rotuloEnviando?: string;
   className?: string;
   perigo?: boolean;
+  /** Botão só com borda, para ações secundárias. */
+  discreto?: boolean;
   confirmar?: string;
 }) {
   const [estado, executar, enviando] = useActionState(acao, undefined);
@@ -40,7 +43,7 @@ export function FormAcao({
           type="submit"
           disabled={enviando}
           className={`h-11 rounded-xl px-6 text-sm font-bold disabled:opacity-60 ${
-            perigo ? 'border border-red-500/60 text-red-400 hover:bg-red-500/10' : 'bg-rosa text-fundo'
+            perigo ? 'border border-red-500/60 text-red-400 hover:bg-red-500/10' : discreto ? 'border border-borda text-texto hover:bg-fundo' : 'bg-rosa text-fundo'
           }`}
         >
           {enviando ? rotuloEnviando : rotulo}

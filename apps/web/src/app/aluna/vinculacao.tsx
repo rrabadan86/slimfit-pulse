@@ -70,9 +70,12 @@ export function Vinculacao({ salaId, inicial }: { salaId: string; inicial: Dados
   const resumoHoje = dados.ultima?.status === 'finalizada' &&
     diaLocal(new Date(dados.ultima.inicio)) === diaLocal(new Date(agora)) ? dados.ultima : null;
 
+  // Na hora de escolher a pulseira, a lista vem primeiro e o resumo de hoje desce.
+  const escolhendo = dados.estado === 'aberta' || (dados.estado === 'em_andamento' && atrasada && !minha);
+
   return (
     <>
-      {resumoHoje && <CartaoUltimoResumo aula={resumoHoje} />}
+      {resumoHoje && !escolhendo && <CartaoUltimoResumo aula={resumoHoje} />}
 
       {!dados.estado || !dados.aula ? (
         <section className="rounded-3xl bg-superficie p-6">
@@ -94,7 +97,7 @@ export function Vinculacao({ salaId, inicial }: { salaId: string; inicial: Dados
           texto={dados.proxima ? 'A vinculação abre quando a aula atual terminar.' : 'Nenhuma outra aula prevista por agora.'}
           aviso={`Aula das ${hora(dados.aula.inicio_previsto)} em andamento…${dados.proxima ? ` A das ${hora(dados.proxima.inicio_previsto)} libera depois.` : ''}`}
           extra={
-            <button type="button" onClick={() => setAtrasada(true)} className="mt-4 w-full rounded-2xl border border-borda py-3 text-sm font-bold">
+            <button type="button" onClick={() => setAtrasada(true)} className="mt-4 min-h-12 w-full rounded-2xl border border-borda px-4 py-3 text-sm font-bold">
               Cheguei atrasada para a aula das {hora(dados.aula.inicio_previsto)}
             </button>
           }
@@ -131,31 +134,32 @@ export function Vinculacao({ salaId, inicial }: { salaId: string; inicial: Dados
             <Legenda />
           </section>
 
-          {erro && <p role="alert" className="rounded-2xl bg-red-500/15 px-4 py-3 text-sm font-semibold text-red-300">{erro}</p>}
-
-          <div className="flex flex-col items-center gap-3">
+          {/* Fica colado acima do menu enquanto a lista não cabe na tela (D44). */}
+          <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-5 flex flex-col gap-3 bg-fundo px-5 py-3">
+            {erro && <p role="alert" className="rounded-2xl bg-red-950 px-4 py-3 text-sm font-semibold text-red-300">{erro}</p>}
             <button
               type="button"
               disabled={!escolhida || enviando}
               onClick={vincular}
-              className="h-14 w-full rounded-2xl bg-rosa text-lg font-bold text-white disabled:bg-[#27272A] disabled:text-suave"
+              className="h-14 w-full rounded-2xl bg-rosa px-4 text-lg font-bold text-white disabled:bg-[#27272A] disabled:text-base disabled:text-suave"
             >
               {enviando
                 ? 'Enviando…'
                 : escolhida
                   ? `${minha ? 'Trocar para' : 'Vincular'} pulseira ${dados.pulseiras.find((p) => p.pulseira_id === escolhida)?.numero}`
-                  : minha ? 'Toque em outra pulseira para trocar' : 'Escolha uma pulseira'}
+                  : minha ? 'Toque em outra para trocar' : 'Escolha uma pulseira'}
             </button>
-            {minha && dados.estado === 'aberta' ? (
-              <button type="button" disabled={enviando} onClick={desvincular} className="text-sm font-semibold text-suave underline">
-                Não vou mais nesta aula (desvincular)
-              </button>
-            ) : (
-              !minha && <p className="text-sm text-suave">Seu nome aparece na TV assim que vincular</p>
-            )}
           </div>
+          {minha && dados.estado === 'aberta' ? (
+            <button type="button" disabled={enviando} onClick={desvincular} className="-mt-3 min-h-11 text-center text-sm font-semibold text-suave underline">
+              Não vou mais nesta aula (desvincular)
+            </button>
+          ) : (
+            !minha && <p className="-mt-3 text-center text-sm text-suave">Seu nome aparece na TV assim que vincular</p>
+          )}
         </>
       )}
+      {resumoHoje && escolhendo && <CartaoUltimoResumo aula={resumoHoje} />}
     </>
   );
 }
@@ -164,8 +168,8 @@ function BotaoPulseira({ p, selecionada, aoEscolher }: { p: PulseiraGrade; selec
   const estilo =
     selecionada ? 'bg-rosa text-white border-2 border-[#F9A8D4]'
     : p.estado === 'minha' ? 'bg-rosa/20 text-rosa border-2 border-rosa'
-    : p.estado === 'em_uso' ? 'bg-[#1A1A1D] text-[#52525B] border border-transparent'
-    : 'bg-[#27272A] text-texto border border-transparent';
+    : p.estado === 'em_uso' ? 'border border-dashed border-borda text-[#71717A] line-through'
+    : 'border border-[#71717A] bg-[#3F3F46] text-white';
   return (
     <button
       type="button"
@@ -189,8 +193,8 @@ function Legenda() {
   );
   return (
     <div className="mt-3 flex flex-wrap gap-4 text-xs text-suave">
-      {item('bg-[#27272A]', 'livre')}
-      {item('bg-[#1A1A1D] border border-borda', 'em uso')}
+      {item('border border-[#71717A] bg-[#3F3F46]', 'livre')}
+      {item('border border-dashed border-[#71717A]', 'em uso')}
       {item('bg-rosa', 'sua escolha')}
     </div>
   );
@@ -245,16 +249,16 @@ function NaAula({ aula, numero }: { aula: InfoAula; numero: number }) {
 
 function CartaoUltimoResumo({ aula }: { aula: AulaAluna }) {
   return (
-    <Link href={`/aluna/resumo/${aula.aula_id}`} className="flex items-center justify-between rounded-3xl border border-rosa/40 bg-rosa/10 p-5">
-      <span>
+    <Link href={`/aluna/resumo/${aula.aula_id}`} className="flex items-center justify-between gap-3 rounded-3xl border border-rosa/40 bg-rosa/10 px-5 py-4">
+      <span className="min-w-0">
         <span className="block text-xs font-bold tracking-widest text-rosa">SUA AULA DE HOJE</span>
-        <span className="mt-1 block font-bold">
-          {nomeAula(aula.tipo, aula.avulsa)} · {hora(aula.inicio)} · {lugar(aula.posicao)}
+        <span className="mt-1 block font-bold">{nomeAula(aula.tipo, aula.avulsa)} · {hora(aula.inicio)}</span>
+        <span className="block text-sm text-suave">
+          <span className="whitespace-nowrap">{lugar(aula.posicao)}</span> · <span className="whitespace-nowrap">{Math.round(num(aula.calorias))} kcal</span> ·{' '}
+          <span className="whitespace-nowrap">{Math.round(num(aula.pontos))} pontos</span>
         </span>
-        <span className="block text-sm text-suave">{Math.round(num(aula.calorias))} kcal · {Math.round(num(aula.pontos))} pontos</span>
       </span>
-      <span className="text-sm font-bold text-rosa">Ver resumo →</span>
+      <span className="shrink-0 whitespace-nowrap text-sm font-bold text-rosa">Ver →</span>
     </Link>
   );
 }
-

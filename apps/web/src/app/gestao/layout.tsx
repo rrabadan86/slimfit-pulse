@@ -16,22 +16,18 @@ export default async function LayoutGestao({ children }: { children: React.React
   const u = await exigirEquipe();
   const secoes = u.perfil === 'admin' ? [...SECOES, ...SECOES_ADMIN] : SECOES;
   return (
-    <div className="flex min-h-dvh flex-col md:flex-row">
-      <nav aria-label="Gestão" className="flex flex-col gap-1 border-b border-borda bg-superficie p-4 md:w-60 md:border-b-0 md:border-r">
-        <p className="mb-2 text-xl font-bold text-rosa md:mb-4">
-          slimfit <span className="text-sm font-semibold text-suave">gestão</span>
-        </p>
-        <MenuGestao secoes={secoes} />
-        <form action="/sair" method="post" className="md:mt-auto">
-          <p className="px-3 pt-4 text-xs text-suave">
+    <div className="flex min-h-dvh flex-col lg:flex-row">
+      <MenuGestao secoes={secoes}>
+        <form action="/sair" method="post" className="flex items-center justify-between gap-3 border-t border-borda pt-3 lg:mt-auto lg:flex-col lg:items-stretch lg:gap-1">
+          <p className="min-w-0 truncate px-3 text-xs text-suave">
             {u.nome} · {u.perfil === 'admin' ? 'admin' : 'professora'}
           </p>
-          <button type="submit" className="w-full rounded-lg px-3 py-2 text-left text-sm text-suave hover:bg-fundo">
+          <button type="submit" className="h-11 shrink-0 rounded-lg px-3 text-left text-sm font-semibold text-suave hover:bg-fundo">
             Sair
           </button>
         </form>
-      </nav>
-      <main className="flex-1 p-5 md:p-8">{children}</main>
+      </MenuGestao>
+      <main className="min-w-0 flex-1 p-4 pb-[calc(2rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }

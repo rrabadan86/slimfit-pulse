@@ -3,7 +3,7 @@ import { idadeEm } from '@slimfit/shared';
 import { Avatar, BotaoLink, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
-import { urlsDasFotos } from './fotos';
+import { urlsDasFotos } from '@/lib/fotos';
 
 type Linha = {
   id: string;
@@ -49,7 +49,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
             <Link
               key={a.id}
               href={`/gestao/alunas?ver=${a.id}`}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${ver === a.id ? 'bg-rosa text-fundo' : 'text-suave'}`}
+              className={`flex min-h-10 items-center rounded-lg px-3 text-sm font-semibold ${ver === a.id ? 'bg-rosa text-fundo' : 'text-suave'}`}
             >
               {a.rotulo}
             </Link>
@@ -67,10 +67,10 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
         <ul className="divide-y divide-borda rounded-2xl border border-borda bg-superficie">
           {linhas.map((l) => (
             <li key={l.id}>
-              <Link href={`/gestao/alunas/${l.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-fundo">
+              <Link href={`/gestao/alunas/${l.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-fundo">
                 <Avatar nome={l.nome} url={fotos.get(l.foto_url ?? '')} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{l.nome}</p>
+                  <p className="line-clamp-2 font-semibold leading-tight">{l.nome}</p>
                   <p className="truncate text-sm text-suave">
                     {[
                       l.nascimento ? `${idadeEm(l.nascimento, hoje)} anos` : 'sem nascimento',

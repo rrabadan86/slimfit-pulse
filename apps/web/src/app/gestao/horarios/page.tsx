@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { FormAcao } from '@/components/formulario';
-import { BotaoLink, Cartao, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
+import { BotaoLink, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula } from '@/components/ui';
 import { exigirEquipe, hojeNoFuso } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { textoDias } from '@/lib/validacao';
@@ -29,6 +29,8 @@ type Aula = {
 
 const FORMATO_HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const FORMATO_DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+
+const textoAlunas = (n: number) => `${n} ${n === 1 ? 'aluna' : 'alunas'}`;
 
 export default async function Horarios() {
   const eu = await exigirEquipe();
@@ -63,7 +65,27 @@ export default async function Horarios() {
       {listaGrades.length === 0 ? (
         <Vazio>Nenhum horário cadastrado.{admin && ' Comece pelo botão "Novo horário".'}</Vazio>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-borda bg-superficie">
+        <>
+        <ul className="grid gap-3 sm:grid-cols-2 lg:hidden">
+          {listaGrades.map((g) => {
+            const conteudo = (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-2xl font-bold">{g.hora_inicio.slice(0, 5)}</span>
+                  {!g.ativa ? <Selo>inativo</Selo> : g.tipos_aula && <SeloZona id={g.tipos_aula.zona_alvo} />}
+                </div>
+                <p className="mt-1 font-semibold">{g.tipos_aula?.nome} · {textoDias(g.dias_semana)}</p>
+                <div className="mt-1 flex items-center justify-between gap-3 text-sm text-suave">
+                  <span>{g.duracao_min} min · {g.vagas} vagas{g.salas && ` · ${g.salas.nome}`}</span>
+                  {admin && <span className="shrink-0 font-semibold text-rosa">Editar ›</span>}
+                </div>
+              </>
+            );
+            const classe = `block rounded-2xl border border-borda bg-superficie p-4 ${g.ativa ? '' : 'opacity-60'}`;
+            return <li key={g.id}>{admin ? <Link href={`/gestao/horarios/${g.id}`} className={classe}>{conteudo}</Link> : <div className={classe}>{conteudo}</div>}</li>;
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-2xl border border-borda bg-superficie lg:block">
           <table className="w-full text-sm">
             <thead className="text-left text-suave">
               <tr>
@@ -92,13 +114,14 @@ export default async function Horarios() {
                   <td className="p-4 text-suave">{g.salas?.nome}</td>
                   <td className="p-4 text-right">
                     {!g.ativa && <Selo>inativo</Selo>}{' '}
-                    {admin && <Link href={`/gestao/horarios/${g.id}`} className="font-semibold text-rosa">Editar</Link>}
+                    {admin && <Link href={`/gestao/horarios/${g.id}`} className="inline-block py-2 font-semibold text-rosa">Editar</Link>}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {admin && (
@@ -122,21 +145,21 @@ export default async function Horarios() {
       )}
 
       <h2 className="mb-1 mt-8 text-xl font-bold">Próximos 7 dias</h2>
-      <p className="mb-3 text-sm text-suave">Clique numa aula para colocar alunas e pulseiras.</p>
+      <p className="mb-3 text-sm text-suave">Toque numa aula para colocar alunas e pulseiras.</p>
       {porDia.size === 0 ? (
         <Vazio>Nenhuma aula gerada para os próximos dias.</Vazio>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[...porDia.entries()].map(([dia, lista]) => (
             <Cartao key={dia} className="p-4">
-              <h3 className="mb-3 font-bold capitalize">{FORMATO_DIA.format(new Date(`${dia}T12:00:00Z`))}</h3>
+              <h3 className="mb-3 font-bold">{maiuscula(FORMATO_DIA.format(new Date(`${dia}T12:00:00Z`)))}</h3>
               <ul className="flex flex-col gap-2 text-sm">
                 {lista.map((a) => (
                   <li key={a.id}>
-                    <Link href={`/gestao/horarios/aula/${a.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1 hover:bg-fundo">
+                    <Link href={`/gestao/horarios/aula/${a.id}`} className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 hover:bg-fundo">
                       <span className="w-12 font-bold">{FORMATO_HORA.format(new Date(a.inicio_previsto))}</span>
                       <span className="flex-1">{a.tipos_aula?.nome}{a.grade_id === null && <> <Selo>avulsa</Selo></>}</span>
-                      <span className="text-suave">{a.participacoes[0]?.count ?? 0} aluna(s)</span>
+                      <span className="text-suave">{textoAlunas(a.participacoes[0]?.count ?? 0)}</span>
                       {a.status === 'em_andamento' && <Selo cor="rosa">ao vivo</Selo>}
                       {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}
                       <span className="text-rosa" aria-hidden>›</span>

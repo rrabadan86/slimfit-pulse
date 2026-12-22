@@ -56,7 +56,7 @@ export function TabelaPulseiras({ lista }: { lista: Pulseira[] }) {
       ))}
 
       {(marcadas.size > 0 || estado) && (
-        <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-4 rounded-xl border border-borda bg-superficie px-4 py-3">
+        <div className="sticky top-16 z-10 mb-3 lg:top-2 flex flex-wrap items-center gap-4 rounded-xl border border-borda bg-superficie px-4 py-3">
           {marcadas.size > 0 && (
             <>
               <span className="text-sm font-semibold">
@@ -83,7 +83,38 @@ export function TabelaPulseiras({ lista }: { lista: Pulseira[] }) {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-2xl border border-borda bg-superficie">
+      <ul className="grid gap-3 sm:grid-cols-2 xl:hidden">
+        {lista.map((p) => (
+          <li key={p.id} className={`flex rounded-2xl border bg-superficie ${marcadas.has(p.id) ? 'border-rosa' : 'border-borda'}`}>
+            <label className="flex items-start py-5 pl-4 pr-3">
+              <input
+                type="checkbox"
+                aria-label={`Selecionar pulseira ${p.numero}`}
+                className={caixa}
+                checked={marcadas.has(p.id)}
+                onChange={() => alternar(p.id)}
+              />
+            </label>
+            <Link href={`/gestao/configuracoes/pulseiras/${p.id}`} className="min-w-0 flex-1 py-4 pr-4">
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-xl font-bold">{p.numero}</span>
+                <span className="flex items-center gap-2 text-sm">
+                  {p.bateria != null && <span className={p.bateria <= 15 ? 'font-bold text-red-400' : 'text-suave'}>bateria {p.bateria}%</span>}
+                  {p.status === 'ativa' ? <Selo cor="ok">ativa</Selo> : <Selo cor="alerta">manutenção</Selo>}
+                </span>
+              </span>
+              <span className="mt-1 block text-sm">{p.ultima_aluna ? `Última: ${p.ultima_aluna}` : 'Nunca usada'}</span>
+              <span className="block text-xs text-suave">
+                {p.ultimo_sinal ? `Último sinal ${QUANDO.format(new Date(p.ultimo_sinal))}` : 'Sem sinal ainda'}
+              </span>
+              <span className="block truncate text-xs text-suave">
+                {p.modelo} · {p.ble_id ?? (p.ant_id != null ? `ANT+ ${p.ant_id}` : <span className="text-yellow-300">sem ID</span>)}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-2xl border border-borda bg-superficie xl:block">
         <table className="w-full text-sm">
           <thead className="text-left text-suave">
             <tr>

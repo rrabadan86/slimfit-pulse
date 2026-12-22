@@ -13,6 +13,8 @@ export const viewport: Viewport = {
   themeColor: '#0B0B0C',
   width: 'device-width',
   initialScale: 1,
+  // Usa a tela toda no iPhone; os cabeçalhos e menus compensam com env(safe-area-inset-*).
+  viewportFit: 'cover',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FormAcao } from '@/components/formulario';
-import { Avatar, Campo, Cartao, Selo, Titulo, Vazio, classeCampo } from '@/components/ui';
+import { Avatar, Campo, Cartao, Selo, Titulo, Vazio, classeCampo, Voltar } from '@/components/ui';
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { situacaoPulseira, textoConfirmacao, type UsoPulseira } from '@/lib/pulseiras';
-import { urlsDasFotos } from '../../../alunas/fotos';
+import { urlsDasFotos } from '@/lib/fotos';
 import { excluirPulseira, restaurarPulseira, salvarPulseira } from '../actions';
 
 export default async function Pulseira({ params }: { params: Promise<{ id: string }> }) {
@@ -28,9 +28,7 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href="/gestao/configuracoes/pulseiras" className="text-suave hover:text-texto">← Pulseiras</Link>
-      </p>
+      <Voltar href="/gestao/configuracoes/pulseiras">Pulseiras</Voltar>
       <Titulo>{nova ? 'Nova pulseira' : `Pulseira ${p!.numero}`}</Titulo>
       {p?.arquivada_em && (
         <Cartao className="mb-4 max-w-2xl border-yellow-500/40">
@@ -55,7 +53,7 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
                 <Link href={`/gestao/alunas/${ultimo.usuario_id}`} className="hover:text-rosa">{ultimo.nome}</Link>
               </p>
               <p className="text-sm text-suave">
-                {turma(ultimo)} · último batimento {ultimo.ultimo_batimento ? quando(ultimo.ultimo_batimento) : 'nenhum'}
+                {turma(ultimo)} · {ultimo.ultimo_batimento ? `último batimento ${quando(ultimo.ultimo_batimento)}` : 'sem batimentos'}
               </p>
             </div>
           </div>
@@ -102,7 +100,23 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
           {usos.length === 0 ? (
             <Vazio>Esta pulseira ainda não foi usada em nenhuma aula.</Vazio>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-borda bg-superficie">
+            <>
+            <ul className="divide-y divide-borda rounded-2xl border border-borda bg-superficie md:hidden">
+              {usos.map((u) => (
+                <li key={u.participacao_id} className="flex gap-3 px-4 py-3">
+                  <Avatar nome={u.nome} url={fotos.get(u.foto_url ?? '')} tamanho={36} />
+                  <div className="min-w-0 flex-1 text-sm">
+                    <Link href={`/gestao/alunas/${u.usuario_id}`} className="block font-semibold">{u.nome}</Link>
+                    <Link href={`/gestao/horarios/aula/${u.aula_id}`} className="block text-suave">{turma(u)}</Link>
+                    <p className="text-xs text-suave">
+                      {u.ultimo_batimento ? `Último batimento ${quando(u.ultimo_batimento)}` : 'Sem batimentos'}
+                      {u.status === 'em_andamento' && <> <Selo cor="rosa">ao vivo</Selo></>}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto rounded-2xl border border-borda bg-superficie md:block">
               <table className="w-full text-sm">
                 <thead className="text-left text-suave">
                   <tr>
@@ -137,6 +151,7 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
       )}

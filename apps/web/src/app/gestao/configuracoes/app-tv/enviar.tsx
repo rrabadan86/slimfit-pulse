@@ -1,7 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { Campo, classeCampo } from '@/components/ui';
+import { Campo, classeArquivo, classeCampo } from '@/components/ui';
 import { supabaseNavegador } from '@/lib/supabase/client';
 import { caminhoApk, formatarTamanho, lerNomeApk } from '@/lib/versoes';
 import { registrarVersao } from './actions';
@@ -69,7 +69,7 @@ export function EnviarVersao({ academiaId, ultimoCodigo }: { academiaId: string;
   return (
     <form onSubmit={publicar} className="flex flex-col gap-5">
       <Campo rotulo="Arquivo do app (.apk)" dica="Use o APK assinado gerado para a TV, por exemplo slimfit-pulse-tv-0.4.1-v9.apk.">
-        <input type="file" accept=".apk,application/vnd.android.package-archive" onChange={(e) => escolher(e.target.files?.[0] ?? null)} className={`${classeCampo} pt-2`} />
+        <input type="file" accept=".apk,application/vnd.android.package-archive" onChange={(e) => escolher(e.target.files?.[0] ?? null)} className={classeArquivo} />
       </Campo>
       <div className="grid gap-5 sm:grid-cols-2">
         <Campo rotulo="Versão" dica="Lida do nome do arquivo.">
