@@ -1,5 +1,6 @@
 'use client';
 import { startTransition, useActionState } from 'react';
+import { formatarCelular } from '@/lib/celular';
 import type { EstadoForm } from '@/lib/gestao';
 
 type Acao = (estado: EstadoForm, form: FormData) => Promise<EstadoForm>;
@@ -69,13 +70,13 @@ export function FormAcao({
         )}
         {estado?.ok && !estado.link && <p className="text-sm font-semibold text-green-400">{estado.ok}</p>}
       </div>
-      {estado?.link && <LinkGerado link={estado.link} aviso={estado.ok} />}
+      {estado?.link && <LinkGerado link={estado.link} aviso={estado.ok} celular={estado.celular} />}
     </form>
   );
 }
 
-function LinkGerado({ link, aviso }: { link: string; aviso?: string }) {
-  const texto = `Olá! Este é o seu acesso ao app da SlimFit. Toque no link para criar a sua senha: ${link}`;
+function LinkGerado({ link, aviso, celular }: { link: string; aviso?: string; celular?: string }) {
+  const texto = `Olá! Este é o seu acesso ao app da SlimFit. Toque no link, confirme sua data de nascimento e os 4 últimos números deste celular e crie a sua senha: ${link}`;
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-rosa/50 bg-rosa/5 p-4">
       {aviso && <p className="text-sm font-semibold text-green-400">{aviso}</p>}
@@ -89,15 +90,15 @@ function LinkGerado({ link, aviso }: { link: string; aviso?: string }) {
           Copiar link
         </button>
         <a
-          href={`https://wa.me/?text=${encodeURIComponent(texto)}`}
+          href={`https://wa.me/${celular ? `55${celular}` : ''}?text=${encodeURIComponent(texto)}`}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex h-10 items-center rounded-lg bg-green-600 px-4 text-sm font-bold text-white"
+          className="inline-flex h-10 items-center whitespace-nowrap rounded-lg bg-green-600 px-4 text-sm font-bold text-white"
         >
           Enviar pelo WhatsApp
         </a>
       </div>
-      <p className="text-xs text-suave">O link vale por pouco tempo (padrão do Supabase: 1 hora) e só pode ser usado uma vez.</p>
+      <p className="text-xs text-suave">{celular && `Abre a conversa com ${formatarCelular(celular)}. `}Vale por 24 horas e só pode ser usado uma vez. Gerar outro cancela este.</p>
     </div>
   );
 }

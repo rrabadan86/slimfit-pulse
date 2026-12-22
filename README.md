@@ -48,17 +48,16 @@ Circuito, pulseiras 40–52. Não tem alunas nem grade: isso se cadastra na gest
    ```
 
 3. Recomendado: em **Authentication → Sign In / Providers → Email**, desligue
-   "Allow new users to sign up" (os logins nascem só pela gestão) e, se quiser que o
-   link de acesso dure mais, aumente "Email OTP Expiration" (padrão 1 h, máximo 24 h).
+   "Allow new users to sign up" (os logins nascem só pela gestão).
 
 4. `pnpm install` e `pnpm dev`; entre em http://localhost:3000/login.
 
 ### Acesso das alunas ao app
 
-Na ficha da aluna (com e-mail cadastrado), **Gerar link de acesso** cria o login dela
-e mostra um link para mandar pelo WhatsApp. Ela abre, cria a senha e já entra. Se ela
-esquecer a senha, o mesmo botão gera um link de nova senha. O link não depende do envio
-de e-mail do Supabase (que no plano gratuito só manda para a própria equipe).
+Quem tem Gmail entra com o Google, sem link. Para as outras, na ficha da aluna (com e-mail, data de nascimento e
+celular), **Gerar link de acesso** cria um link e abre a conversa dela no WhatsApp. Ela confirma a data de nascimento e
+os 4 últimos números do celular, cria a senha e já entra. O link vale 24 horas, é bloqueado depois de 5 erros e um link
+novo cancela o anterior. Se ela esquecer a senha, o mesmo botão serve. Nada depende do envio de e-mail do Supabase.
 
 ## Rodando localmente
 

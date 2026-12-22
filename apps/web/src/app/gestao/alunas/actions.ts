@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { exigirAdmin, exigirEquipe, mensagemErroBanco, origemDoSite, type EstadoForm } from '@/lib/gestao';
 import { limparRestos } from '@/lib/exclusaoRotina';
+import { novoCodigo, resumoCodigo } from '@/lib/linkAcesso';
 import { supabaseAdmin, temChaveServico } from '@/lib/supabase/admin';
 import { esquecerUsuarios } from '@/lib/supabase/memoria';
 import { supabaseServidor } from '@/lib/supabase/server';
@@ -72,47 +73,35 @@ export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Pro
 }
 
 /**
- * Gera o link de acesso ao app: cria o login (convite) ou, se ele já existir,
- * um link para definir nova senha. O link é mostrado na tela para ser enviado
- * pelo WhatsApp: assim não depende do envio de e-mail do Supabase.
+ * Gera o link de acesso ao app, para enviar pelo WhatsApp: assim não depende do e-mail do Supabase. O login só é criado
+ * quando ela confirma nascimento e celular (D61). Um link novo cancela o anterior.
  */
 export async function gerarAcesso(id: string, _: EstadoForm): Promise<EstadoForm> {
   esquecerUsuarios(); // confere o perfil no banco, não na memória
   const eu = await exigirEquipe();
   if (!temChaveServico()) return { erro: 'Configure a SUPABASE_SERVICE_ROLE_KEY no servidor (ver README).' };
   const sb = await supabaseServidor();
-  const { data: p } = await sb.from('usuarios').select('id, email, perfil, ativo').eq('id', id).single();
+  const { data: p } = await sb.from('usuarios').select('id, email, celular, nascimento, perfil, ativo').eq('id', id).single();
   if (!p) return { erro: 'Cadastro não encontrado.' };
-  if (!p.email) return { erro: 'Cadastre o e-mail antes de gerar o acesso.' };
   if (!p.ativo) return { erro: 'Cadastro inativo.' };
   if (p.perfil !== 'aluna' && eu.perfil !== 'admin') return { erro: 'Só o admin gera acesso para a equipe.' };
+  const faltam = [!p.email && 'o e-mail', !p.nascimento && 'a data de nascimento', !p.celular && 'o celular'].filter(Boolean);
+  if (faltam.length > 0) return { erro: `Preencha e salve ${faltam.join(' e ')} antes de gerar o link.` };
 
-  const admin = supabaseAdmin();
-  let tipo: 'invite' | 'recovery' = 'invite';
-  let r = await admin.auth.admin.generateLink({ type: 'invite', email: p.email });
-  if (r.error) {
-    tipo = 'recovery';
-    r = await admin.auth.admin.generateLink({ type: 'recovery', email: p.email });
-  }
-  if (r.error || !r.data.user) return { erro: `Não consegui gerar o acesso: ${r.error?.message ?? 'sem usuário'}` };
-
-  const authId = r.data.user.id;
-  const { data: outro } = await admin
-    .from('usuarios')
-    .select('nome')
-    .eq('auth_user_id', authId)
-    .neq('id', p.id)
-    .maybeSingle();
-  if (outro) return { erro: `Este e-mail já é o login de ${outro.nome}.` };
-  const { error } = await admin.from('usuarios').update({ auth_user_id: authId }).eq('id', p.id);
-  esquecerUsuarios();
+  const codigo = novoCodigo();
+  const agora = Date.now();
+  const { error } = await supabaseAdmin().from('links_acesso').upsert({
+    usuario_id: p.id,
+    codigo_hash: resumoCodigo(codigo),
+    erros: 0,
+    criado_em: new Date(agora).toISOString(),
+    expira_em: new Date(agora + 24 * 3600_000).toISOString(),
+  });
   if (error) return { erro: mensagemErroBanco(error) };
-
-  const link = `${await origemDoSite()}/auth/confirmar?token_hash=${encodeURIComponent(r.data.properties.hashed_token)}&type=${tipo}`;
-  revalidatePath('/gestao/alunas');
   return {
-    ok: tipo === 'invite' ? 'Acesso criado. Envie o link para ela criar a senha.' : 'Ela já tinha acesso: este link é para definir uma nova senha.',
-    link,
+    ok: 'Link criado. Para entrar, ela confirma a data de nascimento e os 4 últimos números do celular.',
+    link: `${await origemDoSite()}/auth/confirmar?c=${codigo}`,
+    celular: p.celular,
   };
 }
 

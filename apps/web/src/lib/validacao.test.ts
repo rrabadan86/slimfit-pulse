@@ -40,6 +40,11 @@ describe('esquemaPessoa', () => {
     expect(esquemaPessoa.safeParse({ ...base, nascimento: '2999-01-01' }).success).toBe(false);
     expect(esquemaPessoa.safeParse({ ...base, email: 'sem-arroba' }).success).toBe(false);
   });
+  it('celular é guardado só com números', () => {
+    expect(esquemaPessoa.parse({ ...base, celular: '(62) 98888-7777' }).celular).toBe('62988887777');
+    expect(esquemaPessoa.parse({ ...base, celular: '' }).celular).toBeNull();
+    expect(esquemaPessoa.safeParse({ ...base, celular: '8888-7777' }).error?.issues[0]?.message).toMatch(/Celular inválido/);
+  });
   it('checkbox desmarcado = inativo', () => {
     expect(esquemaPessoa.parse({ nome: 'Ana Exemplo' }).ativo).toBe(false);
   });

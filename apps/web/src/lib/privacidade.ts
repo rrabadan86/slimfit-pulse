@@ -33,7 +33,7 @@ export function textoPrivacidade(d: typeof DADOS_ACADEMIA = DADOS_ACADEMIA): str
 ${v('razaoSocial')}, CNPJ ${v('cnpj')}, endereço ${v('endereco')}, é a controladora dos dados. Para falar sobre privacidade: ${v('contato')}.
 
 ## Que dados usamos
-- Cadastro: nome, e-mail, foto, data de nascimento, sexo, peso e altura.
+- Cadastro: nome, e-mail, celular, foto, data de nascimento, sexo, peso e altura.
 - Dados de saúde: frequência cardíaca durante a aula e o que calculamos com ela (zona de esforço, calorias, pontos e minutos em cada zona).
 - Participação: aulas feitas, pulseira usada, posição na turma e nos rankings.
 - Acesso: registros técnicos de login, como data, hora e endereço IP.
@@ -41,7 +41,7 @@ ${v('razaoSocial')}, CNPJ ${v('cnpj')}, endereço ${v('endereco')}, é a control
 ## Para que usamos
 - Mostrar o seu esforço na TV da sala durante a aula e avisar a professora quando ele estiver muito alto.
 - Montar o resumo da sua aula, o seu histórico e os rankings da academia.
-- Liberar e proteger o seu acesso ao aplicativo.
+- Liberar e proteger o seu acesso ao aplicativo. O celular serve para enviar o seu link de acesso pelo WhatsApp e, com a data de nascimento, confirmar que é você.
 Os batimentos só são usados com a sua autorização, dada no termo que aparece no aplicativo ou assinada em papel. Para menores de 18 anos, quem assina é a pessoa responsável.
 
 ## Entrar com o Google

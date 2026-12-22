@@ -546,3 +546,11 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - A equipe continua entrando na gestão e tem "Meu treino" no menu, que abre o mesmo app da aluna, com "← Gestão" no topo. O termo vale igual.
 - Continuam só para o perfil aluna: a exclusão automática 30 dias depois de inativar e a ligação do Google a um cadastro sem login.
 - TV 0.9.1: a lista de "Adicionar aluna" inclui a equipe que treina.
+
+### D61. Link de acesso com confirmação
+- Problema visto em produção: quem abrisse o link entrava na conta. Agora o link pede a data de nascimento e os 4 últimos números do celular
+  (`usuarios.celular`, novo no cadastro), sem mostrar o nome nem dizer qual dado errou. Cinco erros bloqueiam o link.
+- O link leva um código nosso; `links_acesso` guarda só o resumo dele, um por pessoa, por 24 horas. O token do Supabase nasce e é gasto no
+  servidor, depois da conferência: não circula, então não há como pular a etapa. O login também só é criado nessa hora.
+- Vale para aluna, professora e admin. Sem e-mail, nascimento ou celular no cadastro, a gestão não gera o link.
+- Limite conhecido: não protege contra quem sabe os dois dados. Entrar com o Google é mais seguro e continua sendo o caminho preferido.

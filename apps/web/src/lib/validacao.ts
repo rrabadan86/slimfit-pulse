@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { normalizarCelular } from './celular';
 
 /**
  * Validações dos formulários da gestão. Espelham as restrições do banco
@@ -29,6 +30,9 @@ const marcado = z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.
 export const esquemaPessoa = z.object({
   nome: z.string().trim().min(2, 'Informe o nome completo').max(120),
   email: opcional(z.string().trim().toLowerCase().email('E-mail inválido')),
+  celular: opcional(
+    z.string().transform((v, ctx) => normalizarCelular(v) ?? (ctx.addIssue({ code: 'custom', message: 'Celular inválido: use DDD e número, como (62) 98888-7777' }), z.NEVER)),
+  ),
   perfil: z.enum(PERFIS).default('aluna'),
   nascimento: opcional(nascimento),
   sexo: opcional(z.enum(['F', 'M'], { message: 'Escolha o sexo' })),

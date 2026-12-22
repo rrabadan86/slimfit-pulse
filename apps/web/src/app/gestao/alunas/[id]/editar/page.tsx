@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { fcMaxPorIdade, idadeEm } from '@slimfit/shared';
 import { FormAcao } from '@/components/formulario';
+import { formatarCelular } from '@/lib/celular';
 import { Avatar, Campo, Cartao, Selo, Titulo, classeArquivo, classeCampo, Voltar } from '@/components/ui';
 import { exigirEquipe } from '@/lib/gestao';
 import { temChaveServico } from '@/lib/supabase/admin';
@@ -28,7 +29,7 @@ export default async function EditarCadastro({
     ? { data: null }
     : await sb
         .from('usuarios')
-        .select('id, nome, email, perfil, treina, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde')
+        .select('id, nome, email, celular, perfil, treina, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde')
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
@@ -57,6 +58,9 @@ export default async function EditarCadastro({
               </div>
               <Campo rotulo="E-mail" dica="É o login dela no app.">
                 <input name="email" type="email" defaultValue={p?.email ?? ''} className={classeCampo} />
+              </Campo>
+              <Campo rotulo="Celular" dica="Com DDD. Recebe o link de acesso pelo WhatsApp e confirma que é ela.">
+                <input name="celular" type="tel" placeholder="(62) 90000-0000" defaultValue={p?.celular ? formatarCelular(p.celular) : ''} className={classeCampo} />
               </Campo>
               {eu.perfil === 'admin' ? (
                 <Campo rotulo="Perfil">
@@ -102,6 +106,11 @@ export default async function EditarCadastro({
                 <input name="ativo" type="checkbox" defaultChecked={p?.ativo ?? true} className="size-4 accent-rosa" />
                 Cadastro ativo
               </label>
+              {(nova || p?.perfil === 'aluna') && (
+                <p className="-mt-2 text-xs text-suave sm:col-span-2">
+                  Desmarque quando ela sair da academia. Os dados são apagados 30 dias depois; reativar antes cancela.
+                </p>
+              )}
               {eu.perfil === 'admin' && (
                 <label className="flex items-start gap-2 text-sm font-semibold sm:col-span-2">
                   <input name="treina" type="checkbox" defaultChecked={p?.treina ?? true} className="mt-0.5 size-4 shrink-0 accent-rosa" />
@@ -110,11 +119,6 @@ export default async function EditarCadastro({
                     <span className="block text-xs font-normal text-suave">Vale para professora e admin: entra nas turmas, no ranking e tem histórico. Aluna sempre faz.</span>
                   </span>
                 </label>
-              )}
-              {(nova || p?.perfil === 'aluna') && (
-                <p className="-mt-2 text-xs text-suave sm:col-span-2">
-                  Desmarque quando ela sair da academia. Os dados são apagados 30 dias depois; reativar antes cancela.
-                </p>
               )}
             </fieldset>
             {!nova && p!.fc_max && <p className="text-sm text-suave">FC máxima em uso: <strong className="text-texto">{p!.fc_max} bpm</strong></p>}
@@ -140,8 +144,8 @@ export default async function EditarCadastro({
               </h2>
               <p className="mb-4 text-sm text-suave">
                 {p!.auth_user_id
-                  ? 'Se ela esqueceu a senha, gere um link novo para definir outra.'
-                  : 'Gera um link para ela criar a senha. Você manda pelo WhatsApp.'}
+                  ? 'Se ela esqueceu a senha, gere um link para definir outra.'
+                  : 'Se ela tem Gmail, basta entrar com o Google: não precisa de link. Senão, gere um link e mande pelo WhatsApp.'}
               </p>
               {!temChaveServico() ? (
                 <p className="text-sm text-yellow-300">Falta configurar a SUPABASE_SERVICE_ROLE_KEY no servidor.</p>

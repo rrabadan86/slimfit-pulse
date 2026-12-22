@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { usuarioAtual, type UsuarioAtual } from './supabase/server';
 
 /** Estado devolvido pelas server actions dos formulários. */
-export type EstadoForm = { erro?: string; ok?: string; link?: string } | undefined;
+export type EstadoForm = { erro?: string; ok?: string; link?: string; celular?: string } | undefined;
 
 /** Garante admin ou coach (a RLS no banco continua sendo a proteção real). */
 export async function exigirEquipe(): Promise<UsuarioAtual> {
