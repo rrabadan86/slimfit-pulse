@@ -1,5 +1,6 @@
 package br.com.slimfit.pulse.aula
 
+import br.com.slimfit.pulse.tela.LayoutTv
 import br.com.slimfit.pulse.dominio.FiltroBatimentos
 import br.com.slimfit.pulse.dominio.Fisiologia
 import br.com.slimfit.pulse.dominio.ParametrosLimpeza
@@ -78,8 +79,9 @@ data class EstadoCard(
     /** Acima de 95% da FC máx por mais de 2 min: card marcado para a professora. */
     val alerta: Boolean,
     val ficha: FichaCard = FichaCard(),
+    /** "Ana", ou "Ana P." quando há outra Ana na turma (D44). */
+    val primeiroNome: String = nome.trim().substringBefore(' '),
 ) {
-    val primeiroNome: String get() = nome.trim().substringBefore(' ')
     val iniciais: String get() = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
     val minutosAlvo: Int get() = segundosAlvo / 60
     val bateriaBaixa: Boolean get() = (bateriaPct ?: 100) <= 20
@@ -252,7 +254,7 @@ class AulaAoVivo(
             fase = fase,
             tipo = tipo,
             decorridoMs = decorrido,
-            cards = comPosicao(participantes.map { card(porSensor.getValue(it.sensor), agoraMs) }),
+            cards = comPosicao(comNomeCurto(participantes.map { card(porSensor.getValue(it.sensor), agoraMs) })),
             pulseirasSemAluna = avulsas.keys.sorted(),
             perguntarFinalizar = fase == FaseAula.AO_VIVO && decorrido > (duracaoPrevistaMin + 10) * 60_000L,
         )
@@ -299,6 +301,11 @@ class AulaAoVivo(
             a.pontos += (z?.let { tipo.pontosPorMinuto[it] } ?: 0.0) / 60
             a.calorias += Fisiologia.kcalPorMinutoKeytel(bpm, a.p.perfil) / 60
         }
+    }
+
+    private fun comNomeCurto(cards: List<EstadoCard>): List<EstadoCard> {
+        val curtos = LayoutTv.nomesCurtos(cards.map { it.nome })
+        return cards.mapIndexed { i, c -> c.copy(primeiroNome = curtos[i]) }
     }
 
     private fun card(a: Acumulado, agoraMs: Long): EstadoCard {

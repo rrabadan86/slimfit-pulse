@@ -60,6 +60,8 @@ import kotlin.math.roundToInt
  */
 const val LARGURA_BASE_CARD = 404f
 const val ALTURA_BASE_CARD = 187f
+/** Na grade de 4 colunas o card é mais estreito: base menor = letras maiores. */
+const val LARGURA_BASE_COMPACTO = 340f
 
 /**
  * Card de uma aluna (SPEC → Telas → Aula ao vivo): inteiro na cor da zona, com
@@ -79,6 +81,8 @@ fun CardAluna(
     aoTocar: (() -> Unit)? = null,
     aoTrocarPulseira: (() -> Unit)? = null,
     aoTirarDaAula: (() -> Unit)? = null,
+    /** Grade de 4 colunas (10+ alunas): letras maiores e zona em duas linhas (D44). */
+    compacto: Boolean = false,
 ) {
     // Vira em duas metades: gira até 90°, troca o conteúdo e termina o giro (D38).
     val giro = remember { Animatable(0f) }
@@ -104,13 +108,13 @@ fun CardAluna(
         when (visivel) {
             1 -> VersoAluna(card, Modifier.fillMaxSize())
             2 -> VersoPulseira(card, aoTrocarPulseira, aoTirarDaAula, Modifier.fillMaxSize())
-            else -> FrenteCard(card, zonaAlvo, Modifier.fillMaxSize())
+            else -> FrenteCard(card, zonaAlvo, compacto, Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier) {
+private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, modifier: Modifier) {
     val zona = card.zona
     // Com batimento mas abaixo de 50% da FC máx (repouso) não há zona: cinza-escuro, não "sem sinal".
     val repouso = zona == null && card.bpm != null
@@ -127,7 +131,7 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier) {
     val fundo = if (z5) lerp(corSuave, Cores.Z5Pulso, pulso) else corSuave
     val forma = RoundedCornerShape(18.dp)
 
-    EscalaPorEspaco(LARGURA_BASE_CARD, ALTURA_BASE_CARD, modifier) {
+    EscalaPorEspaco(if (compacto) LARGURA_BASE_COMPACTO else LARGURA_BASE_CARD, ALTURA_BASE_CARD, modifier) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -138,10 +142,10 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier) {
                 .then(if (card.alerta) Modifier.border(6.dp, Cores.Alerta, forma) else Modifier),
         ) {
             Column(Modifier.fillMaxSize()) {
-                FaixaSuperior(card, if (repouso) Cores.SemSinal else base)
+                FaixaSuperior(card, if (repouso) Cores.SemSinal else base, compacto = compacto)
                 when {
-                    zona != null -> CorpoAoVivo(card, zona, zonaAlvo)
-                    repouso -> CorpoRepouso(card, zonaAlvo)
+                    zona != null -> CorpoAoVivo(card, zona, zonaAlvo, compacto)
+                    repouso -> CorpoRepouso(card, zonaAlvo, compacto)
                     else -> CorpoSemSinal(card)
                 }
             }
@@ -150,7 +154,7 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, modifier: Modifier) {
 }
 
 @Composable
-private fun FaixaSuperior(card: EstadoCard, corZona: Color, etiqueta: String? = null, corEtiqueta: Color = Cores.Rosa) {
+private fun FaixaSuperior(card: EstadoCard, corZona: Color, etiqueta: String? = null, corEtiqueta: Color = Cores.Rosa, compacto: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().height(46.dp).background(if (card.alerta) Color(0xFF7F1D1D) else Cores.FaixaCard)
             .padding(horizontal = 12.dp),
@@ -164,7 +168,7 @@ private fun FaixaSuperior(card: EstadoCard, corZona: Color, etiqueta: String? = 
         )
         if (card.alerta) {
             Text(
-                "ATENÇÃO >95%", color = Cores.Alerta, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                if (compacto) "⚠ >95%" else "ATENÇÃO >95%", color = Cores.Alerta, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
             )
         }
         if (etiqueta != null) {
@@ -180,7 +184,7 @@ private fun FaixaSuperior(card: EstadoCard, corZona: Color, etiqueta: String? = 
 }
 
 @Composable
-private fun CorpoAoVivo(card: EstadoCard, zona: Zona, zonaAlvo: Zona) {
+private fun CorpoAoVivo(card: EstadoCard, zona: Zona, zonaAlvo: Zona, compacto: Boolean) {
     val tinta = Cores.Fundo
     Row(
         Modifier.fillMaxSize().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
@@ -188,26 +192,34 @@ private fun CorpoAoVivo(card: EstadoCard, zona: Zona, zonaAlvo: Zona) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            LinhaZona(zona, tinta)
+            if (compacto) {
+                Text("ZONA ${zona.numero}", color = tinta, fontSize = 34.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(zona.rotulo, color = tinta, fontSize = 16.sp, lineHeight = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            } else {
+                LinhaZona(zona, tinta)
+            }
             val seta = when (card.tendencia) {
                 Tendencia.SUBINDO -> "↑ subindo"
                 Tendencia.DESCENDO -> "↓ descendo"
                 Tendencia.ESTAVEL -> "→ estável"
             }
-            Text("${card.bpm} bpm  $seta", color = tinta, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text("${card.bpm} bpm  ${if (compacto) seta.take(1) else seta}", color = tinta, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
-                "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min na zona-alvo",
-                color = tinta, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                linhaTotais(card, compacto),
+                color = tinta, fontSize = if (compacto) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
-            MiniGrafico(card.historicoPct, tinta)
+            if (!compacto) MiniGrafico(card.historicoPct, tinta)
         }
-        MedidorFc(card.pctFcMax, zonaAlvo)
+        MedidorFc(card.pctFcMax, zonaAlvo, if (compacto) 104.dp else 112.dp)
     }
 }
 
+private fun linhaTotais(card: EstadoCard, compacto: Boolean) =
+    "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min ${if (compacto) "no alvo" else "na zona-alvo"}"
+
 /** Pulseira mandando batimento, mas abaixo de 50% da FC máx (aquecendo ou parada). */
 @Composable
-private fun CorpoRepouso(card: EstadoCard, zonaAlvo: Zona) {
+private fun CorpoRepouso(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean) {
     Row(
         Modifier.fillMaxSize().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -215,14 +227,14 @@ private fun CorpoRepouso(card: EstadoCard, zonaAlvo: Zona) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("REPOUSO", color = Cores.Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Text("${card.bpm} bpm · abaixo de 50%", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(if (compacto) "${card.bpm} bpm" else "${card.bpm} bpm · abaixo de 50%", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(
-                "${LayoutTv.kcal(card.calorias)} · ${card.minutosAlvo} min na zona-alvo",
-                color = Cores.TextoSuave, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                linhaTotais(card, compacto),
+                color = Cores.TextoSuave, fontSize = if (compacto) 15.sp else 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             MiniGrafico(card.historicoPct, Cores.Texto)
         }
-        MedidorFc(card.pctFcMax, zonaAlvo, corTinta = Cores.Texto)
+        MedidorFc(card.pctFcMax, zonaAlvo, if (compacto) 104.dp else 112.dp, corTinta = Cores.Texto)
     }
 }
 

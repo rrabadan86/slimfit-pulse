@@ -66,7 +66,7 @@ fun MedidorFc(pct: Double?, zonaAlvo: Zona, tamanho: Dp = 112.dp, corTinta: Colo
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(rotulo, color = corTinta, fontSize = 30.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
+            Text(rotulo, color = corTinta, fontSize = (tamanho.value * 0.23f).sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp)
             Text("FC MÁX", color = corTinta, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }

@@ -23,4 +23,21 @@ class LayoutTest {
         assertEquals(0.6f, LayoutTv.fracaoMedidor(80.0), 1e-6f)
         assertEquals(1f, LayoutTv.fracaoMedidor(112.0))
     }
+
+    @Test
+    fun `nomes curtos so ganham inicial quando repetem`() {
+        assertEquals(
+            listOf("Ana P.", "Bruna", "Ana C.", "Maria"),
+            LayoutTv.nomesCurtos(listOf("Ana Paula Souza", "Bruna Lima", "ana de Castro".replaceFirstChar { it.uppercase() }, "Maria")),
+        )
+        assertEquals(listOf("Ana Souza", "Ana Reis"), LayoutTv.nomesCurtos(listOf("Ana Paula Souza", "Ana Priscila Reis")))
+        assertEquals(listOf("Ana", "Ana"), LayoutTv.nomesCurtos(listOf("Ana", "Ana")))
+    }
+
+    @Test
+    fun `pulseiras livres em faixas`() {
+        assertEquals("41–43 · 47", LayoutTv.faixas(listOf(47, 42, 41, 43)))
+        assertEquals("40 · 41 · 50", LayoutTv.faixas(listOf(40, 41, 50)))
+        assertEquals("", LayoutTv.faixas(emptyList()))
+    }
 }

@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items as itensLista
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.tela.LayoutTv
 
 // ------------------------------------------------------------------ modelos de tela
 
@@ -241,7 +243,7 @@ private fun CampoTv(
 }
 
 @Composable
-private fun CartaoAlunaPre(a: AlunaPreAula, aoClicar: (() -> Unit)? = null) {
+private fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, aoClicar: (() -> Unit)? = null) {
     val interacao = remember { MutableInteractionSource() }
     val focado by interacao.collectIsFocusedAsState()
     Row(
@@ -250,23 +252,22 @@ private fun CartaoAlunaPre(a: AlunaPreAula, aoClicar: (() -> Unit)? = null) {
             .then(if (aoClicar != null) Modifier.clickable(interactionSource = interacao, indication = null, onClick = aoClicar) else Modifier)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AvatarTv(a.nome, a.fotoUrl, 44.dp)
+        AvatarTv(a.nome, a.fotoUrl, 38.dp)
         Column(Modifier.weight(1f)) {
-            Text(a.nome.substringBefore(' '), color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(nomeCurto, color = Cores.Texto, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 when {
                     a.semId -> "sem ID Bluetooth"
-                    a.comSinal -> "ligada"
-                    else -> "aguardando pulseira"
+                    a.comSinal -> "● ligada"
+                    else -> "sem sinal ainda"
                 },
                 color = when { a.semId -> Cores.Alerta; a.comSinal -> Cores.Ok; else -> Cores.TextoSuave },
                 fontSize = 13.sp, maxLines = 1,
             )
         }
         Text("#${a.numero}", color = Cores.Texto, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-        Box(Modifier.size(10.dp).background(if (a.comSinal) Cores.Ok else Cores.Apagado, CircleShape))
     }
 }
 
@@ -557,7 +558,7 @@ fun TelaPreAula(
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ui.titulo != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Alunas na aula", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         Text("${ui.alunas.size} de ${ui.vagas}", color = Cores.TextoSuave, fontSize = 17.sp)
                     }
@@ -569,14 +570,15 @@ fun TelaPreAula(
                             )
                         }
                     } else {
+                        val curtos = LayoutTv.nomesCurtos(ui.alunas.map { it.nome })
                         LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(ui.alunas, key = { it.numero }) { a -> CartaoAlunaPre(a, aoTocarAluna?.let { f -> { f(a) } }) }
+                            itemsIndexed(ui.alunas, key = { _, a -> a.numero }) { i, a -> CartaoAlunaPre(a, curtos[i], aoTocarAluna?.let { f -> { f(a) } }) }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text("Pulseiras livres", color = Cores.TextoSuave, fontSize = 13.sp)
-                            Text(if (ui.pulseirasLivres.isEmpty()) "—" else ui.pulseirasLivres.joinToString("  "), color = Cores.Texto, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (ui.pulseirasLivres.isEmpty()) "—" else LayoutTv.faixas(ui.pulseirasLivres), color = Cores.Texto, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (ui.podeAdicionar) BotaoTv("+ Adicionar aluna", aoAdicionar)
                         if (ui.podeIniciar) {
@@ -590,7 +592,7 @@ fun TelaPreAula(
                 }
                 ColunaDia("Próximas", ui.proximas, "Última aula do dia", Modifier.width(210.dp).fillMaxHeight())
             }
-            Text(ui.rodape, color = Cores.Apagado, fontSize = 13.sp)
+            Text(ui.rodape, color = Cores.TextoSuave, fontSize = 13.sp)
         }
     }
 }
@@ -599,7 +601,7 @@ fun TelaPreAula(
 private fun ColunaDia(titulo: String, aulas: List<AulaDoDia>, vazio: String, modifier: Modifier, aoTocar: ((AulaDoDia) -> Unit)? = null) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(titulo, color = Cores.TextoSuave, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        if (aulas.isEmpty()) Text(vazio, color = Cores.Apagado, fontSize = 14.sp)
+        if (aulas.isEmpty()) Text(vazio, color = Cores.TextoSuave, fontSize = 14.sp)
         aulas.forEach { a -> CartaoAulaDia(a, if (a.passada && a.feita && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null) }
     }
 }
@@ -619,15 +621,14 @@ private fun CartaoAulaDia(a: AulaDoDia, aoClicar: (() -> Unit)? = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(a.hora, color = if (apagado) Cores.TextoSuave else Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             if (a.passada && a.feita) Text("✓ feita", color = Cores.Ok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            else if (a.passada) Text("não aconteceu", color = Cores.Apagado, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            else a.zona?.let { z -> Box(Modifier.size(12.dp).background(Cores.zona(z), CircleShape)) }
+            else if (!a.passada) a.zona?.let { z -> Box(Modifier.size(12.dp).background(Cores.zona(z), CircleShape)) }
         }
         Text(a.tipo, color = Cores.TextoSuave, fontSize = 15.sp, maxLines = 1)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("${a.alunas}/${a.vagas}", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text("alunas", color = Cores.TextoSuave, fontSize = 13.sp)
         }
-        Text(a.detalhe, color = if (a.passada) Cores.TextoSuave else Cores.Alerta, fontSize = 13.sp)
+        Text(if (a.passada && !a.feita) "não aconteceu" else a.detalhe, color = if (a.passada) Cores.TextoSuave else Cores.Alerta, fontSize = 13.sp)
         if (aoClicar != null) Text(if (a.reabrivel) "ver resultado · retomar" else "ver resultado ›", color = Cores.Rosa, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

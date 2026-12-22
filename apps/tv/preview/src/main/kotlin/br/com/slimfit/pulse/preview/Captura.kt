@@ -49,8 +49,9 @@ fun main(args: Array<String>) {
 
     fun salvarTela(nome: String, largura: Int = 1280, altura: Int = 720, densidade: Float = 1f, quadroMs: Long = 0, tela: @Composable () -> Unit) {
         val cena = ImageComposeScene(largura, altura, Density(densidade)) { tela() }
-        cena.render(0)
-        val imagem = cena.render(quadroMs * 1_000_000)
+        // Alguns quadros antes: textos que se ajustam à largura só desenham depois de medir.
+        for (i in 0L..4L) cena.render(i)
+        val imagem = cena.render(quadroMs * 1_000_000 + 5)
         File(pasta, "$nome.png").writeBytes(imagem.encodeToData(EncodedImageFormat.PNG)!!.bytes)
         cena.close()
         println("salvo ${File(pasta, "$nome.png")}")
@@ -65,6 +66,19 @@ fun main(args: Array<String>) {
     salvar("04-ao-vivo-1080p", rodar(19 * 60, iniciar = true), 1920, 1080, 1.5f)
     salvar("05-ao-vivo-4-alunas", rodar(6 * 60, iniciar = true, participantes = 4))
     salvar("05b-ao-vivo-1-aluna", rodar(6 * 60, iniciar = true, participantes = 1))
+    // Turma cheia de aula avulsa: 12 cards, nomes repetidos, alerta e avisos.
+    rodar(8 * 60 + 14, iniciar = true).let { e ->
+        val nomes = listOf("Ana P.", "Maximiliana", "Ana C.", "Fernanda")
+        val c12 = (e.cards + e.cards.take(3)).mapIndexed { i, c -> c.copy(numeroPulseira = 40 + i, primeiroNome = nomes[i % 4], alerta = i % 5 == 2) }
+        val repouso = c12[11].copy(bpm = 82, pctFcMax = 44.0, zona = null, naZonaAlvo = false)
+        val semSinal = c12[10].copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0)
+        salvarTela("05d-ao-vivo-12-alunas") {
+            TelaAulaAoVivo(
+                e.copy(cards = c12.take(10) + semSinal + repouso, pulseirasSemAluna = listOf(52)), "Circuito avulsa · 09:30", {}, {}, {},
+                aoAdicionar = {}, aviso = "Sem internet · 864 batimentos guardados na TV",
+            )
+        }
+    }
     // Pulseira com sinal, mas aluna parada (abaixo de 50% da FC máx).
     rodar(6 * 60, iniciar = true, participantes = 4).let { e ->
         salvar("05c-ao-vivo-repouso", e.copy(cards = e.cards.mapIndexed { i, c -> if (i == 0) c.copy(bpm = 82, pctFcMax = 44.0, zona = null, naZonaAlvo = false) else c }))

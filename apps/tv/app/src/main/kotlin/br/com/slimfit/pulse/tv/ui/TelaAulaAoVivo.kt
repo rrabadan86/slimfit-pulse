@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.slimfit.pulse.aula.EstadoAula
@@ -104,11 +105,11 @@ private fun Cabecalho(
     Row(
         Modifier.fillMaxWidth().height(50.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.weight(0.46f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(titulo, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(titulo, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
             Modifier.background(Cores.zona(alvo), RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -119,9 +120,9 @@ private fun Cabecalho(
             )
         }
         Row(
-            Modifier.weight(1f),
+            Modifier.weight(0.54f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.End),
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End),
         ) {
             if (aoAdicionar != null && estado.fase != FaseAula.FINALIZADA) BotaoTv("+ Aluna", aoAdicionar)
             Text(LayoutTv.cronometro(estado.decorridoMs), color = Cores.Texto, fontSize = 36.sp, fontWeight = FontWeight.Bold)
@@ -178,6 +179,7 @@ private fun GradeCards(
                         CardAluna(
                             card, estado.tipo.zonaAlvo, Modifier.weight(1f).fillMaxHeight(),
                             lado = lado,
+                            compacto = colunas >= 4,
                             aoTocar = { virado = proximoLado(lado).takeIf { it != 0 }?.let { n to it } },
                             aoTrocarPulseira = aoTrocarPulseira?.let { f -> { virado = null; f(n) } },
                             aoTirarDaAula = aoTirarDaAula?.let { f -> { virado = null; f(n) } },
