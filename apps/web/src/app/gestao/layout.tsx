@@ -16,7 +16,7 @@ const SECOES_ADMIN = [
 
 export default async function LayoutGestao({ children }: { children: React.ReactNode }) {
   const u = await exigirEquipe();
-  const secoes = u.perfil === 'admin' ? [...SECOES, ...SECOES_ADMIN] : SECOES;
+  const secoes = [...SECOES, ...(u.perfil === 'admin' ? SECOES_ADMIN : []), ...(u.treina ? [{ href: '/aluna', rotulo: 'Meu treino' }] : [])];
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
       <BarraNavegacao />

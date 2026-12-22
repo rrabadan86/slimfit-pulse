@@ -36,12 +36,12 @@ export async function middleware(req: NextRequest) {
   if (sub && decidirAcesso(caminho, 'admin').tipo !== 'livre') {
     // Guardado por alguns minutos e dividido com as páginas (D49).
     u = await lembrarUsuario(sub, async () => {
-      const { data: d } = await sb.from('usuarios').select('id, academia_id, perfil, nome, foto_url').eq('auth_user_id', sub).maybeSingle();
+      const { data: d } = await sb.from('usuarios').select('id, academia_id, perfil, treina, nome, foto_url').eq('auth_user_id', sub).maybeSingle();
       return d as UsuarioAtual | null;
     });
   }
 
-  const acesso = decidirAcesso(caminho, u?.perfil ?? null);
+  const acesso = decidirAcesso(caminho, u?.perfil ?? null, u?.treina);
   if (acesso.tipo === 'login') {
     const destino = req.nextUrl.clone();
     destino.pathname = '/login';

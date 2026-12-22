@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { esquecerUsuarios, lembrarUsuario, type UsuarioAtual } from './memoria';
 
-const ana: UsuarioAtual = { id: '1', academia_id: 'a', perfil: 'aluna', nome: 'Ana Exemplo', foto_url: null };
+const ana: UsuarioAtual = { id: '1', academia_id: 'a', perfil: 'aluna', treina: true, nome: 'Ana Exemplo', foto_url: null };
 
 describe('cadastro guardado no servidor', () => {
   beforeEach(esquecerUsuarios);

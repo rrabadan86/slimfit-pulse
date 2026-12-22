@@ -14,7 +14,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
   const eu = await exigirEquipe();
   const r = esquemaPessoa.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: primeiroErro(r.error) };
-  const dados = { ...r.data, perfil: eu.perfil === 'admin' ? r.data.perfil : 'aluna' };
+  const dados = { ...r.data, perfil: eu.perfil === 'admin' ? r.data.perfil : 'aluna', treina: eu.perfil === 'admin' ? r.data.treina : true };
   const sb = await supabaseServidor();
 
   if (!id) {

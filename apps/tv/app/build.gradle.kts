@@ -24,8 +24,8 @@ android {
         applicationId = "br.com.slimfit.pulse.tv"
         minSdk = 24 // D9: confirmar a versão do Android da TV box Intelbras
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.9.0"
+        versionCode = 20
+        versionName = "0.9.1"
         buildConfigField("String", "SUPABASE_URL", "\"${local("slimfit.supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CHAVE", "\"${local("slimfit.supabase.chave")}\"")
     }

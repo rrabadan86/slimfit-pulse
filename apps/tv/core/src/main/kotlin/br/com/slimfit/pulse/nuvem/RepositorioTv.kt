@@ -179,8 +179,9 @@ class RepositorioTv(private val c: ClienteSupabase) {
 
     suspend fun baixarApk(url: String, destino: java.io.File, progresso: (Long, Long) -> Unit) = c.baixarPara(url, destino, progresso)
 
+    /** Quem pode entrar na aula: alunas e a equipe que treina (D60). */
     suspend fun alunasAtivas(): List<AlunaNuvem> =
-        c.selecionar("usuarios?select=id,nome,foto_url&perfil=eq.aluna&ativo=eq.true&order=nome").map {
+        c.selecionar("usuarios?select=id,nome,foto_url&treina=is.true&ativo=eq.true&order=nome").map {
             val o = it.obj
             AlunaNuvem(o.texto("id")!!, o.texto("nome") ?: "", o.texto("foto_url"))
         }

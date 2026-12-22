@@ -53,15 +53,15 @@ export default async function PerfilAluna({
       .eq('aulas.status', 'finalizada');
 
   const [{ data: p }, resumos, daSemana, historico, termos] = await Promise.all([
-    sb.from('usuarios').select('nome, perfil, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde').eq('id', id).maybeSingle(),
+    sb.from('usuarios').select('nome, treina, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde').eq('id', id).maybeSingle(),
     sb.rpc('gestao_resumo_aluna', { p_usuario: id, p_periodo: periodo }),
     feitas().gte('aulas.data', semana).lt('aulas.data', somarDias(semana, 7)),
     feitas().order('aulas(inicio_previsto)', { ascending: false }).limit(ver),
     sb.rpc('gestao_termos', { p_usuario: id }),
   ]);
   if (!p) notFound();
-  // Professora e admin não treinam por aqui: só têm cadastro.
-  if (p.perfil !== 'aluna') redirect(`/gestao/alunas/${id}/editar`);
+  // Da equipe, só quem faz aula tem histórico (D60).
+  if (!p.treina) redirect(`/gestao/alunas/${id}/editar`);
 
   const r = (resumos.data as Resumo[] | null)?.[0];
   const dias = diasDaSemana(

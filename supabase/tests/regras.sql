@@ -264,8 +264,19 @@ select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg
   'manutenção', 'pulseira em manutenção recusada');
 select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Daniela Reis Exemplo'), pg_temp.pu(45))$$,
   'não encontrada', 'pulseira arquivada recusada');
+reset role;
+update public.usuarios set treina = false where nome in ('Professora Exemplo', 'Carla Souza Exemplo');
+select pg_temp.ok((select treina from public.usuarios where nome = 'Carla Souza Exemplo'), 'aluna sempre faz aula');
+set local role authenticated;
 select pg_temp.falha($$select public.equipe_vincular((select b from t_aulas), pg_temp.al('Professora Exemplo'), pg_temp.pu(44))$$,
-  'aluna não encontrada', 'só alunas entram na aula');
+  'aluna não encontrada', 'da equipe, quem não faz aula não entra');
+reset role;
+update public.usuarios set treina = true where nome = 'Professora Exemplo';
+set local role authenticated;
+select pg_temp.ok((select count(*) from public.equipe_vincular((select b from t_aulas), pg_temp.al('Professora Exemplo'), pg_temp.pu(44))) = 1,
+  'professora que faz aula entra com pulseira');
+select pg_temp.ok((select count(*) = 1 from public.gestao_termos(pg_temp.al('Professora Exemplo'))), 'professora que treina também responde ao termo');
+select pg_temp.ok(public.equipe_desvincular((select b from t_aulas), pg_temp.al('Professora Exemplo')), 'e sai da aula');
 select public.equipe_vincular((select b from t_aulas), pg_temp.al('Carla Souza Exemplo'), pg_temp.pu(44));
 select pg_temp.ok((select count(*) = 1 and min(pulseira_id::text) = pg_temp.pu(44)::text from public.participacoes
   where aula_id = (select b from t_aulas) and usuario_id = pg_temp.al('Carla Souza Exemplo')), 'vincular de novo troca a pulseira');
@@ -680,7 +691,17 @@ select pg_temp.ok((select foto_url is not null from public.usuarios where id = :
 select pg_temp.falha(format($$select public.aluna_trocar_foto(%L)$$, :'ana_ac' || '/' || gen_random_uuid() || '-1.jpg'), 'foto inválida', 'não aponta para a foto de outra');
 select pg_temp.falha(format($$select public.aluna_trocar_foto(%L)$$, :'ana_ac' || '/' || :'ana_id' || '-1.jpg/../x'), 'foto inválida', 'caminho estranho não passa');
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
-select pg_temp.falha($$select public.aluna_salvar_perfil('Prof', 165, 60)$$, 'só a aluna', 'equipe não usa a edição da aluna');
+reset role;
+update public.usuarios set treina = false where nome = 'Professora Exemplo';
+set local role authenticated;
+select pg_temp.falha($$select public.aluna_salvar_perfil('Prof', 165, 60)$$, 'só a aluna', 'equipe que não treina não usa a edição da aluna');
+reset role;
+update public.usuarios set treina = true where nome = 'Professora Exemplo';
+set local role authenticated;
+do $$ declare n text := (select nome from public.usuarios where id = app.usuario_atual_id()); begin
+  perform public.aluna_salvar_perfil(n, 165, 60, '1990-01-01');
+end $$;
+select pg_temp.ok((select peso_kg = 60 and perfil = 'coach' from public.usuarios where id = app.usuario_atual_id()), 'professora que treina edita os próprios dados, sem mudar de perfil');
 
 -- Dados que faltam (D54).
 reset role;

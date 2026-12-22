@@ -539,3 +539,10 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - **TV 0.9.0:** teclado de letras na própria tela, para o controle remoto, no lugar do filtro pela inicial. Letras que não levam a ninguém ficam apagadas.
 - Com mais de 8 alunas, a TV abre com o foco na primeira letra; com menos, na primeira aluna. Quem pede o foco é o próprio botão ao ser montado
   (`Modifier.primeiroFoco`), nas duas telas de "Adicionar aluna". `EscolherAlunaTest` percorre as telas só com setas e OK.
+
+### D60. Professora também faz aula
+- Pedido do Rodrigo. Quem pode usar pulseira, entrar no ranking e ter histórico passa a ser `usuarios.treina` ("Faz aula com pulseira" no cadastro),
+  e não o perfil. Aluna sempre; professora vem marcada; admin que já existia, só se marcar; o login da TV fica de fora para não aparecer nas listas.
+- A equipe continua entrando na gestão e tem "Meu treino" no menu, que abre o mesmo app da aluna, com "← Gestão" no topo. O termo vale igual.
+- Continuam só para o perfil aluna: a exclusão automática 30 dias depois de inativar e a ligação do Google a um cadastro sem login.
+- TV 0.9.1: a lista de "Adicionar aluna" inclui a equipe que treina.

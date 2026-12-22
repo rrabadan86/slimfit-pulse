@@ -10,6 +10,8 @@ export interface UsuarioAtual {
   id: string;
   academia_id: string;
   perfil: Perfil;
+  /** Faz aula com pulseira (D60): aluna sempre; equipe, quando marcado. */
+  treina: boolean;
   nome: string;
   foto_url: string | null;
 }

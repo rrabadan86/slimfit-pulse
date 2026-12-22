@@ -24,6 +24,8 @@ const nascimento = data.refine((d) => {
 
 export const PERFIS = ['aluna', 'coach', 'admin'] as const;
 
+const marcado = z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.boolean());
+
 export const esquemaPessoa = z.object({
   nome: z.string().trim().min(2, 'Informe o nome completo').max(120),
   email: opcional(z.string().trim().toLowerCase().email('E-mail inválido')),
@@ -34,7 +36,8 @@ export const esquemaPessoa = z.object({
   altura_cm: opcional(numero(100, 250, 'Altura')),
   fc_max_manual: opcional(numero(100, 240, 'FC máxima')),
   evo_id: opcional(z.string().trim().max(40)),
-  ativo: z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.boolean()),
+  ativo: marcado,
+  treina: marcado,
 });
 export type Pessoa = z.infer<typeof esquemaPessoa>;
 

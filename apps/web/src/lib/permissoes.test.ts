@@ -21,6 +21,8 @@ describe('decidirAcesso', () => {
   });
   it('app da aluna é só da aluna', () => {
     expect(decidirAcesso('/aluna', 'aluna')).toEqual({ tipo: 'permitido' });
-    expect(decidirAcesso('/aluna', 'coach')).toEqual({ tipo: 'negado', destino: '/gestao' });
+    expect(decidirAcesso('/aluna/historico', 'coach', true)).toEqual({ tipo: 'permitido' });
+    expect(decidirAcesso('/aluna', 'coach', false)).toEqual({ tipo: 'negado', destino: '/gestao' });
+    expect(decidirAcesso('/gestao', 'coach', false)).toEqual({ tipo: 'permitido' });
   });
 });

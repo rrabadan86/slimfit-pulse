@@ -38,7 +38,7 @@ export const usuarioAtual = cache(async (): Promise<UsuarioAtual | null> => {
   return lembrarUsuario(sub, async () => {
     const { data } = await sb
       .from('usuarios')
-      .select('id, academia_id, perfil, nome, foto_url')
+      .select('id, academia_id, perfil, treina, nome, foto_url')
       .eq('auth_user_id', sub)
       .maybeSingle();
     return data as UsuarioAtual | null;

@@ -28,18 +28,18 @@ export default async function EditarCadastro({
     ? { data: null }
     : await sb
         .from('usuarios')
-        .select('id, nome, email, perfil, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde')
+        .select('id, nome, email, perfil, treina, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde')
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
-  const termo = p?.perfil === 'aluna' ? (((await sb.rpc('gestao_termos', { p_usuario: id })).data as TermoAluna[] | null)?.[0] ?? null) : null;
+  const termo = p?.treina ? (((await sb.rpc('gestao_termos', { p_usuario: id })).data as TermoAluna[] | null)?.[0] ?? null) : null;
   const fotos = await urlsDasFotos([p?.foto_url ?? null]);
   const podeEditar = nova || eu.perfil === 'admin' || p?.perfil === 'aluna';
   const fcIdade = p?.nascimento ? fcMaxPorIdade(idadeEm(p.nascimento, new Date())) : null;
 
   return (
     <>
-      {p?.perfil === 'aluna' ? <Voltar href={`/gestao/alunas/${id}`}>Perfil</Voltar> : <Voltar href="/gestao/alunas">Alunas</Voltar>}
+      {p?.treina ? <Voltar href={`/gestao/alunas/${id}`}>Perfil</Voltar> : <Voltar href="/gestao/alunas">Alunas</Voltar>}
       <Titulo>{nova ? 'Nova aluna' : p!.nome}</Titulo>
       {!nova && <p className="-mt-4 mb-6 text-sm text-suave">Editar cadastro</p>}
       {criada && <p className="mb-4 rounded-xl bg-green-500/15 p-3 text-sm text-green-300">Cadastro criado. Agora você pode enviar a foto e gerar o acesso ao app.</p>}
@@ -102,6 +102,15 @@ export default async function EditarCadastro({
                 <input name="ativo" type="checkbox" defaultChecked={p?.ativo ?? true} className="size-4 accent-rosa" />
                 Cadastro ativo
               </label>
+              {eu.perfil === 'admin' && (
+                <label className="flex items-start gap-2 text-sm font-semibold sm:col-span-2">
+                  <input name="treina" type="checkbox" defaultChecked={p?.treina ?? true} className="mt-0.5 size-4 shrink-0 accent-rosa" />
+                  <span>
+                    Faz aula com pulseira
+                    <span className="block text-xs font-normal text-suave">Vale para professora e admin: entra nas turmas, no ranking e tem histórico. Aluna sempre faz.</span>
+                  </span>
+                </label>
+              )}
               {(nova || p?.perfil === 'aluna') && (
                 <p className="-mt-2 text-xs text-suave sm:col-span-2">
                   Desmarque quando ela sair da academia. Os dados são apagados 30 dias depois; reativar antes cancela.

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BarraNavegacao } from '@/components/barraNavegacao';
 import { usuarioAtual } from '@/lib/supabase/server';
@@ -13,7 +14,14 @@ export default async function LayoutAluna({ children }: { children: React.ReactN
       <BarraNavegacao />
       <header className="mb-5 flex h-9 items-center justify-between">
         <p className="text-2xl font-extrabold tracking-tight text-rosa">slimfit</p>
-        <FotoTopo u={u} />
+        <div className="flex items-center gap-4">
+          {u.perfil !== 'aluna' && (
+            <Link href="/gestao" className="flex min-h-11 items-center text-sm font-semibold text-suave">
+              ← Gestão
+            </Link>
+          )}
+          <FotoTopo u={u} />
+        </div>
       </header>
       <main className="flex flex-1 flex-col gap-5">{children}</main>
       <MenuAluna />

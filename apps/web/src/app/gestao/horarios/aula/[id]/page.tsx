@@ -52,7 +52,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
       .from('participacoes')
       .select('id, usuario_id, pontos, calorias, min_alvo, posicao, usuarios(nome, foto_url), pulseiras(id, numero)')
       .eq('aula_id', id),
-    sb.from('usuarios').select('id, nome').eq('perfil', 'aluna').eq('ativo', true).order('nome'),
+    sb.from('usuarios').select('id, nome').eq('treina', true).eq('ativo', true).order('nome'),
     sb.from('pulseiras').select('id, numero').eq('status', 'ativa').is('arquivada_em', null).order('numero'),
   ]);
   const lista = ((parts ?? []) as unknown as Part[]).sort((x, y) =>

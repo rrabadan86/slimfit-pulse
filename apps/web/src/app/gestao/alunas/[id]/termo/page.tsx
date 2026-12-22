@@ -11,7 +11,7 @@ export default async function TermoPapel({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const sb = await supabaseServidor();
   const [{ data: p }, { data: t }] = await Promise.all([
-    sb.from('usuarios').select('nome').eq('id', id).eq('perfil', 'aluna').maybeSingle(),
+    sb.from('usuarios').select('nome').eq('id', id).eq('treina', true).maybeSingle(),
     sb.from('termos').select('versao, resumo, texto').order('versao', { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (!p || !t) notFound();
