@@ -143,7 +143,7 @@ fun main(args: Array<String>) {
         TelaConfiguracao(
             ConfiguracaoUi(
                 conectadaComo = "tv.sala@exemplo.com · TV da sala",
-                receptores = listOf(OpcaoReceptor("r1", "TV box da sala", "Sala principal")),
+                receptores = listOf(OpcaoReceptor("r1", "TV box da sala", "Sala principal"), OpcaoReceptor("r2", "TV da recepção", "Sala principal", espelho = true)),
                 receptorAtual = "r1", versao = "SlimFit Pulse 0.8.0",
             ),
             { _, _ -> }, {}, {}, {}, {}, {}, pronta = true, aoProcurarAtualizacao = {},
@@ -162,6 +162,19 @@ fun main(args: Array<String>) {
         hora = "06:49",
     )
     salvarTela("11-pre-aula") { TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro"), {}, {}, {}) }
+    // TV espelho (D64): sem botões; sem contato, os batimentos somem e o aviso aparece.
+    salvarTela("30-espelho-inicio") {
+        TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro", alunas = preAula.alunas.map { it.copy(comSinal = null) }, semAluna = emptyList(), podeIniciar = false, podeAdicionar = false, espelho = true), {}, {}, {})
+    }
+    salvarTela("31-espelho-ao-vivo") { TelaAulaAoVivo(rodar(8 * 60 + 14, iniciar = true), "SlimFit · 09:30", {}, {}, {}, somenteVer = true) }
+    salvarTela("32-espelho-sem-contato") {
+        val parado = br.com.slimfit.pulse.nuvem.AcompanhaEspelho().run {
+            val quadro = br.com.slimfit.pulse.nuvem.QuadroEspelho("SlimFit · 09:30", rodar(8 * 60 + 14, iniciar = true))
+            recebeu(br.com.slimfit.pulse.nuvem.RetratoEspelho(quadro, 0), 0)
+            exibir(20_000)!!
+        }
+        TelaAulaAoVivo(parado.quadro.estado, parado.quadro.titulo, {}, {}, {}, aviso = parado.aviso, somenteVer = true)
+    }
     salvarTela("12-pre-aula-vazia") {
         TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", podeAvulsa = true), {}, {}, {})
     }

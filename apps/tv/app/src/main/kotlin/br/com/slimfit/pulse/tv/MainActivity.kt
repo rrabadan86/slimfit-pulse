@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         // A TV procura as pulseiras desde o começo: pede permissão e Bluetooth ligado.
-        resolverBluetooth()
+        if (!vm.espelho.value) resolverBluetooth()
     }
 
     @Composable
@@ -98,17 +98,19 @@ class MainActivity : ComponentActivity() {
                 )
             }
             Tela.Configuracao -> {
+                val espelho by vm.espelho.collectAsStateWithLifecycle()
                 val ui by vm.configuracao.collectAsStateWithLifecycle()
                 val atualizacao by vm.atualizacao.collectAsStateWithLifecycle()
                 TelaConfiguracao(
                     ui = ui,
                     aoEntrar = vm::entrar,
-                    aoEscolherReceptor = vm::escolherReceptor,
+                    aoEscolherReceptor = { vm.escolherReceptor(it); if (!vm.espelho.value) resolverBluetooth() },
                     aoSair = vm::sair,
                     aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
                     aoSimulador = vm::abrirAulaSimulada,
                     aoAbrirMenu = ::abrirMenu,
                     pronta = vm.podeVoltar,
+                    espelho = espelho,
                     situacaoAtualizacao = when (val a = atualizacao) {
                         is EstadoAtualizacao.Pronta -> "Versão ${a.versao} pronta para instalar" + (a.notas?.let { ": $it" } ?: "")
                         is EstadoAtualizacao.Baixando -> "Baixando a versão ${a.versao}… ${a.pct}%"
@@ -259,6 +261,12 @@ class MainActivity : ComponentActivity() {
                     dicaSemAluna = "adicione a aluna",
                     aoReabrir = if (estado.fase == FaseAula.FINALIZADA && vm.podeReabrirAulaAberta()) vm::abrirReabrirAulaAberta else null,
                 )
+            }
+            Tela.Espelho -> {
+                val aula by vm.aulaEspelhada.collectAsStateWithLifecycle()
+                aula?.let {
+                    TelaAulaAoVivo(it.quadro.estado, it.quadro.titulo, {}, {}, {}, aviso = it.aviso, somenteVer = true)
+                }
             }
             is Tela.Aula -> {
                 val estado by tela.controlador.estado.collectAsStateWithLifecycle()

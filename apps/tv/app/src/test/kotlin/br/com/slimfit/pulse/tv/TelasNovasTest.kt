@@ -1,9 +1,11 @@
 package br.com.slimfit.pulse.tv
 
 import androidx.compose.runtime.mutableStateOf
+import br.com.slimfit.pulse.aula.AulaAoVivo
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.simulacao.DemoSimulacao
 import br.com.slimfit.pulse.tela.CartaoPulseira
 import br.com.slimfit.pulse.tela.CartaoPulseira.Situacao
 import br.com.slimfit.pulse.tv.ui.AlunaPreAula
@@ -11,6 +13,7 @@ import br.com.slimfit.pulse.tv.ui.AulaDoDia
 import br.com.slimfit.pulse.tv.ui.ItemMenu
 import br.com.slimfit.pulse.tv.ui.LinhaResultadoUi
 import br.com.slimfit.pulse.tv.ui.PreAulaUi
+import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaPulseiras
 import br.com.slimfit.pulse.tv.ui.TelaResultadoAula
@@ -151,5 +154,35 @@ class TelasNovasTest : ControleRemoto() {
         assertEquals(emptyList<String>(), feitos)
         teclar(DIREITA, OK)
         assertEquals(listOf("voltar"), feitos)
+    }
+
+    @Test
+    fun `espelho - no inicio so o menu, sem Pulseiras`() {
+        mostrar {
+            TelaPreAula(PreAulaUi(titulo = "SlimFit · 18:15", espelho = true), { feitos += "iniciar" }, { feitos += "adicionar" }, { feitos += "menu $it" })
+        }
+        teclar(DIREITA, OK, ESQUERDA, BAIXO, OK)
+        assertEquals(listOf("menu CONFIGURACOES"), feitos)
+    }
+
+    // Sem cards: o coração deles pulsa sem parar, e o Android simulado espera toda animação terminar.
+    private fun aulaSemCards(somenteVer: Boolean) {
+        val aula = AulaAoVivo(DemoSimulacao.tipoSlimFit, emptyList(), emptyMap()).apply { iniciar(0) }
+        mostrar {
+            TelaAulaAoVivo(aula.estado(60_000), "SlimFit · 18:15", {}, { feitos += "finalizar" }, {}, aoAdicionar = { feitos += "adicionar" }, somenteVer = somenteVer)
+        }
+        teclar(OK, DIREITA, OK, ESQUERDA, OK)
+    }
+
+    @Test
+    fun `espelho - na aula nenhuma tecla faz nada`() {
+        aulaSemCards(somenteVer = true)
+        assertEquals(emptyList<String>(), feitos)
+    }
+
+    @Test
+    fun `principal - as mesmas teclas chegam aos botoes`() {
+        aulaSemCards(somenteVer = false)
+        assertEquals(listOf("finalizar", "adicionar"), feitos)
     }
 }

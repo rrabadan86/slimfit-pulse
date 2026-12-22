@@ -251,6 +251,10 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 Sem a mesma chave o Android recusa a atualização. A primeira troca, da build debug 0.3.x para a
 0.4.0, exige desinstalar o app uma vez e entrar de novo com o login da TV (D29).
 
+**Segunda TV (espelho, D64):** cadastre em Gestão → Configurações → App da TV → **+ Cadastrar TV**, como espelho da sala da aula.
+Na TV nova, instale o mesmo APK, entre com o login da TV e escolha o nome dela em Configurações → Qual TV é esta. As duas TVs
+precisam da versão 0.11.0 ou mais nova e de internet. Nunca escolha a principal em dois aparelhos.
+
 Voltar (controle remoto) retorna à tela anterior. Os receptores ANT+ ainda são stubs documentados
 em `apps/tv/core/src/main/kotlin/br/com/slimfit/pulse/receiver/Stubs.kt`. Decisões: D11, D26 a D31
 em `docs/DECISOES.md`.

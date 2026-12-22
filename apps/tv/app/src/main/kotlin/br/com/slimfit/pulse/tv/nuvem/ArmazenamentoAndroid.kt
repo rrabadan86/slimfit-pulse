@@ -83,5 +83,10 @@ class ConfigTv(context: Context) {
         get() = prefs.getString("receptor_nome", null)
         set(v) { prefs.edit().putString("receptor_nome", v).apply() }
 
+    /** Esta TV só mostra a aula da principal da sala (D64). */
+    var espelho: Boolean
+        get() = prefs.getBoolean("espelho", false)
+        set(v) { prefs.edit().putBoolean("espelho", v).apply() }
+
     fun limpar() = prefs.edit().clear().apply()
 }

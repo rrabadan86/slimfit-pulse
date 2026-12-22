@@ -60,7 +60,7 @@ import br.com.slimfit.pulse.tela.LayoutTv
 // ------------------------------------------------------------------ modelos de tela
 
 /** Receptor (TV) que pode ser escolhido na configuração. */
-data class OpcaoReceptor(val id: String, val nome: String, val sala: String)
+data class OpcaoReceptor(val id: String, val nome: String, val sala: String, val espelho: Boolean = false)
 
 data class ConfiguracaoUi(
     val servidorConfigurado: Boolean = true,
@@ -77,8 +77,8 @@ data class AlunaPreAula(
     val numero: Int,
     val nome: String,
     val fotoUrl: String?,
-    /** A pulseira dela está mandando batimento agora. */
-    val comSinal: Boolean,
+    /** A pulseira dela está mandando batimento agora; null na TV espelho, que não ouve as pulseiras. */
+    val comSinal: Boolean?,
     /** A pulseira não tem ID Bluetooth cadastrado: nunca vai aparecer. */
     val semId: Boolean,
     val usuarioId: String = "",
@@ -110,6 +110,8 @@ data class PreAulaUi(
     val aEnviar: Int = 0,
     /** Todas as aulas de hoje na sala, em ordem de horário. */
     val dia: List<AulaDoDia> = emptyList(),
+    /** TV espelho (D64): só mostra, sem botões nem Pulseiras no menu. */
+    val espelho: Boolean = false,
 )
 
 data class OpcaoAluna(val id: String, val nome: String, val fotoUrl: String?)
@@ -168,12 +170,14 @@ fun TelaConfiguracao(
     /** Versão nova já baixada (D29). */
     aoAtualizar: (() -> Unit)? = null,
     aoProcurarAtualizacao: (() -> Unit)? = null,
+    /** Esta TV é espelho (D64): sem Bluetooth, sem Pulseiras nem testes. */
+    espelho: Boolean = false,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
     val foco = remember { FocusRequester() }
     val focoMenu = remember { FocusRequester() }
-    MolduraTv(ItemMenu.CONFIGURACOES, aoAbrirMenu, if (pronta) ItemMenu.entries else ItemMenu.entries - ItemMenu.INICIO, focoAtual = focoMenu) {
+    MolduraTv(ItemMenu.CONFIGURACOES, aoAbrirMenu, itensDoMenu(pronta, espelho), focoAtual = focoMenu) {
         // Sem login, começa no e-mail; já conectada, no menu.
         LaunchedEffect(ui.conectadaComo == null) { runCatching { if (ui.conectadaComo == null) foco.requestFocus() else focoMenu.requestFocus() } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -211,13 +215,13 @@ fun TelaConfiguracao(
                     } else {
                         ui.receptores.forEach { r ->
                             val atual = r.id == ui.receptorAtual
-                            BotaoTv((if (atual) "✓  " else "") + "${r.nome} · ${r.sala}", { aoEscolherReceptor(r.id) }, Modifier.fillMaxWidth(), destaque = atual)
+                            BotaoTv((if (atual) "✓  " else "") + "${r.nome} · ${r.sala}" + if (r.espelho) " · espelho" else "", { aoEscolherReceptor(r.id) }, Modifier.fillMaxWidth(), destaque = atual)
                         }
-                        if (ui.receptorAtual != null) Text("Pronto: a TV já mostra a aula da vez desta sala.", color = Cores.Ok, fontSize = 15.sp)
+                        if (ui.receptorAtual != null) Text(if (espelho) "Pronto: esta TV mostra a aula da TV principal da sala." else "Pronto: a TV já mostra a aula da vez desta sala.", color = Cores.Ok, fontSize = 15.sp)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("Ferramentas", color = Cores.TextoSuave, fontSize = 15.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (!espelho) Text("Ferramentas", color = Cores.TextoSuave, fontSize = 15.sp)
+                    if (!espelho) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BotaoTv("Aula de teste", aoTesteSinal)
                         BotaoTv("Simulador", aoSimulador)
                     }
@@ -277,10 +281,11 @@ internal fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, altura: Float, a
             Text(
                 when {
                     a.semId -> "sem sensor"
+                    a.comSinal == null -> "na aula"
                     a.comSinal -> "● ligada"
                     else -> "sem sinal"
                 },
-                color = if (a.comSinal && !a.semId) Cores.Ok else Cores.Alerta,
+                color = if (a.semId) Cores.Alerta else when (a.comSinal) { null -> Cores.TextoSuave; true -> Cores.Ok; false -> Cores.Alerta },
                 fontSize = (16 * f).sp, maxLines = 1,
             )
         }

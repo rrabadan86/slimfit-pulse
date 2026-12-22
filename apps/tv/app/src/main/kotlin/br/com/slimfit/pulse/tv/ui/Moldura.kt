@@ -50,6 +50,10 @@ enum class ItemMenu(val rotulo: String, internal val desenho: String) {
     CONFIGURACOES("Configurações", "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"),
 }
 
+/** Sem login ou sala ainda não há Início; a TV espelho não ouve pulseiras (D64). */
+fun itensDoMenu(pronta: Boolean, espelho: Boolean): List<ItemMenu> =
+    ItemMenu.entries.filter { (pronta || it != ItemMenu.INICIO) && (!espelho || it != ItemMenu.PULSEIRAS) }
+
 private val MENU_ABERTO = 220.dp
 private val MENU_FECHADO = 76.dp
 

@@ -8,10 +8,12 @@ import br.com.slimfit.pulse.aula.ControladorAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.aula.Participante
 import br.com.slimfit.pulse.dominio.PerfilFisiologico
+import br.com.slimfit.pulse.nuvem.AcompanhaEspelho
 import br.com.slimfit.pulse.nuvem.AulaDaVez
 import br.com.slimfit.pulse.nuvem.ClienteSupabase
 import br.com.slimfit.pulse.nuvem.DadosAula
 import br.com.slimfit.pulse.nuvem.ErroSupabase
+import br.com.slimfit.pulse.nuvem.EspelhoJson
 import br.com.slimfit.pulse.nuvem.EstadoVez
 import br.com.slimfit.pulse.nuvem.FilaOffline
 import br.com.slimfit.pulse.nuvem.NaoConectada
@@ -92,6 +94,8 @@ sealed interface Tela {
     data class ReabrirAula(val aulaId: String, val titulo: String) : Tela
     /** Aula real, com as alunas do banco. */
     data class AulaReal(val sessao: SessaoAula, val titulo: String) : Tela
+    /** TV espelho (D64): a aula da TV principal, só para ver. */
+    data object Espelho : Tela
     /** Aula de teste (simulador ou só pulseiras reais, sem banco). */
     data class Aula(val comPulseira: Boolean, val controlador: ControladorAula) : Tela
 }
@@ -120,6 +124,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Totais das alunas da aula ao vivo, gravados a cada 10 s (D27). */
     private val totais = FilaEmArquivo(app, "totais_aula.json")
     private val config = ConfigTv(app)
+    private val _espelho = MutableStateFlow(config.espelho)
+    /** Esta TV só mostra a aula da principal da sala (D64): sem Bluetooth e sem gravar nada. */
+    val espelho: StateFlow<Boolean> = _espelho.asStateFlow()
+    private val acompanha = AcompanhaEspelho()
+    private val _aulaEspelhada = MutableStateFlow<AcompanhaEspelho.Exibicao?>(null)
+    val aulaEspelhada: StateFlow<AcompanhaEspelho.Exibicao?> = _aulaEspelhada.asStateFlow()
+    private var buscaBle: Job? = null
     val fotos: CarregadorFotos? = cliente?.let { CarregadorFotos(it, viewModelScope) }
     val versao = "SlimFit Pulse ${BuildConfig.VERSION_NAME}"
 
@@ -266,7 +277,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val lista = r.receptores()
                 _config.value = _config.value.copy(
                     conectadaComo = cliente?.sessao?.email + (p?.let { " · ${it.nome}" } ?: ""),
-                    receptores = lista.map { OpcaoReceptor(it.id, it.nome, it.salaNome) },
+                    receptores = lista.map { OpcaoReceptor(it.id, it.nome, it.salaNome, it.espelho) },
                     receptorAtual = config.receptorId,
                     carregando = false, erro = null,
                 )
@@ -307,7 +318,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 guardarReceptores(lista)
                 _config.value = _config.value.copy(
                     conectadaComo = "${c.sessao?.email} · ${p.nome}",
-                    receptores = lista.map { OpcaoReceptor(it.id, it.nome, it.salaNome) },
+                    receptores = lista.map { OpcaoReceptor(it.id, it.nome, it.salaNome, it.espelho) },
                     receptorAtual = config.receptorId?.takeIf { id -> lista.any { it.id == id } },
                     carregando = false,
                 )
@@ -325,20 +336,69 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun escolherReceptor(id: String) {
         val rec = receptoresConhecidos.firstOrNull { it.id == id } ?: return
+        // Dois aparelhos como a mesma TV principal disputariam as pulseiras: avisa antes; tocar de novo confirma.
+        val ligadaEmOutro = !rec.espelho && rec.id != config.receptorId && rec.ultimaSyncMs?.let { agora() - it < 90_000 } == true
+        if (ligadaEmOutro && confirmarReceptor != id) {
+            confirmarReceptor = id
+            _config.value = _config.value.copy(
+                erro = "A ${rec.nome} parece estar ligada em outro aparelho. Para uma segunda TV, cadastre uma espelho na gestão (App da TV). Se for trocar o aparelho, toque de novo.",
+            )
+            return
+        }
+        confirmarReceptor = null
+        _config.value = _config.value.copy(receptorAtual = rec.id, erro = null)
+        usarReceptor(rec)
+        _tela.value = Tela.PreAula
+    }
+
+    private var confirmarReceptor: String? = null
+
+    private fun usarReceptor(rec: Receptor) {
         config.receptorId = rec.id
         config.salaId = rec.salaId
         config.receptorNome = rec.nome
-        _config.value = _config.value.copy(receptorAtual = rec.id)
+        config.espelho = rec.espelho
+        _espelho.value = rec.espelho
         _dados.value = null
         _vez.value = null
+        acompanha.recebeu(null, relogioMs())
+        _aulaEspelhada.value = null
+        ligarBuscaBle()
         iniciarSincronia()
-        _tela.value = Tela.PreAula
+    }
+
+    /** A espelho não ouve as pulseiras: quem fala com elas é a principal. */
+    private fun ligarBuscaBle() {
+        if (_espelho.value) { buscaBle?.cancel(); buscaBle = null }
+        else if (buscaBle == null) buscaBle = viewModelScope.launch { leiturasBle.collect { } }
+    }
+
+    /** A gestão mudou o nome, a sala ou o modo desta TV, ou a excluiu: acompanha fora da aula. */
+    private suspend fun conferirReceptor() {
+        val lista = naNuvem { it.receptores() }?.takeIf { it.isNotEmpty() } ?: return
+        guardarReceptores(lista)
+        if (sessao != null || _tela.value != Tela.PreAula) return
+        val rec = lista.firstOrNull { it.id == config.receptorId }
+        if (rec == null) {
+            sincronia?.cancel()
+            config.limpar()
+            _espelho.value = false
+            ligarBuscaBle()
+            abrirConfiguracao()
+        } else if (rec.salaId != config.salaId || rec.espelho != config.espelho) {
+            usarReceptor(rec)
+        } else {
+            config.receptorNome = rec.nome
+        }
     }
 
     fun sair() {
         sincronia?.cancel()
         cliente?.sair()
         config.limpar()
+        _espelho.value = false
+        _aulaEspelhada.value = null
+        ligarBuscaBle()
         _dados.value = null
         _vez.value = null
         _pulseiras.value = emptyList()
@@ -358,8 +418,91 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             launch { while (isActive) { enviarFila(); delay(10_000) } }
             launch { delay(5_000); while (isActive) { enviarSinal(); delay(30_000) } }
             launch { delay(30_000); while (isActive) { verificarAtualizacao(); delay(60 * 60_000L) } }
+            if (_espelho.value) {
+                launch { while (isActive) { lerEspelho(); delay(if (_aulaEspelhada.value != null) 2_000 else 5_000) } }
+                launch { while (isActive) { mostrarEspelho(); delay(500) } }
+            } else {
+                launch { publicarParaEspelhos() }
+            }
+            // Por último: se o cadastro mudou, ele reinicia esta sincronia.
+            launch { while (isActive) { delay(120_000); conferirReceptor() } }
         }
     }
+
+    // =========================================================== TV espelho (D64)
+
+    /** Principal: com uma aula real na tela e uma espelho ligada na sala, publica a aula a cada 2 s. Sem espelho, só pergunta. */
+    private suspend fun publicarParaEspelhos() {
+        val receptor = config.receptorId ?: return
+        var haEspelho = false
+        // Pode ter sobrado um retrato de quando a TV desligou no meio da aula.
+        var limpar = true
+        while (true) {
+            val s = sessao
+            val e = s?.estado?.value?.takeIf { it.fase != FaseAula.AGUARDANDO }
+            if (e == null) {
+                haEspelho = false
+                if (limpar) limpar = naNuvem { it.publicarEspelho(receptor, null) } == null
+                delay(if (limpar) 5_000 else 1_000)
+            } else if (!haEspelho) {
+                haEspelho = naNuvem { it.publicarEspelho(receptor, null) } == true
+                if (!haEspelho) esperarOuTrocar(s, 15_000)
+            } else {
+                val retrato = EspelhoJson.escrever(aulaAberta?.let(::tituloDe) ?: "", e)
+                limpar = true
+                // null = falhou (sem internet): continua tentando.
+                if (naNuvem { it.publicarEspelho(receptor, retrato) } == false) haEspelho = false
+                delay(2_000)
+            }
+        }
+    }
+
+    /** Espera [ms], ou menos se a aula aberta mudar. */
+    private suspend fun esperarOuTrocar(s: SessaoAula, ms: Long) {
+        val fim = relogioMs() + ms
+        while (relogioMs() < fim && sessao === s) delay(500)
+    }
+
+    private suspend fun lerEspelho() {
+        val r = repo ?: return
+        val receptor = config.receptorId ?: return
+        try {
+            val retrato = r.lerEspelho(receptor)
+            online = true
+            // Antes de mostrar: o pódio usa as fotos do momento em que abre.
+            retrato?.let { assinarFotos(it.quadro.estado.cards.mapNotNull { c -> c.fotoUrl }) }
+            acompanha.recebeu(retrato, relogioMs())
+        } catch (e: SemConexao) {
+            online = false
+            acompanha.falhou()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Recusa do servidor ou resposta estranha: o retrato envelhece e a tela avisa sozinha.
+        }
+    }
+
+    private fun mostrarEspelho() {
+        val x = acompanha.exibir(relogioMs())?.let { x ->
+            val e = x.quadro.estado
+            x.copy(quadro = x.quadro.copy(estado = e.copy(cards = e.cards.map { it.copy(fotoUrl = urlDe(it.fotoUrl)) })))
+        }
+        val tinha = _aulaEspelhada.value != null
+        when {
+            x != null -> {
+                _aulaEspelhada.value = x
+                if (_tela.value == Tela.PreAula || _tela.value is Tela.ResultadoAula) _tela.value = Tela.Espelho
+            }
+            tinha -> {
+                if (_tela.value == Tela.Espelho) _tela.value = Tela.PreAula
+                _aulaEspelhada.value = null
+                viewModelScope.launch { atualizarAula(); atualizarDia() }
+            }
+        }
+    }
+
+    /** Não muda quando o relógio da TV é acertado. */
+    private fun relogioMs() = System.nanoTime() / 1_000_000
 
     private fun agora() = System.currentTimeMillis()
 
@@ -409,14 +552,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val s = sessao
         if (s != null && s.aulaId == d.id && s.estado.value.fase != FaseAula.FINALIZADA) {
             sincronizarMotor(s, d)
-        } else if (d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && !fila.temFinalizar(d.id) && _tela.value == Tela.PreAula && s == null) {
+        } else if (!_espelho.value && d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && !fila.temFinalizar(d.id) && _tela.value == Tela.PreAula && s == null) {
             abrirAulaReal(d) // a TV ligou no meio da aula: retoma
         }
     }
 
     private suspend fun verificarAtualizacao() {
         val a = atualizador ?: return
-        if (sessao != null) return // nunca durante a aula
+        if (sessao != null || _aulaEspelhada.value != null) return // nunca durante a aula
         naNuvem { a.verificar { _atualizacao.value = it } }
     }
 
@@ -465,7 +608,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** No horário previsto, com internet e sem outra aula em andamento na sala. */
     private fun podeReabrir(aulaId: String, inicioMs: Long, duracaoMin: Int): Boolean =
-        repo != null && online && agora() <= inicioMs + duracaoMin * 60_000L &&
+        repo != null && !_espelho.value && online && agora() <= inicioMs + duracaoMin * 60_000L &&
             _dia.value.none { it.status == StatusAula.EM_ANDAMENTO && it.id != aulaId } &&
             _vez.value?.let { it.estado == EstadoVez.EM_ANDAMENTO && it.aulaId != aulaId } != true
 
@@ -603,7 +746,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Botão "Aula avulsa": com internet, TV configurada e nenhuma aula aberta ou em andamento na sala. */
-    private fun podeCriarAvulsa(salaLivre: Boolean) = salaLivre && online && repo != null && config.salaId != null && sessao == null
+    private fun podeCriarAvulsa(salaLivre: Boolean) = salaLivre && !_espelho.value && online && repo != null && config.salaId != null && sessao == null
 
     private fun montarPreAula() {
         val d = _dados.value
@@ -616,6 +759,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 data = hojeTexto(), hora = hhmm(agora()), online = online, aEnviar = fila.leiturasPendentes, dia = montarDia(vez),
                 situacao = if (!jaSincronizou) "Buscando a aula da vez…" else "Nenhuma aula agendada para esta sala agora.",
                 alerta = if (!online) "Sem internet: a TV mostra a aula assim que a conexão voltar." else null,
+                espelho = _espelho.value,
                 carregando = !jaSincronizou,
                 podeAvulsa = podeCriarAvulsa(jaSincronizou),
             )
@@ -641,7 +785,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     numero = p.pulseiraNumero,
                     nome = p.nome,
                     fotoUrl = urlDe(p.fotoCaminho),
-                    comSinal = p.bleId?.let { ligadas.containsKey(chaveBle(it)) } == true,
+                    comSinal = if (_espelho.value) null else p.bleId?.let { ligadas.containsKey(chaveBle(it)) } == true,
                     semId = p.bleId == null,
                     usuarioId = p.usuarioId,
                 )
@@ -650,9 +794,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             pulseirasLivres = pulseiras.filter { it.ativa && it.numero !in naAula }.map { it.numero },
             semAluna = semAluna,
             podeAvulsa = podeCriarAvulsa(encerrada || vez.estado == EstadoVez.FECHADA),
-            podeIniciar = !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
-            podeAdicionar = !encerrada && d.status != StatusAula.FINALIZADA && online,
+            podeIniciar = !_espelho.value && !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
+            espelho = _espelho.value,
+            podeAdicionar = !_espelho.value && !encerrada && d.status != StatusAula.FINALIZADA && online,
             alerta = when {
+                _espelho.value && !online -> "Esta TV está sem internet: a aula aparece quando a conexão voltar."
+                _espelho.value && vez.estado == EstadoVez.EM_ANDAMENTO -> "Aula em andamento, mas sem contato com a TV principal. Ela aparece aqui sozinha."
                 !online -> "Sem internet: a aula funciona normalmente e os dados são enviados depois."
                 fila.ultimoErro != null -> "Um envio foi recusado pelo servidor: ${fila.ultimoErro}"
                 else -> null
@@ -1030,6 +1177,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _tela.value = if (s != null && s.aulaId == t.aulaId) Tela.AulaReal(s, t.titulo) else Tela.PreAula
             }
             is Tela.AulaReal -> if (t.sessao.estado.value.fase == FaseAula.FINALIZADA) proximaAula()
+            // Voltar durante a aula leva às Configurações; o Início devolve à aula.
+            Tela.Espelho -> abrirConfiguracao()
             Tela.PreAula -> Unit
         }
     }
@@ -1049,7 +1198,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Fica no fim da classe de propósito: o laço da tela roda já na criação, e todas as
     // propriedades acima (formatos de hora e data, mapas) precisam estar prontas antes.
     init {
-        viewModelScope.launch { leiturasBle.collect { } }
+        ligarBuscaBle()
         _tela.value = inicio()
         viewModelScope.launch {
             while (isActive) {

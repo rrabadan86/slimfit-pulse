@@ -66,7 +66,7 @@ fun TelaPreAula(
 ) {
     val foco = remember { FocusRequester() }
     val focoMenu = remember { FocusRequester() }
-    MolduraTv(ItemMenu.INICIO, aoAbrirMenu, sempreAberto = true, focoAtual = focoMenu) {
+    MolduraTv(ItemMenu.INICIO, aoAbrirMenu, itensDoMenu(pronta = true, ui.espelho), sempreAberto = true, focoAtual = focoMenu) {
         LaunchedEffect(Unit) { if (!ui.podeIniciar) runCatching { focoMenu.requestFocus() } }
         LaunchedEffect(ui.podeIniciar, ui.titulo) { if (ui.podeIniciar) runCatching { foco.requestFocus() } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -79,7 +79,7 @@ fun TelaPreAula(
                     // Com os dois botões à vista não sobra lugar ao lado do relógio.
                     if (!ui.online || atualizacao == null) Text(
                         when {
-                            ui.online -> "● online"
+                            ui.online -> if (ui.espelho) "● TV espelho" else "● online"
                             ui.aEnviar > 0 -> "● sem internet · ${ui.aEnviar} a enviar"
                             else -> "● sem internet"
                         },
@@ -125,6 +125,7 @@ private fun AulaDaVezPainel(
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     when {
+                        ui.espelho && ui.titulo != null -> "Nenhuma aluna ainda. A aula aparece aqui quando começar na TV principal."
                         ui.titulo != null -> "Nenhuma aluna ainda. Elas entram pelo app, pela gestão ou pelo botão Adicionar aluna."
                         ui.podeAvulsa -> "Quando houver aula, ela aparece aqui sozinha. Para um evento fora do horário, use Aula avulsa."
                         else -> "Quando houver aula, ela aparece aqui sozinha."
@@ -153,7 +154,7 @@ private fun AulaDaVezPainel(
             if (ui.podeAdicionar) BotaoTv("+ Adicionar aluna", aoAdicionar, Modifier.height(50.dp))
             if (ui.podeIniciar) {
                 BotaoTv("▶  Iniciar aula", aoIniciar, Modifier.width(180.dp).height(50.dp).focusRequester(foco), destaque = true)
-            } else {
+            } else if (!ui.espelho) {
                 Box(Modifier.width(180.dp).height(50.dp).background(Cores.Repouso, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Text("Iniciar aula", color = Cores.SemSinal, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }

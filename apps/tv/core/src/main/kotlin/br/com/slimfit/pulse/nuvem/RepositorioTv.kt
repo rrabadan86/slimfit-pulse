@@ -15,7 +15,16 @@ import java.time.LocalDate
 import kotlin.math.roundToInt
 
 data class PerfilTv(val id: String, val nome: String, val perfil: String, val academiaId: String)
-data class Receptor(val id: String, val nome: String, val salaId: String, val salaNome: String)
+data class Receptor(
+    val id: String,
+    val nome: String,
+    val salaId: String,
+    val salaNome: String,
+    /** Só mostra a aula da principal da sala (D64). */
+    val espelho: Boolean = false,
+    /** Último sinal de vida, pelo relógio do servidor. */
+    val ultimaSyncMs: Long? = null,
+)
 
 enum class EstadoVez { EM_ANDAMENTO, ABERTA, FECHADA }
 data class AulaDaVez(val aulaId: String, val estado: EstadoVez, val abreEmMs: Long?)
@@ -123,10 +132,24 @@ class RepositorioTv(private val c: ClienteSupabase) {
     }
 
     suspend fun receptores(): List<Receptor> =
-        c.selecionar("receptores?select=id,nome,sala_id,salas(nome)&order=nome").map {
+        c.selecionar("receptores?select=id,nome,sala_id,modo,ultima_sync,salas(nome)&order=modo.desc,nome").map {
             val o = it.obj
-            Receptor(o.texto("id")!!, o.texto("nome") ?: "TV", o.texto("sala_id")!!, o.objeto("salas")?.texto("nome") ?: "")
+            Receptor(
+                o.texto("id")!!, o.texto("nome") ?: "TV", o.texto("sala_id")!!, o.objeto("salas")?.texto("nome") ?: "",
+                espelho = o.texto("modo") == "espelho", ultimaSyncMs = o.instante("ultima_sync"),
+            )
         }
+
+    /** Principal: publica a aula para as espelhos da sala (null = nenhuma aula na tela). Devolve se há espelho ligada. */
+    suspend fun publicarEspelho(receptorId: String, dados: JsonObject?): Boolean =
+        (c.rpc("tv_espelho_publicar", buildJsonObject { put("p_receptor", receptorId); put("p_dados", dados ?: JsonNull) }) as? JsonPrimitive)?.content == "true"
+
+    /** Espelho: o retrato mais recente da aula da sala, ou null sem aula na tela da principal. */
+    suspend fun lerEspelho(receptorId: String): RetratoEspelho? {
+        val o = c.rpc("tv_espelho_ler", buildJsonObject { put("p_receptor", receptorId) }) as? JsonObject ?: return null
+        val quadro = o.objeto("dados")?.let(EspelhoJson::ler) ?: return null
+        return RetratoEspelho(quadro, o.numero("idade_ms")?.toLong() ?: 0)
+    }
 
     suspend fun aulaDaVez(salaId: String): AulaDaVez? {
         val r = c.rpc("aula_da_vez", buildJsonObject { put("p_sala", salaId) }).arr

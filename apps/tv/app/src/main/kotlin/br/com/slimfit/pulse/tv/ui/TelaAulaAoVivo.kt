@@ -62,6 +62,8 @@ fun TelaAulaAoVivo(
     /** Verso do card (D38), aula real: troca a pulseira da aluna da pulseira nº. */
     aoTrocarPulseira: ((Int) -> Unit)? = null,
     aoTirarDaAula: ((Int) -> Unit)? = null,
+    /** TV espelho (D64): a mesma aula, sem nenhum botão. */
+    somenteVer: Boolean = false,
 ) {
     var confirmando by remember { mutableStateOf(false) }
     // "Finalizar aula?" automático 10 min após o previsto; "Continuar" adia até a próxima aula.
@@ -73,11 +75,12 @@ fun TelaAulaAoVivo(
             Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar, aoAdicionar = aoAdicionar)
+            Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar, aoAdicionar = aoAdicionar, somenteVer = somenteVer)
             if (estado.pulseirasSemAluna.isNotEmpty()) AvisoPulseirasSemAluna(estado.pulseirasSemAluna, dicaSemAluna)
-            GradeCards(estado, Modifier.weight(1f), aoTrocarPulseira, aoTirarDaAula)
+            if (somenteVer && aviso != null) FaixaMensagem(aviso)
+            GradeCards(estado, Modifier.weight(1f), aoTrocarPulseira, aoTirarDaAula, somenteVer, if (!somenteVer) "Aproxime-se da TV" else if (aviso != null) "Aguardando a principal" else "Chegue perto da principal")
             Legenda(estado.tipo.zonaAlvo)
-            if (aviso != null) Text(aviso, color = Cores.Alerta, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            if (aviso != null && !somenteVer) Text(aviso, color = Cores.Alerta, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
         if (perguntar && estado.fase == FaseAula.AO_VIVO) {
             ConfirmarFinalizar(
@@ -87,7 +90,7 @@ fun TelaAulaAoVivo(
                 aoContinuar = { confirmando = false; if (estado.perguntarFinalizar) adiouPergunta = true },
             )
         }
-        if (estado.fase == FaseAula.FINALIZADA) ApresentacaoFimAula(estado, titulo, rotuloFim, aoNovaTurma, aoReabrir)
+        if (estado.fase == FaseAula.FINALIZADA) ApresentacaoFimAula(estado, titulo, rotuloFim, aoNovaTurma.takeIf { !somenteVer }, aoReabrir)
     }
 }
 
@@ -99,6 +102,7 @@ private fun Cabecalho(
     aoFinalizar: () -> Unit,
     focoInicial: Boolean,
     aoAdicionar: (() -> Unit)?,
+    somenteVer: Boolean,
 ) {
     val alvo = estado.tipo.zonaAlvo
     val foco = remember { FocusRequester() }
@@ -127,7 +131,7 @@ private fun Cabecalho(
         ) {
             if (aoAdicionar != null && estado.fase != FaseAula.FINALIZADA) BotaoTv("+ Aluna", aoAdicionar)
             Text(LayoutTv.cronometro(estado.decorridoMs), color = Cores.Texto, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-            when (estado.fase) {
+            if (!somenteVer) when (estado.fase) {
                 FaseAula.AGUARDANDO -> BotaoTv("▶  Iniciar aula", aoIniciar, Modifier.focusRequester(foco), destaque = true)
                 FaseAula.AO_VIVO -> BotaoTv("Finalizar aula", aoFinalizar, Modifier.focusRequester(foco))
                 FaseAula.FINALIZADA -> Spacer(Modifier.width(1.dp))
@@ -153,6 +157,8 @@ private fun GradeCards(
     modifier: Modifier,
     aoTrocarPulseira: ((Int) -> Unit)?,
     aoTirarDaAula: ((Int) -> Unit)?,
+    somenteVer: Boolean,
+    dicaSemSinal: String,
 ) {
     val cards = estado.cards
     // Um card virado por vez: (nº da pulseira, lado 1 ou 2). Volta para a frente sozinho em 15 s (D38).
@@ -180,7 +186,8 @@ private fun GradeCards(
                             card, estado.tipo.zonaAlvo, Modifier.weight(1f).fillMaxHeight(),
                             lado = lado,
                             compacto = colunas >= 4,
-                            aoTocar = { virado = proximoLado(lado).takeIf { it != 0 }?.let { n to it } },
+                            dicaSemSinal = dicaSemSinal,
+                            aoTocar = if (somenteVer) null else ({ virado = proximoLado(lado).takeIf { it != 0 }?.let { n to it } }),
                             aoTrocarPulseira = aoTrocarPulseira?.let { f -> { virado = null; f(n) } },
                             aoTirarDaAula = aoTirarDaAula?.let { f -> { virado = null; f(n) } },
                         )

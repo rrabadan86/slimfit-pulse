@@ -83,6 +83,8 @@ fun CardAluna(
     aoTirarDaAula: (() -> Unit)? = null,
     /** Grade de 4 colunas (10+ alunas): letras maiores e zona em duas linhas (D44). */
     compacto: Boolean = false,
+    /** Sem sinal: o que fazer. Na TV espelho não adianta chegar perto dela (D64). */
+    dicaSemSinal: String = "Aproxime-se da TV",
 ) {
     // Vira em duas metades: gira até 90°, troca o conteúdo e termina o giro (D38).
     val giro = remember { Animatable(0f) }
@@ -108,13 +110,13 @@ fun CardAluna(
         when (visivel) {
             1 -> VersoAluna(card, Modifier.fillMaxSize())
             2 -> VersoPulseira(card, aoTrocarPulseira, aoTirarDaAula, Modifier.fillMaxSize())
-            else -> FrenteCard(card, zonaAlvo, compacto, Modifier.fillMaxSize())
+            else -> FrenteCard(card, zonaAlvo, compacto, dicaSemSinal, Modifier.fillMaxSize())
         }
     }
 }
 
 @Composable
-private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, modifier: Modifier) {
+private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, dicaSemSinal: String, modifier: Modifier) {
     val zona = card.zona
     // Com batimento mas abaixo de 50% da FC máx (repouso) não há zona: cinza-escuro, não "sem sinal".
     val repouso = zona == null && card.bpm != null
@@ -146,7 +148,7 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, modi
                 when {
                     zona != null -> CorpoAoVivo(card, zona, zonaAlvo, compacto)
                     repouso -> CorpoRepouso(card, zonaAlvo, compacto)
-                    else -> CorpoSemSinal(card)
+                    else -> CorpoSemSinal(card, dicaSemSinal)
                 }
             }
         }
@@ -238,14 +240,14 @@ private fun CorpoRepouso(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean) {
 }
 
 @Composable
-private fun CorpoSemSinal(card: EstadoCard) {
+private fun CorpoSemSinal(card: EstadoCard, dica: String) {
     Row(
         Modifier.fillMaxSize().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("SEM SINAL", color = Cores.Fundo, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Text("Aproxime-se da TV", color = Cores.Fundo, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+            Text(dica, color = Cores.Fundo, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
             Text(
                 linhaTotais(card),
                 color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,

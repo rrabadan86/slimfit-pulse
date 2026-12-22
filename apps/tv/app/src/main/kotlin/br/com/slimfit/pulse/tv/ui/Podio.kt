@@ -78,7 +78,8 @@ fun ApresentacaoFimAula(
     estado: EstadoAula,
     titulo: String,
     rotuloFim: String,
-    aoProxima: () -> Unit,
+    /** null na TV espelho (D64): a apresentação anda sozinha, sem botões. */
+    aoProxima: (() -> Unit)?,
     aoReabrir: (() -> Unit)? = null,
     passoFixo: Int? = null,
 ) {
@@ -120,7 +121,7 @@ fun ApresentacaoFimAula(
         ) {
             if (passo == PassoFim.Final) {
                 if (resumo.podio.isEmpty()) BotoesFinal(rotuloFim, aoProxima, aoReabrir, aoRever = null)
-            } else if (passo != PassoFim.Cards) {
+            } else if (passo != PassoFim.Cards && aoProxima != null) {
                 val foco = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
                 BotaoTv("Pular", { indice = roteiro.indexOf(PassoFim.Final) }, Modifier.focusRequester(foco))
@@ -130,7 +131,8 @@ fun ApresentacaoFimAula(
 }
 
 @Composable
-private fun BotoesFinal(rotuloFim: String, aoProxima: () -> Unit, aoReabrir: (() -> Unit)?, aoRever: (() -> Unit)?, aoResultado: (() -> Unit)? = null) {
+private fun BotoesFinal(rotuloFim: String, aoProxima: (() -> Unit)?, aoReabrir: (() -> Unit)?, aoRever: (() -> Unit)?, aoResultado: (() -> Unit)? = null) {
+    if (aoProxima == null) return
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -572,3 +572,16 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - A aula ao vivo segue em tela cheia, sem menu. "Espelhar aula" só entra no menu quando o modo espelho existir.
 - **Foco do controle:** a prancheta monta o conteúdo depois de medir a tela, e o foco pedido fora dela se perdia. O pedido agora fica dentro,
   em todas as telas. `TelasNovasTest` percorre as telas novas só com setas e OK.
+
+### D64. TV espelho pela internet
+- Pedido do Rodrigo: a mesma aula em outra TV. Cada TV é **principal** (uma por sala, garantido no banco) ou **espelho**, em Gestão → App da TV.
+  Pela internet, e não pela rede local: funciona em qualquer rede e aproveita login, RLS e servidor que já existem.
+- A principal publica um retrato da aula a cada 2 s (`tv_espelho_publicar`), só com aula real na tela e uma espelho com sinal nos últimos 90 s.
+  Sem espelho, só pergunta a cada 15 s. A espelho lê a cada 2 s na aula e a cada 5 s fora dela (`tv_espelho_ler`). São dados, não vídeo: uns 4 KB com 9 alunas.
+- O retrato substitui o anterior e é apagado quando a aula sai da tela da principal, ou na leitura depois de 10 min sem atualização. Não leva idade,
+  recorde nem dados da pulseira. `espelhos` é fechada: só as duas funções leem e gravam, e só para a equipe da mesma academia.
+- A espelho não usa Bluetooth, não retoma nem inicia aula e não grava batimentos. Sem retrato novo por 12 s, apaga os batimentos (parados
+  pareceriam atuais), para o cronômetro e avisa; pontos e calorias ficam. A idade do retrato vem do relógio do servidor.
+- Pulseira ligada sem aluna e verso do card ficam só na principal. O simulador e a aula de teste não são espelhados.
+- Escolher uma principal que deu sinal há menos de 90 s em outro aparelho pede confirmação: duas disputariam as pulseiras.
+- "Espelhar aula" não virou item do menu (D63): a escolha é feita uma vez, em Configurações → Qual TV é esta. TV 0.11.0, migração `20261221000027`.
