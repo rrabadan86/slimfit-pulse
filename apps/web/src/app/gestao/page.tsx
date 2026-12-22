@@ -90,7 +90,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
     sb.rpc('gestao_ranking', { p_metrica: metrica, p_periodo: periodo, p_limite: 10 }),
     sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pedidos_acesso').select('id', { count: 'exact', head: true }).is('recusado_em', null),
-    sb.from('usuarios').select('id, nome, inativa_desde').is('apagada_em', null).lte('inativa_desde', limiteAviso(agora)).order('inativa_desde').limit(20),
+    sb.from('usuarios').select('id, nome, inativa_desde').lte('inativa_desde', limiteAviso(agora)).order('inativa_desde').limit(20),
   ]);
 
   const listaHoje = (aulasHoje.data ?? []) as unknown as Aula[];

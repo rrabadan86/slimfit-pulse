@@ -508,8 +508,8 @@ campo sem valor (`null`) aparece destacado na página. O prazo de 30 dias após 
 ### D55. Exclusão automática 30 dias depois da saída
 - A contagem começa quando a equipe desmarca **Cadastro ativo** (`usuarios.inativa_desde`, por gatilho; não se edita pela API). Reativar cancela.
   Vale só para alunas. Quem parou de vir mas continua ativa não é apagada.
-- Apaga aulas, batimentos, metas, dados pessoais, foto e login. Se ela aceitou o termo algum dia, ficam o nome e o histórico do termo, como prova
-  (por quanto tempo: **a definir com o advogado**); se nunca aceitou, o cadastro some. As colegas mantêm pontos e posição.
+- Apaga tudo: cadastro, aulas, batimentos, metas, foto, histórico do termo e login. As colegas mantêm pontos e posição. O nome e o aceite do termo
+  chegaram a ficar guardados como prova; o Rodrigo decidiu apagá-los no mesmo prazo (D56, migração `20261221000023`).
 - `servico_exclusoes()` roda no servidor web 1 min depois de subir e a cada 24 h (`lib/exclusaoRotina.ts`), só com a chave de serviço. Foto e login saem
   pela API do Supabase a partir de `exclusoes_restos`: o que falhar fica na lista para o dia seguinte. Quem está em aula espera.
 - Gestão: data e "Apagar agora" (só admin) no cadastro inativo, prazo na aba Inativas e aviso no Início nos últimos 7 dias.

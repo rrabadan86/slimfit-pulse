@@ -28,7 +28,7 @@ export default async function EditarCadastro({
     ? { data: null }
     : await sb
         .from('usuarios')
-        .select('id, nome, email, perfil, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde, apagada_em')
+        .select('id, nome, email, perfil, nascimento, sexo, peso_kg, altura_cm, fc_max, fc_max_manual, evo_id, ativo, auth_user_id, foto_url, inativa_desde')
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
@@ -44,7 +44,7 @@ export default async function EditarCadastro({
       {!nova && <p className="-mt-4 mb-6 text-sm text-suave">Editar cadastro</p>}
       {criada && <p className="mb-4 rounded-xl bg-green-500/15 p-3 text-sm text-green-300">Cadastro criado. Agora você pode enviar a foto e gerar o acesso ao app.</p>}
 
-      {p && <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} apagadaEm={p.apagada_em} admin={eu.perfil === 'admin'} editando />}
+      {p && <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} admin={eu.perfil === 'admin'} editando />}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Cartao>

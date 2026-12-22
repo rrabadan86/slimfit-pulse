@@ -61,7 +61,7 @@ Não vendemos os seus dados. Para o aplicativo funcionar, eles passam por servi�
 Usamos apenas os cookies necessários para manter você conectada e lembrar se você adiou o termo. Não há cookies de publicidade.
 
 ## Por quanto tempo guardamos
-Enquanto você for aluna e por ${v('prazo')} depois, ou até você pedir a exclusão. Passado esse prazo, apagamos aulas, batimentos, resultados, foto, dados pessoais e login. Se você aceitou o termo de uso dos batimentos, guardamos só o seu nome e o registro do aceite, como prova.
+Enquanto você for aluna e por ${v('prazo')} depois, ou até você pedir a exclusão. Passado esse prazo, apagamos tudo: cadastro, foto, aulas, batimentos, resultados, registro do termo e login.
 
 ## Seus direitos
 Você pode pedir para ver, corrigir ou apagar seus dados e saber com quem foram compartilhados. No Perfil do aplicativo você corrige foto, nome, altura e peso, retira a autorização dos batimentos e pede a exclusão dos dados. Também pode pedir na recepção, sem custo. Se não ficar satisfeita com a resposta, você pode procurar a Autoridade Nacional de Proteção de Dados (ANPD).

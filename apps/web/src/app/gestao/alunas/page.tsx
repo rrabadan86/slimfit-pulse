@@ -19,7 +19,6 @@ type Linha = {
   auth_user_id: string | null;
   foto_url: string | null;
   inativa_desde: string | null;
-  apagada_em: string | null;
 };
 
 export default async function Alunas({ searchParams }: { searchParams: Promise<{ q?: string; ver?: string }> }) {
@@ -28,7 +27,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
   const sb = await supabaseServidor();
   let consulta = sb
     .from('usuarios')
-    .select('id, nome, email, perfil, nascimento, fc_max, ativo, auth_user_id, foto_url, inativa_desde, apagada_em')
+    .select('id, nome, email, perfil, nascimento, fc_max, ativo, auth_user_id, foto_url, inativa_desde')
     .order('nome');
   consulta = ver === 'equipe' && eu.perfil === 'admin' ? consulta.neq('perfil', 'aluna') : consulta.eq('perfil', 'aluna');
   if (ver === 'inativas') consulta = consulta.eq('ativo', false);
@@ -95,7 +94,7 @@ export default async function Alunas({ searchParams }: { searchParams: Promise<{
                 {l.perfil !== 'aluna' && <Selo cor="rosa">{l.perfil === 'admin' ? 'admin' : 'professora'}</Selo>}
                 <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row">
                   {l.ativo && (l.auth_user_id ? <Selo cor="ok">com acesso</Selo> : <Selo>sem acesso</Selo>)}
-                  {l.apagada_em ? <Selo>dados apagados</Selo> : l.inativa_desde ? <Selo cor="alerta">apaga {quandoApaga(l.inativa_desde, hoje)}</Selo> : <SelosTermo t={termos.get(l.id)} />}
+                  {l.inativa_desde ? <Selo cor="alerta">apaga {quandoApaga(l.inativa_desde, hoje)}</Selo> : <SelosTermo t={termos.get(l.id)} />}
                 </span>
               </Link>
             </li>

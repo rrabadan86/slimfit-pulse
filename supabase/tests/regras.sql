@@ -767,8 +767,8 @@ set session_replication_role = origin;
 set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
 select pg_temp.ok((select bool_and(inativa_desde is null) from public.usuarios where ativo), 'cadastro ativo não conta prazo');
-update public.usuarios set ativo = false, inativa_desde = '2020-01-01', apagada_em = '2020-01-01' where nome like 'Saiu %' or nome like 'Em Aula%';
-select pg_temp.ok((select bool_and(inativa_desde = now() and apagada_em is null) from public.usuarios where nome like 'Saiu %'), 'desativar começa a contar, e a data não se edita');
+update public.usuarios set ativo = false, inativa_desde = '2020-01-01' where nome like 'Saiu %' or nome like 'Em Aula%';
+select pg_temp.ok((select bool_and(inativa_desde = now()) from public.usuarios where nome like 'Saiu %'), 'desativar começa a contar, e a data não se edita');
 update public.usuarios set ativo = true where nome = 'Saiu Ontem';
 select pg_temp.ok((select inativa_desde is null from public.usuarios where nome = 'Saiu Ontem'), 'reativar cancela');
 update public.usuarios set ativo = false where nome = 'Saiu Ontem';
@@ -789,11 +789,11 @@ set local role service_role;
 select pg_temp.ok(public.servico_exclusoes() = '{"apagadas": 2, "falhas": 1, "pedidos": 1}', 'no prazo, apaga as duas; quem está em aula espera');
 select pg_temp.ok((select count(*) = 3 and count(auth_user_id) = 2 and count(usuario_id) = 2 from public.exclusoes_restos), 'fotos e logins na lista do servidor');
 reset role;
-select pg_temp.ok((select count(*) = (select n - 1 from t_antes) from public.usuarios), 'só um cadastro sumiu');
+select pg_temp.ok((select count(*) = (select n - 2 from t_antes) from public.usuarios), 'só os dois cadastros sumiram');
 select pg_temp.ok(not exists (select 1 from public.usuarios where nome = 'Saiu Sem Termo'), 'sem termo aceito, some por completo');
-select pg_temp.ok((select apagada_em is not null and email is null and peso_kg is null and auth_user_id is null and fc_max is null and nascimento is null
-  and not exists (select 1 from public.participacoes p where p.usuario_id = u.id) from public.usuarios u where nome = 'Saiu Com Termo'), 'com termo aceito, fica só o nome');
-select pg_temp.ok((select array_agg(c.acao::text order by c.id) = '{aceito,dados_apagados}' from public.consentimentos c join public.usuarios u on u.id = c.usuario_id where u.nome = 'Saiu Com Termo'), '...e o histórico do termo');
+select pg_temp.ok(not exists (select 1 from public.usuarios where nome = 'Saiu Com Termo')
+  and not exists (select 1 from public.consentimentos c where not exists (select 1 from public.usuarios u where u.id = c.usuario_id))
+  and not exists (select 1 from public.leituras_fc l where l.bpm = 120 and l.ts = now()), 'com termo aceito também: nome, termo e batimentos');
 select pg_temp.ok((select count(*) = 1 from public.usuarios where nome = 'Saiu Ontem' and email is not null), '29 dias ainda não apaga');
 set local role service_role;
 select pg_temp.ok(public.servico_exclusoes() = '{"apagadas": 0, "falhas": 1, "pedidos": 0}', 'rodar de novo não repete');
@@ -804,8 +804,6 @@ select pg_temp.falha($$select public.admin_apagar_aluna((select id from public.u
 select pg_temp.falha($$select public.admin_apagar_aluna((select id from public.usuarios where auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000003'))$$, 'inativo', 'equipe não é apagada');
 select public.admin_apagar_aluna((select id from public.usuarios where nome = 'Saiu Ontem'));
 select pg_temp.ok(not exists (select 1 from public.usuarios where nome = 'Saiu Ontem'), 'admin apaga antes do prazo');
-update public.usuarios set ativo = true where nome = 'Saiu Com Termo';
-select pg_temp.ok((select apagada_em is null and inativa_desde is null from public.usuarios where nome = 'Saiu Com Termo'), 'se voltar a treinar, o cadastro é reaproveitado');
 
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');

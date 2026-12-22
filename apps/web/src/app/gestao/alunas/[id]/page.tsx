@@ -53,7 +53,7 @@ export default async function PerfilAluna({
       .eq('aulas.status', 'finalizada');
 
   const [{ data: p }, resumos, daSemana, historico, termos] = await Promise.all([
-    sb.from('usuarios').select('nome, perfil, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde, apagada_em').eq('id', id).maybeSingle(),
+    sb.from('usuarios').select('nome, perfil, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde').eq('id', id).maybeSingle(),
     sb.rpc('gestao_resumo_aluna', { p_usuario: id, p_periodo: periodo }),
     feitas().gte('aulas.data', semana).lt('aulas.data', somarDias(semana, 7)),
     feitas().order('aulas(inicio_previsto)', { ascending: false }).limit(ver),
@@ -109,7 +109,7 @@ export default async function PerfilAluna({
         </header>
 
         <div className="-mb-4 empty:hidden">
-          <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} apagadaEm={p.apagada_em} admin={false} />
+          <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} admin={false} />
         </div>
         <AvisoTermo id={id} t={termo} />
 
