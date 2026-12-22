@@ -892,6 +892,40 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
 select pg_temp.falha('select * from public.links_acesso', 'permission denied', 'nem o admin lê os links');
 select pg_temp.falha($$select public.servico_conferir_link('h2')$$, 'permission denied', 'só o servidor confere');
 
+-- --------------------------------------- TV espelho (D64)
+reset role;
+create temp table t_esp on commit drop as select '00000000-0000-0000-0000-0000000e5001'::uuid as id;
+grant select on t_esp to authenticated;
+insert into public.receptores (id, academia_id, sala_id, tipo, nome, modo)
+  select (select id from t_esp), academia_id, sala_id, 'ble', 'TV espelho', 'espelho' from public.receptores where id = (select id from t_rec);
+select pg_temp.falha($$insert into public.receptores (academia_id, sala_id, tipo, nome)
+  select academia_id, sala_id, 'ble', 'Outra principal' from public.receptores where id = (select id from t_rec)$$,
+  'receptores_uma_principal', 'uma TV principal por sala');
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select pg_temp.ok(not public.tv_espelho_publicar((select id from t_rec), '{"v":1}'), 'sem espelho ligada, avisa que não há');
+select pg_temp.ok(public.tv_espelho_ler((select id from t_esp)) is null, '...e não guarda o retrato');
+select public.tv_sinal((select id from t_esp), '0.11.0');
+select pg_temp.ok(public.tv_espelho_publicar((select id from t_rec), '{"v":1}'), 'espelho ligada: publica');
+select pg_temp.ok(public.tv_espelho_publicar((select id from t_rec), '{"v":2}'), '...e o seguinte substitui');
+select pg_temp.ok((select (j ->> 'idade_ms')::int >= 0 and j -> 'dados' = '{"v":2}' from (select public.tv_espelho_ler((select id from t_esp)) j) x),
+  'espelho lê o retrato mais recente');
+select pg_temp.falha($$select public.tv_espelho_publicar((select id from t_esp), '{"v":3}')$$, 'só a TV principal', 'espelho não publica');
+select pg_temp.falha('select * from public.espelhos', 'permission denied', 'ninguém lê a tabela direto');
+reset role;
+update public.espelhos set atualizado_em = now() - interval '11 minutes';
+set local role authenticated;
+select pg_temp.ok(public.tv_espelho_ler((select id from t_esp)) is null, 'retrato velho não aparece');
+reset role;
+select pg_temp.ok((select count(*) from public.espelhos) = 0, '...e é apagado');
+set local role authenticated;
+select public.tv_espelho_publicar((select id from t_rec), '{"v":4}');
+select pg_temp.ok(public.tv_espelho_publicar((select id from t_rec)), 'fim da aula: publica vazio');
+select pg_temp.ok(public.tv_espelho_ler((select id from t_esp)) is null, '...e o retrato some');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select pg_temp.falha($$select public.tv_espelho_ler((select id from t_esp))$$, 'receptor não encontrado', 'aluna não lê o retrato');
+select pg_temp.falha($$select public.tv_espelho_publicar((select id from t_rec), '{"v":5}')$$, 'receptor não encontrado', 'aluna não publica');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
