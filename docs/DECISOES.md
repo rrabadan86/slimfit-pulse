@@ -530,3 +530,12 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   Vale para alunas e equipe, em cada entrada com o Google e quando a equipe aprova um pedido de acesso (`lib/fotoGoogle.ts`).
 - O endereço vem da identidade guardada pelo Supabase, não dos metadados que a pessoa pode editar, e só o servidor de imagens do Google é aceito.
 - Quem não tem foto no Google recebe a imagem com a inicial que o Google cria; não dá para distinguir. Ela troca no Perfil.
+
+### D59. Escolher aluna pelo nome
+- Pedido do Rodrigo, pensando em mais de 80 alunas. Regra única (`lib/busca.ts` na gestão, `BuscaNome.kt` na TV): cada pedaço digitado começa alguma
+  palavra do nome, sem acentos nem maiúsculas; quem tem o primeiro nome assim vem antes.
+- **Gestão:** campo com busca em "Adicionar aluna" e nos pedidos de acesso. Nome digitado sem escolher ninguém não é enviado. A busca da lista de
+  alunas usa a mesma regra.
+- **TV 0.9.0:** teclado de letras na própria tela, para o controle remoto, no lugar do filtro pela inicial. Letras que não levam a ninguém ficam apagadas.
+- Com mais de 8 alunas, a TV abre com o foco na primeira letra; com menos, na primeira aluna. Quem pede o foco é o próprio botão ao ser montado
+  (`Modifier.primeiroFoco`), nas duas telas de "Adicionar aluna". `EscolherAlunaTest` percorre as telas só com setas e OK.

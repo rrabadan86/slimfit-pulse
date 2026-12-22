@@ -9,10 +9,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,4 +50,22 @@ fun BotaoTv(
     ) {
         Text(texto, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** Primeiro foco da tela, dado uma vez só: depois disso quem manda é o controle remoto. */
+class PrimeiroFoco {
+    internal val pedido = FocusRequester()
+    internal var dado = false
+}
+
+/**
+ * Para o botão que deve abrir a tela já marcado. Quem pede o foco é o próprio botão, quando é montado: listas só montam os
+ * botões depois de medir o espaço, e um pedido feito pela tela podia chegar antes de eles existirem (D59).
+ */
+@Composable
+fun Modifier.primeiroFoco(foco: PrimeiroFoco): Modifier {
+    LaunchedEffect(Unit) {
+        if (!foco.dado) foco.dado = runCatching { foco.pedido.requestFocus() }.isSuccess
+    }
+    return focusRequester(foco.pedido)
 }

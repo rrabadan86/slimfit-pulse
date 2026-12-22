@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.tela.BuscaNome
 import br.com.slimfit.pulse.tela.LayoutTv
 
 // ------------------------------------------------------------------ modelos de tela
@@ -321,45 +322,101 @@ fun TelaOpcoesAluna(
     }
 }
 
-/** Adicionar aluna, passo 1: escolher quem (por ordem alfabética, filtro pela inicial). */
+/** Com mais alunas que isto, o foco começa no teclado; com menos, na primeira aluna. */
+private const val POUCAS_ALUNAS = 8
+
+/** Adicionar aluna, passo 1: escolher quem. Teclado próprio à esquerda, para buscar com o controle remoto (D59). */
 @Composable
 fun TelaEscolherAluna(
     alunas: List<OpcaoAluna>,
     mensagem: String?,
     aoEscolher: (OpcaoAluna) -> Unit,
     aoVoltar: () -> Unit,
+    buscaInicial: String = "",
 ) {
-    var letra by rememberSaveable { mutableStateOf<String?>(null) }
-    val letras = alunas.map { it.nome.trim().take(1).uppercase() }.distinct().sorted()
-    val lista = alunas.filter { letra == null || it.nome.trim().uppercase().startsWith(letra!!) }
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+    var texto by rememberSaveable { mutableStateOf(buscaInicial) }
+    val lista = remember(alunas, texto) { BuscaNome.filtrar(alunas, texto) { it.nome } }
+    val acesas = remember(alunas, texto) { BuscaNome.proximasLetras(alunas, texto) { it.nome } }
+    val foco = remember { PrimeiroFoco() }
+    val noTeclado = alunas.size > POUCAS_ALUNAS
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Topo("Adicionar aluna · quem é?", aoVoltar)
             if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
-            if (letras.size > 1) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BotaoTv("Todas", { letra = null }, destaque = letra == null)
-                    letras.take(22).forEach { l -> BotaoTv(l, { letra = l }, destaque = letra == l) }
-                }
-            }
-            if (lista.isEmpty()) {
+            if (alunas.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text("Todas as alunas ativas já estão nesta aula.", color = Cores.TextoSuave, fontSize = 20.sp)
                 }
             } else {
-                LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(lista, key = { it.id }) { a ->
-                        val i = lista.indexOf(a)
-                        Escolha(Modifier.then(if (i == 0) Modifier.focusRequester(foco) else Modifier), { aoEscolher(a) }) {
-                            AvatarTv(a.nome, a.fotoUrl, 40.dp)
-                            Text(a.nome, color = Cores.Texto, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    TecladoBusca(texto, acesas, { texto = it }, if (noTeclado) foco else null)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "${lista.size} ${if (lista.size == 1) "aluna" else "alunas"}",
+                            color = Cores.TextoSuave, fontSize = 17.sp,
+                        )
+                        LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(lista, key = { _, a -> a.id }) { i, a ->
+                                Escolha(if (i == 0 && !noTeclado) Modifier.primeiroFoco(foco) else Modifier, { aoEscolher(a) }) {
+                                    AvatarTv(a.nome, a.fotoUrl, 44.dp)
+                                    Text(a.nome, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Letras em ordem alfabética; as que não levam a nenhuma aluna ficam apagadas. */
+@Composable
+private fun TecladoBusca(texto: String, acesas: Set<Char>, aoMudar: (String) -> Unit, foco: PrimeiroFoco?) {
+    val primeira = ('A'..'Z').firstOrNull { it in acesas }
+    // A letra que recebe o primeiro foco não muda enquanto se digita.
+    val letraDoFoco = remember { primeira ?: 'A' }
+    Column(Modifier.width(366.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(52.dp).background(Cores.Superficie, RoundedCornerShape(12.dp))
+                .border(BorderStroke(2.dp, if (texto.isEmpty()) Cores.Borda else Cores.Rosa), RoundedCornerShape(12.dp)).padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (texto.isEmpty()) Text("Nome ou sobrenome", color = Cores.TextoSuave, fontSize = 18.sp)
+            else Text(texto.replace(' ', '\u00A0') + "▏", color = Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        ('A'..'Z').chunked(6).forEach { linha ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                linha.forEach { l ->
+                    Tecla("$l", if (foco != null && l == letraDoFoco) Modifier.primeiroFoco(foco) else Modifier, acesa = l in acesas) { aoMudar(texto + l) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Tecla("espaço", Modifier, 118, acesa = texto.isNotEmpty() && !texto.endsWith(' ')) { aoMudar("$texto ") }
+            Tecla("⌫", Modifier, 118, acesa = texto.isNotEmpty()) { aoMudar(texto.dropLast(1)) }
+            Tecla("Limpar", Modifier, 118, acesa = texto.isNotEmpty()) { aoMudar("") }
+        }
+    }
+}
+
+/** Apagada continua recebendo foco, para o controle não pular teclas, mas não faz nada. */
+@Composable
+private fun Tecla(rotulo: String, modifier: Modifier, largura: Int = 56, acesa: Boolean, aoClicar: () -> Unit) {
+    val interacao = remember { MutableInteractionSource() }
+    var focada by remember { mutableStateOf(false) }
+    Box(
+        modifier.size(largura.dp, 50.dp)
+            .background(if (focada && acesa) Cores.Rosa else if (acesa) Cores.Superficie else Cores.Fundo, RoundedCornerShape(10.dp))
+            .border(BorderStroke(if (focada) 3.dp else 1.dp, if (focada) Color.White else Cores.Borda.copy(alpha = if (acesa) 1f else 0.4f)), RoundedCornerShape(10.dp))
+            .onFocusChanged { focada = it.isFocused }
+            .clickable(interactionSource = interacao, indication = null) { if (acesa) aoClicar() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            rotulo, fontSize = if (rotulo.length > 1) 16.sp else 21.sp, fontWeight = FontWeight.Bold,
+            color = if (!acesa) Cores.Apagado.copy(alpha = 0.6f) else if (focada) Cores.Fundo else Cores.Texto,
+        )
     }
 }
 
@@ -376,8 +433,7 @@ fun TelaEscolherPulseira(
     aoEscolher: (OpcaoPulseira) -> Unit,
     aoVoltar: () -> Unit,
 ) {
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
+    val foco = remember { PrimeiroFoco() }
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Topo(titulo, aoVoltar)
@@ -396,7 +452,7 @@ fun TelaEscolherPulseira(
                         items(opcoes, key = { it.id }) { p ->
                             val i = opcoes.indexOf(p)
                             Escolha(
-                                Modifier.height(altura.dp).then(if (i == 0) Modifier.focusRequester(foco) else Modifier),
+                                Modifier.height(altura.dp).then(if (i == 0) Modifier.primeiroFoco(foco) else Modifier),
                                 { aoEscolher(p) },
                                 vertical = true,
                                 borda = if (p.ligada) Cores.Ok else Cores.Borda,

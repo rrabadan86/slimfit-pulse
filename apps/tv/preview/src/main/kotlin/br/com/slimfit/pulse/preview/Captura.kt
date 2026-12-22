@@ -185,12 +185,12 @@ fun main(args: Array<String>) {
             null, {}, {},
         )
     }
-    salvarTela("13-escolher-aluna") {
-        TelaEscolherAluna(
-            (nomes + listOf("Gabriela Dias", "Helena Martins", "Isabela Nunes", "Juliana Prado")).map { OpcaoAluna(it, it, null) },
-            null, {}, {},
-        )
-    }
+    val muitas = listOf("Ana", "Beatriz", "Bruna", "Camila", "Carla", "Daniela", "Elisa", "Fernanda", "Gabriela", "Helena", "Isabela", "Juliana", "Larissa", "Marina", "Natália", "Patrícia", "Renata", "Sofia", "Tatiana", "Vanessa")
+        .flatMapIndexed { i, n -> listOf("Alves", "Corrêa", "Martins", "Souza").mapIndexed { k, s -> "$n ${if ((i + k) % 3 == 0) "Maria " else ""}$s" } }
+        .map { OpcaoAluna(it, it, null) }
+    salvarTela("13-escolher-aluna") { TelaEscolherAluna(muitas, null, {}, {}) }
+    salvarTela("13b-escolher-aluna-busca") { TelaEscolherAluna(muitas, null, {}, {}, buscaInicial = "MAR") }
+    salvarTela("13c-escolher-aluna-poucas") { TelaEscolherAluna(muitas.take(3), null, {}, {}) }
     salvarTela("14-escolher-pulseira") {
         TelaEscolherPulseira(
             "Pulseira para Gabriela",
