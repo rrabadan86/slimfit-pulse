@@ -662,6 +662,81 @@ select pg_temp.ok((select j->'ultima'->>'aula_id' is not distinct from (select a
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
 select pg_temp.ok((select j->>'sala' is null and j->>'aula' is null from public.aluna_inicio() j), 'início de outra academia vem vazio');
 
+-- ------------------------------------------- perfil pela aluna (D51)
+reset role;
+select id as ana_id, academia_id as ana_ac from public.usuarios where auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000001' \gset
+update public.usuarios set nascimento = '1990-05-01', sexo = 'F' where id = :'ana_id';
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select public.aluna_salvar_perfil('  Ana   Paula Nova ', 165, 61.5, '2015-01-01', 'M');
+select pg_temp.ok((select nome = 'Ana Paula Nova' and altura_cm = 165 and peso_kg = 61.5 from public.usuarios where id = :'ana_id'), 'aluna muda nome, altura e peso');
+select pg_temp.ok((select nascimento = '1990-05-01' and sexo = 'F' from public.usuarios where id = :'ana_id'), 'nascimento e sexo já preenchidos não mudam pelo app');
+select pg_temp.falha($$select public.aluna_salvar_perfil('A', 165, 60)$$, 'informe o seu nome', 'nome curto não passa');
+select pg_temp.falha($$select public.aluna_salvar_perfil('Ana Paula', 20, 60)$$, 'altura_cm', 'altura absurda não passa');
+update public.usuarios set peso_kg = 99, perfil = 'admin' where id = :'ana_id';
+select pg_temp.ok((select peso_kg = 61.5 and perfil = 'aluna' from public.usuarios where id = :'ana_id'), 'escrita direta no cadastro continua fechada');
+select public.aluna_trocar_foto(:'ana_ac' || '/' || :'ana_id' || '-123.jpg');
+select pg_temp.ok((select foto_url is not null from public.usuarios where id = :'ana_id'), 'aluna troca a própria foto');
+select pg_temp.falha(format($$select public.aluna_trocar_foto(%L)$$, :'ana_ac' || '/' || gen_random_uuid() || '-1.jpg'), 'foto inválida', 'não aponta para a foto de outra');
+select pg_temp.falha(format($$select public.aluna_trocar_foto(%L)$$, :'ana_ac' || '/' || :'ana_id' || '-1.jpg/../x'), 'foto inválida', 'caminho estranho não passa');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.aluna_salvar_perfil('Prof', 165, 60)$$, 'só a aluna', 'equipe não usa a edição da aluna');
+
+-- ------------------------------------------------ entrar com Google (D52)
+reset role;
+insert into auth.users (id, email, email_confirmed_at) values
+  ('cccccccc-0000-0000-0000-000000000001', 'igual@x.test', now()), ('cccccccc-0000-0000-0000-000000000002', 'nova@x.test', now()),
+  ('cccccccc-0000-0000-0000-000000000003', 'equipe@x.test', now()), ('cccccccc-0000-0000-0000-000000000004', 'semgoogle@x.test', now()),
+  ('cccccccc-0000-0000-0000-000000000005', 'antiga@x.test', now()), ('cccccccc-0000-0000-0000-000000000006', 'chata@x.test', now());
+insert into auth.identities (user_id, provider, identity_data)
+  select id, case when email like 'semgoogle%' then 'email' else 'google' end, jsonb_build_object('email', email) from auth.users where id::text like 'cccccccc%';
+insert into public.usuarios (academia_id, perfil, nome, email) values
+  (:'ana_ac', 'aluna', 'Igual Exemplo', 'igual@x.test'), (:'ana_ac', 'coach', 'Equipe Exemplo', 'equipe@x.test'),
+  (:'ana_ac', 'aluna', 'Sem Google Exemplo', 'semgoogle@x.test');
+insert into public.usuarios (academia_id, perfil, nome, email, peso_kg) values (:'ana_ac', 'aluna', 'Antiga Exemplo', null, 70);
+set local role authenticated;
+select pg_temp.como('cccccccc-0000-0000-0000-000000000001');
+select pg_temp.ok(public.entrar_com_google() = 'ok', 'e-mail igual ao do cadastro entra direto');
+select pg_temp.ok((select nome = 'Igual Exemplo' from public.usuarios where auth_user_id = 'cccccccc-0000-0000-0000-000000000001'), '...ligada ao cadastro certo');
+select pg_temp.como('cccccccc-0000-0000-0000-000000000003');
+select pg_temp.ok(public.entrar_com_google() = 'recepcao', 'equipe não ganha acesso pelo Google sozinha');
+select pg_temp.ok((select count(*) = 0 from public.usuarios), '...e continua sem ver nada');
+select pg_temp.como('cccccccc-0000-0000-0000-000000000004');
+select pg_temp.ok(public.entrar_com_google() = 'recepcao', 'e-mail igual sem o Google não liga ao cadastro');
+select pg_temp.como('cccccccc-0000-0000-0000-000000000002');
+select pg_temp.ok(public.entrar_com_google() = 'sem_cadastro', 'sem cadastro, pode pedir');
+select pg_temp.falha($$select public.pedir_acesso('Nova Exemplo', null)$$, 'nascimento', 'pedido exige nascimento');
+select public.pedir_acesso('Nova Exemplo', '1995-03-02', 'F', 170, 65);
+select public.pedir_acesso('Nova Exemplo', '1995-03-02', 'F', 170, 65);
+select pg_temp.ok(public.entrar_com_google() = 'pendente', 'pedido fica pendente');
+select pg_temp.ok((select count(*) = 0 from public.pedidos_acesso) and (select count(*) = 0 from public.aulas), 'pendente não vê pedidos nem aulas');
+select pg_temp.falha($$insert into public.pedidos_acesso (academia_id, auth_user_id, email, nome) values (gen_random_uuid(), gen_random_uuid(), 'x', 'xx')$$, 'permission denied', 'pedido só pela função');
+select pg_temp.falha($$select public.equipe_aprovar_pedido(gen_random_uuid())$$, 'não encontrado', 'quem pede não aprova');
+select pg_temp.como('cccccccc-0000-0000-0000-000000000005');
+select public.pedir_acesso('Antiga Exemplo', '1980-01-01', 'F', 160, 99);
+select pg_temp.como('cccccccc-0000-0000-0000-000000000006');
+select public.pedir_acesso('Chata Exemplo', '1980-01-01', 'F', 160, 99);
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select pg_temp.ok((select count(*) = 0 from public.pedidos_acesso), 'aluna não vê pedidos');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
+select pg_temp.ok((select count(*) = 0 from public.pedidos_acesso), 'outra academia não vê pedidos');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.ok((select count(*) = 3 from public.pedidos_acesso), 'professora vê os pedidos, sem repetição');
+select public.equipe_aprovar_pedido((select id from public.pedidos_acesso where email = 'nova@x.test'));
+select pg_temp.ok((select perfil = 'aluna' and ativo and altura_cm = 170 and auth_user_id = 'cccccccc-0000-0000-0000-000000000002' from public.usuarios where email = 'nova@x.test'), 'aprovar cria a aluna já com acesso');
+select pg_temp.falha($$select public.equipe_aprovar_pedido((select id from public.pedidos_acesso where email = 'antiga@x.test'), (select id from public.usuarios where email = 'nova@x.test'))$$, 'já tem acesso', 'não toma o cadastro de quem já tem login');
+select pg_temp.falha($$select public.equipe_aprovar_pedido((select id from public.pedidos_acesso where email = 'antiga@x.test'), (select id from public.usuarios where email = 'equipe@x.test'))$$, 'não encontrada', 'não liga pedido a cadastro da equipe');
+select public.equipe_aprovar_pedido((select id from public.pedidos_acesso where email = 'antiga@x.test'), (select id from public.usuarios where nome = 'Antiga Exemplo'));
+select pg_temp.ok((select peso_kg = 70 and altura_cm = 160 and email = 'antiga@x.test' from public.usuarios where nome = 'Antiga Exemplo'), 'ligar a cadastro existente só completa o que falta');
+select public.equipe_recusar_pedido((select id from public.pedidos_acesso where email = 'chata@x.test'));
+select pg_temp.ok((select count(*) = 1 and bool_and(peso_kg is null and nascimento is null) from public.pedidos_acesso), 'recusar apaga os dados do pedido');
+select pg_temp.como('cccccccc-0000-0000-0000-000000000006');
+select public.pedir_acesso('Chata Exemplo', '1980-01-01');
+select pg_temp.ok(public.entrar_com_google() = 'recusado', 'recusada não volta para a fila');
+select pg_temp.como('cccccccc-0000-0000-0000-000000000002');
+select pg_temp.ok(public.entrar_com_google() = 'ok', 'aprovada entra');
+select pg_temp.ok((select j->'semana'->>'aulas' = '0' from public.aluna_inicio() j), 'semana zerada para quem não treinou');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
