@@ -1,7 +1,9 @@
 'use server';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { trazerFotoGoogle } from '@/lib/fotoGoogle';
 import { exigirEquipe, mensagemErroBanco, type EstadoForm } from '@/lib/gestao';
+import { supabaseAdmin, temChaveServico } from '@/lib/supabase/admin';
 import { esquecerUsuarios } from '@/lib/supabase/memoria';
 import { supabaseServidor } from '@/lib/supabase/server';
 
@@ -12,6 +14,10 @@ export async function aprovarPedido(pedido: string, _: EstadoForm, form: FormDat
   const sb = await supabaseServidor();
   const { data, error } = await sb.rpc('equipe_aprovar_pedido', { p_pedido: pedido, p_usuario: String(form.get('usuario') ?? '') || null });
   if (error) return { erro: mensagemErroBanco(error) };
+  if (temChaveServico()) {
+    const { data: u } = await sb.from('usuarios').select('auth_user_id').eq('id', data as string).maybeSingle();
+    if (u?.auth_user_id) await trazerFotoGoogle(supabaseAdmin(), u.auth_user_id);
+  }
   esquecerUsuarios();
   revalidatePath('/gestao', 'layout');
   redirect(`/gestao/alunas/pedidos?liberada=${data}`);

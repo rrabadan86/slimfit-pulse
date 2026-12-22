@@ -45,7 +45,7 @@ ${v('razaoSocial')}, CNPJ ${v('cnpj')}, endereço ${v('endereco')}, é a control
 Os batimentos só são usados com a sua autorização, dada no termo que aparece no aplicativo ou assinada em papel. Para menores de 18 anos, quem assina é a pessoa responsável.
 
 ## Entrar com o Google
-Se você escolher entrar com o Google, recebemos dele seu nome, seu e-mail e o endereço da sua foto de perfil. Usamos o e-mail para achar o seu cadastro e o nome para preencher o pedido de acesso. A foto do Google não é usada. Não temos acesso à sua senha, aos seus e-mails, contatos ou arquivos, e não usamos esses dados para publicidade.
+Se você escolher entrar com o Google, recebemos dele seu nome, seu e-mail e o endereço da sua foto de perfil. Usamos o e-mail para achar o seu cadastro e o nome para preencher o pedido de acesso. Se o seu cadastro estiver sem foto, copiamos a do Google para ele; você pode trocá-la no Perfil do aplicativo. Não temos acesso à sua senha, aos seus e-mails, contatos ou arquivos, e não usamos esses dados para publicidade.
 Se você ainda não for cadastrada, a equipe da academia confere o seu pedido. Se ele for recusado, apagamos na hora data de nascimento, sexo, peso e altura, e guardamos nome e e-mail por ${v('prazo')} para o pedido não se repetir.
 
 ## O que aparece para outras pessoas

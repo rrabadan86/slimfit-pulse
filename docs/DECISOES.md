@@ -524,3 +524,9 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   ou pediu a exclusão aparece como "Aluna", sem foto nem números. `participacoes` continua fechada pela RLS: tudo sai de `aluna_aula_detalhe`
   (migração `20261221000024`), e as fotos são assinadas pelo servidor. O texto do termo e a política de privacidade dizem isso.
 - A imagem do Instagram continua só com os dados dela.
+
+### D58. Foto da conta Google
+- Quem entra com o Google e está **sem foto** no cadastro ganha a do Google (400 px), copiada para o bucket `fotos`. Foto que já existe nunca é trocada.
+  Vale para alunas e equipe, em cada entrada com o Google e quando a equipe aprova um pedido de acesso (`lib/fotoGoogle.ts`).
+- O endereço vem da identidade guardada pelo Supabase, não dos metadados que a pessoa pode editar, e só o servidor de imagens do Google é aceito.
+- Quem não tem foto no Google recebe a imagem com a inicial que o Google cria; não dá para distinguir. Ela troca no Perfil.
