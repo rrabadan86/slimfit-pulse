@@ -45,6 +45,12 @@ export const esquemaPessoa = z.object({
 });
 export type Pessoa = z.infer<typeof esquemaPessoa>;
 
+export const esquemaTv = z.object({
+  nome: z.string().trim().min(2, 'Informe o nome da TV').max(60, 'Nome muito longo'),
+  sala_id: z.guid('Escolha a sala'),
+  modo: z.enum(['principal', 'espelho'], { message: 'Escolha se ela é principal ou espelho' }),
+});
+
 /** "61,5" → "61.5": no celular o teclado brasileiro escreve vírgula. */
 const comVirgula = (v: unknown) => (typeof v === 'string' ? v.trim().replace(',', '.') : v);
 

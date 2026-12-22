@@ -1,6 +1,8 @@
-import { Cartao, Selo, Titulo, Vazio } from '@/components/ui';
+import Link from 'next/link';
+import { BotaoLink, Cartao, Selo, Titulo, Vazio } from '@/components/ui';
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
+import { tvLigada } from '@/lib/tvs';
 import { formatarTamanho } from '@/lib/versoes';
 import { excluirVersao } from './actions';
 import { EnviarVersao } from './enviar';
@@ -14,7 +16,7 @@ export default async function AppTv() {
   const sb = await supabaseServidor();
   const [{ data: versoes }, { data: receptores }] = await Promise.all([
     sb.from('versoes_tv').select('id, version_code, versao, tamanho_bytes, notas, publicada_em').order('version_code', { ascending: false }),
-    sb.from('receptores').select('nome, versao_app, ultima_sync').order('nome'),
+    sb.from('receptores').select('id, nome, modo, versao_app, ultima_sync, salas(nome)').order('modo', { ascending: false }).order('nome'),
   ]);
   const lista = (versoes ?? []) as Versao[];
   const ultima = lista[0];
@@ -31,22 +33,33 @@ export default async function AppTv() {
           <EnviarVersao academiaId={eu.academia_id} ultimoCodigo={ultima?.version_code ?? 0} />
         </Cartao>
 
-        {(receptores ?? []).length > 0 && (
-          <Cartao>
-            <h2 className="mb-3 text-lg font-bold">TVs</h2>
-            <ul className="divide-y divide-borda text-sm">
-              {(receptores ?? []).map((r) => (
-                <li key={r.nome} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="font-semibold">{r.nome}</span>
-                  <span className="text-suave">
-                    {r.versao_app ?? 'versão desconhecida'}
-                    {r.ultima_sync ? ` · último sinal ${data.format(new Date(r.ultima_sync))}` : ''}
+        <Cartao>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-bold">TVs</h2>
+            <BotaoLink href="/gestao/configuracoes/app-tv/tv/nova">+ Cadastrar TV</BotaoLink>
+          </div>
+          <ul className="divide-y divide-borda text-sm">
+            {(receptores ?? []).map((r) => (
+              <li key={r.id}>
+                <Link href={`/gestao/configuracoes/app-tv/tv/${r.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 hover:text-rosa">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{r.nome}</span>
+                    <Selo cor={r.modo === 'principal' ? 'rosa' : 'neutro'}>{r.modo}</Selo>
+                    {tvLigada(r.ultima_sync) && <Selo cor="ok">ligada agora</Selo>}
                   </span>
-                </li>
-              ))}
-            </ul>
-          </Cartao>
-        )}
+                  <span className="text-suave">
+                    {(r.salas as unknown as { nome: string } | null)?.nome} · {r.versao_app ?? 'nunca ligou'}
+                    {r.ultima_sync && !tvLigada(r.ultima_sync) ? ` · último sinal ${data.format(new Date(r.ultima_sync))}` : ''}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-suave">
+            A TV <strong>principal</strong> lê as pulseiras e grava a aula. A TV <strong>espelho</strong> só mostra a mesma aula em outro lugar,
+            pela internet.
+          </p>
+        </Cartao>
 
         <section>
           <h2 className="mb-3 text-lg font-bold">Versões publicadas</h2>
