@@ -1,7 +1,6 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { sair } from '../login/actions';
 
 const ITENS = [
   { href: '/aluna', rotulo: 'Aula', ativo: (c: string) => c === '/aluna' || c.startsWith('/aluna/resumo') },
@@ -23,7 +22,7 @@ export function MenuAluna() {
             {i.rotulo}
           </Link>
         ))}
-        <form action={sair} className="flex-1">
+        <form action="/sair" method="post" className="flex-1">
           <button type="submit" className="w-full py-4 text-sm font-bold text-suave">
             Sair
           </button>

@@ -386,3 +386,10 @@ com SDK.
 - **Ranking**: Pontos / Calorias / Aulas × Semana (desde segunda) / Mês / Desde o início; só aulas finalizadas, só alunas;
   empate divide a posição. Função `gestao_ranking` (migração `20261221000016`), só para a equipe.
 - A página se atualiza sozinha a cada 30 s (só com a aba visível).
+
+### D43. "Sair" sem Server Action e recuperação depois de atualização do site
+- Página aberta desde antes de um deploy guarda o código das Server Actions antigas; ao tocar em "Sair", o servidor
+  novo responde "ação não encontrada" e o Next mostrava "Application error".
+- "Sair" agora é um formulário HTML comum que faz POST em `/sair` (limpa a sessão e volta ao login): não depende da versão.
+- `app/error.tsx`: tela "Algo deu errado" com Recarregar; se o erro for de versão antiga (ação ou arquivo JS sumido),
+  recarrega sozinha uma vez.

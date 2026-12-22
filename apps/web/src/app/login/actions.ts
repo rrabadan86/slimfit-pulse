@@ -13,9 +13,3 @@ export async function entrar(_: { erro?: string } | undefined, form: FormData) {
   if (error) return { erro: 'E-mail ou senha inválidos.' };
   redirect(volta.startsWith('/') && !volta.startsWith('//') ? volta : '/');
 }
-
-export async function sair() {
-  const sb = await supabaseServidor();
-  await sb.auth.signOut();
-  redirect('/login');
-}

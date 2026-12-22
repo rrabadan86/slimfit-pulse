@@ -1,4 +1,3 @@
-import { sair } from '../login/actions';
 import { exigirEquipe } from '@/lib/gestao';
 import { MenuGestao } from './menu';
 
@@ -23,7 +22,7 @@ export default async function LayoutGestao({ children }: { children: React.React
           slimfit <span className="text-sm font-semibold text-suave">gestão</span>
         </p>
         <MenuGestao secoes={secoes} />
-        <form action={sair} className="md:mt-auto">
+        <form action="/sair" method="post" className="md:mt-auto">
           <p className="px-3 pt-4 text-xs text-suave">
             {u.nome} · {u.perfil === 'admin' ? 'admin' : 'professora'}
           </p>
