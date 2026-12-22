@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { idadeEm } from '@slimfit/shared';
 import { FormAcao } from '@/components/formulario';
 import { Avatar, Selo } from '@/components/ui';
 import { urlsDasFotos } from '@/lib/fotos';
 import { meuTermo } from '@/lib/meuTermo';
-import { usuarioAtual } from '@/lib/supabase/server';
+import { supabaseServidor, usuarioAtual } from '@/lib/supabase/server';
 import type { MeuTermo } from '@/lib/termo';
 import { pedirExclusao, revogarTermo } from '../termo/actions';
 
@@ -17,7 +18,12 @@ const dia = (iso: string) => DIA.format(new Date(iso));
 export default async function Perfil() {
   const u = await usuarioAtual();
   if (!u) redirect('/login?volta=/aluna/perfil');
-  const [fotos, termo] = await Promise.all([urlsDasFotos([u.foto_url]), meuTermo()]);
+  const sb = await supabaseServidor();
+  const [fotos, termo, { data: d }] = await Promise.all([
+    urlsDasFotos([u.foto_url]),
+    meuTermo(),
+    sb.from('usuarios').select('nascimento, peso_kg, altura_cm, fc_max').eq('id', u.id).maybeSingle(),
+  ]);
   return (
     <>
       <h1 className="text-2xl font-bold">Perfil</h1>
@@ -25,8 +31,17 @@ export default async function Perfil() {
         <Avatar nome={u.nome} url={fotos.get(u.foto_url ?? '')} tamanho={64} />
         <div className="min-w-0">
           <p className="text-lg font-bold">{u.nome}</p>
-          <p className="text-sm text-suave">Para mudar seus dados ou a foto, fale com a professora.</p>
         </div>
+      </section>
+      <section className="rounded-3xl bg-superficie p-5">
+        <h2 className="font-bold">Meus dados</h2>
+        <dl className="mt-3 grid grid-cols-2 gap-3">
+          <Dado rotulo="Idade" valor={d?.nascimento ? `${idadeEm(d.nascimento, new Date())} anos` : null} />
+          <Dado rotulo="FC máxima" valor={d?.fc_max ? `${d.fc_max} bpm` : null} />
+          <Dado rotulo="Altura" valor={d?.altura_cm ? `${(Number(d.altura_cm) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} m` : null} />
+          <Dado rotulo="Peso" valor={d?.peso_kg ? `${Number(d.peso_kg).toLocaleString('pt-BR')} kg` : null} />
+        </dl>
+        <p className="mt-4 text-sm text-suave">Usamos esses dados para calcular sua zona e suas calorias. Algo errado ou quer trocar a foto? Fale com a professora.</p>
       </section>
       {termo && (termo.versao || termo.ultima_acao) && <Privacidade t={termo} />}
       <form action="/sair" method="post">
@@ -35,6 +50,15 @@ export default async function Perfil() {
         </button>
       </form>
     </>
+  );
+}
+
+function Dado({ rotulo, valor }: { rotulo: string; valor: string | null }) {
+  return (
+    <div className="rounded-2xl bg-fundo px-4 py-3">
+      <dt className="text-xs text-suave">{rotulo}</dt>
+      <dd className={valor ? 'text-lg font-bold' : 'text-sm text-suave'}>{valor ?? 'não informado'}</dd>
+    </div>
   );
 }
 

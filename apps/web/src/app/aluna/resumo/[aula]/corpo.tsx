@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { BarrasZonas } from '@/components/zonas';
-import { barrasZonas, nomeAula, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
+import { barrasZonas, semBatimentos, nomeAula, dataCurta, hora, lugar, minutos, num, type AulaAluna } from '@/lib/aluna';
 import { Compartilhar } from './compartilhar';
 
 /** Corpo do resumo (mockup Aluna-Resumo). A meta semanal fica para a integração com o plano (D34). */
@@ -25,13 +25,30 @@ export function CorpoResumo({ a, aulasSemana, agora, nome = '', foto = null }: {
     );
   }
 
+  if (semBatimentos(a)) {
+    return (
+      <>
+        <Voltar />
+        <section className="rounded-3xl bg-superficie p-6">
+          <p className="text-xs font-bold tracking-widest text-suave">{quando.toUpperCase()} · PULSEIRA {a.pulseira}</p>
+          <h1 className="mt-2 text-2xl font-bold">{titulo}</h1>
+          <p className="mt-3 font-semibold">Sem batimentos registrados</p>
+          <p className="mt-1 text-sm text-suave">A pulseira não enviou dados nesta aula. Se você treinou com ela, avise a professora.</p>
+        </section>
+        <Link href="/aluna/historico" className="flex min-h-11 items-center justify-center text-sm font-semibold text-suave underline">
+          Ver histórico de aulas
+        </Link>
+      </>
+    );
+  }
+
   const zonas = barrasZonas(a.min_zona);
 
   return (
     <>
       <Voltar />
       <section className="rounded-3xl bg-rosa p-6 text-white">
-        <p className="text-xs font-bold tracking-widest opacity-80">
+        <p className="text-xs font-bold tracking-widest">
           {quando.toUpperCase()} · {titulo.toUpperCase()}
         </p>
         <div className="mt-3 flex items-center justify-between gap-3">
@@ -86,7 +103,7 @@ function Numero({ valor, rotulo }: { valor: number; rotulo: string }) {
   return (
     <div className="rounded-2xl bg-white/15 py-3">
       <p className="text-2xl font-extrabold tabular-nums">{valor}</p>
-      <p className="text-xs opacity-80">{rotulo}</p>
+      <p className="text-xs font-semibold">{rotulo}</p>
     </div>
   );
 }

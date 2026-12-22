@@ -132,11 +132,21 @@ export function erroVinculo(msg: string | undefined) {
   return 'Não deu para vincular. Tente de novo.';
 }
 
-/** "Vinculação abre às 06:45" ou, se for outro dia, "Vinculação abre amanhã às 06:45". */
+/** "Escolha sua pulseira a partir das 06:45" ou, em outro dia, "… amanhã, a partir das 06:45". */
 export function textoAbre(abreIso: string, agora = new Date()) {
-  const d = new Date(abreIso);
-  const dia = diaLocal(d);
-  if (dia === diaLocal(agora)) return `Vinculação abre às ${hora(abreIso)}`;
-  if (dia === diaLocal(new Date(agora.getTime() + 86_400_000))) return `Vinculação abre amanhã às ${hora(abreIso)}`;
-  return `Vinculação abre ${dataCurta(abreIso, agora).toLowerCase()} às ${hora(abreIso)}`;
+  const quando = `a partir das ${hora(abreIso)}`;
+  const dia = diaDaAula(abreIso, agora);
+  return dia === 'Hoje' ? `Escolha sua pulseira ${quando}` : `Escolha sua pulseira ${dia.toLowerCase()}, ${quando}`;
 }
+
+/** "Hoje", "Amanhã" ou "qua, 23/12", para aulas que ainda vão acontecer. */
+export function diaDaAula(iso: string, agora = new Date()) {
+  return diaLocal(new Date(iso)) === diaLocal(new Date(agora.getTime() + 86_400_000)) ? 'Amanhã' : dataCurta(iso, agora);
+}
+
+/** A contagem regressiva só ajuda perto da hora; antes disso basta o dia e o horário (D48). */
+export const mostraContagem = (faltaMs: number | null): faltaMs is number => faltaMs !== null && faltaMs <= 3_600_000;
+
+/** Aula terminada em que a pulseira não mandou nada: sem calorias, pontos nem minutos. */
+export const semBatimentos = (a: Pick<AulaAluna, 'calorias' | 'pontos' | 'min_ativos'>) =>
+  num(a.calorias) === 0 && num(a.pontos) === 0 && num(a.min_ativos) === 0;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textoAbre, nomeAula, barrasZonas, contagem, dataCurta, erroVinculo, minutos, porSemana, segundaDaSemana, textoComeco, type AulaAluna } from './aluna';
+import { diaDaAula, mostraContagem, semBatimentos, textoAbre, nomeAula, barrasZonas, contagem, dataCurta, erroVinculo, minutos, porSemana, segundaDaSemana, textoComeco, type AulaAluna } from './aluna';
 
 const aula = (inicio: string, extra: Partial<AulaAluna> = {}): AulaAluna => ({
   aula_id: inicio, inicio, duracao_min: 50, status: 'finalizada', tipo: 'SlimFit', zona_alvo: 4, pulseira: 40,
@@ -67,8 +67,8 @@ describe('app da aluna', () => {
 
   it('texto de quando a vinculação abre, com amanhã', () => {
     const agora = new Date('2026-12-21T21:05:00Z'); // 18:05 em Goiânia
-    expect(textoAbre('2026-12-21T22:45:00Z', agora)).toBe('Vinculação abre às 19:45');
-    expect(textoAbre('2026-12-22T09:45:00Z', agora)).toBe('Vinculação abre amanhã às 06:45');
+    expect(textoAbre('2026-12-21T22:45:00Z', agora)).toBe('Escolha sua pulseira a partir das 19:45');
+    expect(textoAbre('2026-12-22T09:45:00Z', agora)).toBe('Escolha sua pulseira amanhã, a partir das 06:45');
   });
 });
 
@@ -77,5 +77,24 @@ describe('nomeAula (D39)', () => {
     expect(nomeAula('SlimFit', true)).toBe('SlimFit avulsa');
     expect(nomeAula('SlimFit', false)).toBe('SlimFit');
     expect(nomeAula('SlimFit')).toBe('SlimFit');
+  });
+});
+
+describe('app da aluna (D48)', () => {
+  const agora = new Date('2026-12-21T12:00:00Z');
+  it('diz o dia da próxima aula', () => {
+    expect(diaDaAula('2026-12-21T22:45:00Z', agora)).toBe('Hoje');
+    expect(diaDaAula('2026-12-22T09:45:00Z', agora)).toBe('Amanhã');
+    expect(diaDaAula('2026-12-23T09:45:00Z', agora)).toBe('qua, 23/12');
+    expect(textoAbre('2026-12-23T09:45:00Z', agora)).toBe('Escolha sua pulseira qua, 23/12, a partir das 06:45');
+  });
+  it('só conta o tempo na última hora', () => {
+    expect(mostraContagem(null)).toBe(false);
+    expect(mostraContagem(3_600_001)).toBe(false);
+    expect(mostraContagem(3_600_000)).toBe(true);
+  });
+  it('reconhece aula sem batimentos', () => {
+    expect(semBatimentos({ calorias: '0.00', pontos: 0, min_ativos: '0' })).toBe(true);
+    expect(semBatimentos({ calorias: '3.5', pontos: 0, min_ativos: 0 })).toBe(false);
   });
 });

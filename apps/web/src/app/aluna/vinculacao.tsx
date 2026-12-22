@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { maiuscula } from '@/components/ui';
 import { supabaseNavegador } from '@/lib/supabase/client';
-import { textoAbre, nomeAula, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
+import { diaDaAula, mostraContagem, semBatimentos, textoAbre, nomeAula, contagem, diaLocal, erroVinculo, hora, lugar, num, textoComeco, type AulaAluna, type PulseiraGrade } from '@/lib/aluna';
 import { carregarVez, type DadosVez, type InfoAula } from '@/lib/alunaDados';
 
 const ATUALIZA_MS = 5000;
@@ -12,6 +13,7 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
   const [agora, setAgora] = useState(() => Date.now());
   const [escolhida, setEscolhida] = useState<string | null>(null);
   const [atrasada, setAtrasada] = useState(false);
+  const [trocando, setTrocando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -52,17 +54,20 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
     setErro(null);
     const { error } = await supabaseNavegador().rpc('vincular_pulseira', { p_aula: dados.aula.id, p_pulseira: escolhida });
     if (error) setErro(erroVinculo(error.message));
-    else setEscolhida(null);
+    else {
+      setEscolhida(null);
+      setTrocando(false);
+    }
     await recarregar();
     setEnviando(false);
   }
 
   async function desvincular() {
-    if (!dados.aula) return;
+    if (!dados.aula || !window.confirm('Sair desta aula? A pulseira fica livre para outra aluna.')) return;
     setEnviando(true);
     setErro(null);
     const { error } = await supabaseNavegador().rpc('desvincular_pulseira', { p_aula: dados.aula.id });
-    if (error) setErro('Não deu para desvincular. Tente de novo.');
+    if (error) setErro('Não deu para sair da aula. Tente de novo.');
     await recarregar();
     setEnviando(false);
   }
@@ -86,23 +91,24 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
       ) : bloqueio && !minha ? (
         bloqueio
       ) : dados.estado === 'fechada' ? (
-        <Bloqueado
-          titulo={textoAbre(dados.abreEm!, new Date(agora))}
-          texto={`a partir de 15 minutos antes da aula de ${dados.aula.tipo} das ${hora(dados.aula.inicio_previsto)}`}
-          contagemTexto={contagem(faltaMs ?? 0)}
-        />
+        <Fechada aula={dados.aula} abreEm={dados.abreEm!} faltaMs={faltaMs} agora={agora} />
       ) : dados.estado === 'em_andamento' && minha ? (
         <NaAula aula={dados.aula} numero={minha.numero} />
       ) : dados.estado === 'em_andamento' && !atrasada ? (
         <Bloqueado
           titulo={dados.proxima ? `Aula das ${hora(dados.proxima.inicio_previsto)}` : 'Aula em andamento'}
-          texto={dados.proxima ? 'A vinculação abre quando a aula atual terminar.' : 'Nenhuma outra aula prevista por agora.'}
+          texto={dados.proxima ? 'A escolha da pulseira abre quando a aula atual terminar.' : 'Nenhuma outra aula prevista por agora.'}
           aviso={`Aula das ${hora(dados.aula.inicio_previsto)} em andamento…${dados.proxima ? ` A das ${hora(dados.proxima.inicio_previsto)} libera depois.` : ''}`}
           extra={
             <button type="button" onClick={() => setAtrasada(true)} className="mt-4 min-h-12 w-full rounded-2xl border border-borda px-4 py-3 text-sm font-bold">
               Cheguei atrasada para a aula das {hora(dados.aula.inicio_previsto)}
             </button>
           }
+        />
+      ) : minha && !trocando ? (
+        <Confirmada
+          aula={dados.aula} numero={minha.numero} agora={agora} enviando={enviando} erro={erro}
+          aoTrocar={() => { setErro(null); setTrocando(true); }} aoSair={desvincular}
         />
       ) : (
         <>
@@ -115,15 +121,10 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
               Hoje · {textoComeco(dados.aula.inicio_previsto, new Date(agora))}
               {dados.aula.zona_alvo ? ` · zona-alvo Z${dados.aula.zona_alvo}` : ''}
             </p>
-            {minha && (
-              <p className="mt-4 rounded-2xl bg-rosa/15 px-4 py-3 text-sm font-semibold text-rosa">
-                Você está com a pulseira {minha.numero}. Seu nome já aparece na TV.
-              </p>
-            )}
           </section>
 
           <section>
-            <h2 className="mb-3 text-lg font-bold">{minha ? 'Trocar de pulseira' : 'Escolha sua pulseira'}</h2>
+            <h2 className="mb-3 text-lg font-bold">{minha ? `Trocar a pulseira ${minha.numero} por qual?` : 'Escolha sua pulseira'}</h2>
             {dados.pulseiras.length === 0 ? (
               <p className="text-sm text-suave">Nenhuma pulseira cadastrada.</p>
             ) : (
@@ -149,15 +150,19 @@ export function Vinculacao({ salaId, inicial, bloqueio = null }: { salaId: strin
                 ? 'Enviando…'
                 : escolhida
                   ? `${minha ? 'Trocar para' : 'Vincular'} pulseira ${dados.pulseiras.find((p) => p.pulseira_id === escolhida)?.numero}`
-                  : minha ? 'Toque em outra para trocar' : 'Escolha uma pulseira'}
+                  : minha ? 'Toque na nova pulseira' : 'Escolha uma pulseira'}
             </button>
           </div>
-          {minha && dados.estado === 'aberta' ? (
-            <button type="button" disabled={enviando} onClick={desvincular} className="-mt-3 min-h-11 text-center text-sm font-semibold text-suave underline">
-              Não vou mais nesta aula (desvincular)
+          {minha ? (
+            <button
+              type="button" disabled={enviando}
+              onClick={() => { setErro(null); setEscolhida(null); setTrocando(false); }}
+              className="-mt-3 min-h-11 text-center text-sm font-semibold text-suave underline"
+            >
+              Continuar com a {minha.numero}
             </button>
           ) : (
-            !minha && <p className="-mt-3 text-center text-sm text-suave">Seu nome aparece na TV assim que vincular</p>
+            <p className="-mt-3 text-center text-sm text-suave">Seu nome aparece na TV assim que vincular</p>
           )}
         </>
       )}
@@ -202,35 +207,72 @@ function Legenda() {
   );
 }
 
-function Bloqueado({ titulo, texto, contagemTexto, aviso, extra }: {
-  titulo: string; texto: string; contagemTexto?: string; aviso?: string; extra?: React.ReactNode;
+/** Antes de abrir: qual é a próxima aula e quando escolher a pulseira. Sem botão apagado (D48). */
+function Fechada({ aula, abreEm, faltaMs, agora }: { aula: InfoAula; abreEm: string; faltaMs: number | null; agora: number }) {
+  return (
+    <section className="rounded-3xl bg-superficie p-5">
+      <p className="text-xs font-bold tracking-widest text-suave">SUA PRÓXIMA AULA</p>
+      <h1 className="mt-2 text-2xl font-bold">{aula.tipo} · {hora(aula.inicio_previsto)}</h1>
+      <p suppressHydrationWarning className="mt-1 text-sm text-suave">
+        {maiuscula(diaDaAula(aula.inicio_previsto, new Date(agora)))}
+        {aula.zona_alvo ? ` · zona-alvo Z${aula.zona_alvo}` : ''}
+      </p>
+      <div className="mt-5 rounded-2xl bg-fundo px-4 py-5 text-center">
+        <p suppressHydrationWarning className="text-balance font-bold">{textoAbre(abreEm, new Date(agora))}</p>
+        {mostraContagem(faltaMs) && (
+          <p suppressHydrationWarning className="mt-3 text-5xl font-bold tabular-nums text-rosa" aria-live="off">{contagem(faltaMs)}</p>
+        )}
+        <p className="mt-2 text-sm text-suave">A lista abre sozinha aqui.</p>
+      </div>
+    </section>
+  );
+}
+
+/** Pulseira vinculada, antes de a aula começar: deixa claro que não falta nada (D48). */
+function Confirmada({ aula, numero, agora, enviando, erro, aoTrocar, aoSair }: {
+  aula: InfoAula; numero: number; agora: number; enviando: boolean; erro: string | null; aoTrocar: () => void; aoSair: () => void;
 }) {
   return (
-    <section className="flex flex-col items-center rounded-3xl bg-superficie px-6 py-8 text-center">
-      <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-[#27272A]">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-suave">
-          <rect x="4" y="11" width="16" height="10" rx="2" />
-          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-        </svg>
-      </span>
-      <h1 className="mt-5 text-2xl font-bold">{titulo}</h1>
-      <p className="mt-1 text-sm text-suave">{texto}</p>
-      {contagemTexto && (
-        <>
-          <p suppressHydrationWarning className="mt-6 font-mono text-5xl font-bold tabular-nums text-rosa" aria-live="off">{contagemTexto}</p>
-          <p className="text-sm text-suave">para abrir</p>
-        </>
-      )}
-      {aviso && (
-        <p className="mt-6 flex items-start gap-2 rounded-2xl bg-fundo px-4 py-3 text-left text-sm">
-          <span aria-hidden className="mt-1.5 inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-z4" />
-          {aviso}
+    <>
+      <section role="status" className="flex flex-col items-center rounded-3xl bg-rosa px-6 py-8 text-center text-white">
+        <p className="flex items-center gap-2 text-lg font-bold">
+          <svg aria-hidden width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 13l4 4L19 7" />
+          </svg>
+          Tudo certo!
         </p>
-      )}
-      <button type="button" disabled className="mt-6 h-14 w-full rounded-2xl bg-[#27272A] text-lg font-bold text-suave">
-        Vincular pulseira
-      </button>
-      <p className="mt-3 text-xs text-suave">A tela abre sozinha quando chegar a hora.</p>
+        <p className="mt-4 text-sm font-semibold">Sua pulseira é a</p>
+        <p className="text-7xl font-extrabold leading-tight">{numero}</p>
+        <p className="mt-3 text-lg font-bold">{aula.tipo} · {hora(aula.inicio_previsto)}</p>
+        <p suppressHydrationWarning className="text-sm font-semibold">
+          {textoComeco(aula.inicio_previsto, new Date(agora))}
+          {aula.zona_alvo ? ` · zona-alvo Z${aula.zona_alvo}` : ''}
+        </p>
+        <p className="mt-4 text-sm font-semibold">Coloque no braço. Seu nome já aparece na TV.</p>
+      </section>
+      {erro && <p role="alert" className="rounded-2xl bg-red-950 px-4 py-3 text-sm font-semibold text-red-300">{erro}</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" disabled={enviando} onClick={aoTrocar} className="min-h-12 rounded-2xl border border-borda px-3 text-sm font-bold">
+          Trocar pulseira
+        </button>
+        <button type="button" disabled={enviando} onClick={aoSair} className="min-h-12 rounded-2xl border border-borda px-3 text-sm font-bold text-suave">
+          {enviando ? 'Enviando…' : 'Não vou mais'}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Outra aula em andamento: esta ainda não abriu. */
+function Bloqueado({ titulo, texto, aviso, extra }: { titulo: string; texto: string; aviso: string; extra: React.ReactNode }) {
+  return (
+    <section className="rounded-3xl bg-superficie p-5">
+      <h1 className="text-2xl font-bold">{titulo}</h1>
+      <p className="mt-1 text-sm text-suave">{texto}</p>
+      <p className="mt-5 flex items-start gap-2 rounded-2xl bg-fundo px-4 py-3 text-left text-sm">
+        <span aria-hidden className="mt-1.5 inline-block h-2 w-2 shrink-0 animate-pulse rounded-full bg-z4" />
+        {aviso}
+      </p>
       {extra}
     </section>
   );
@@ -239,12 +281,12 @@ function Bloqueado({ titulo, texto, contagemTexto, aviso, extra }: {
 function NaAula({ aula, numero }: { aula: InfoAula; numero: number }) {
   return (
     <section className="flex flex-col items-center rounded-3xl bg-rosa px-6 py-8 text-center text-white">
-      <p className="text-xs font-bold tracking-widest opacity-80">VOCÊ ESTÁ NA AULA</p>
-      <p className="mt-3 text-6xl font-extrabold">{numero}</p>
-      <p className="text-sm opacity-80">sua pulseira</p>
+      <p className="text-xs font-bold tracking-widest">VOCÊ ESTÁ NA AULA</p>
+      <p className="mt-3 text-7xl font-extrabold leading-tight">{numero}</p>
+      <p className="text-sm font-semibold">sua pulseira</p>
       <p className="mt-5 text-lg font-bold">{aula.tipo} · {hora(aula.inicio_previsto)}</p>
-      {aula.zona_alvo > 0 && <p className="text-sm opacity-80">zona-alvo Z{aula.zona_alvo}</p>}
-      <p className="mt-5 text-sm opacity-90">Seu resumo aparece aqui quando a aula terminar.</p>
+      {aula.zona_alvo > 0 && <p className="text-sm font-semibold">zona-alvo Z{aula.zona_alvo}</p>}
+      <p className="mt-5 text-sm font-semibold">Seu resumo aparece aqui quando a aula terminar.</p>
     </section>
   );
 }
@@ -256,8 +298,12 @@ function CartaoUltimoResumo({ aula }: { aula: AulaAluna }) {
         <span className="block text-xs font-bold tracking-widest text-rosa">SUA AULA DE HOJE</span>
         <span className="mt-1 block font-bold">{nomeAula(aula.tipo, aula.avulsa)} · {hora(aula.inicio)}</span>
         <span className="block text-sm text-suave">
-          <span className="whitespace-nowrap">{lugar(aula.posicao)}</span> · <span className="whitespace-nowrap">{Math.round(num(aula.calorias))} kcal</span> ·{' '}
-          <span className="whitespace-nowrap">{Math.round(num(aula.pontos))} pontos</span>
+          {semBatimentos(aula) ? 'Sem batimentos registrados' : (
+            <>
+              <span className="whitespace-nowrap">{lugar(aula.posicao)}</span> · <span className="whitespace-nowrap">{Math.round(num(aula.calorias))} kcal</span> ·{' '}
+              <span className="whitespace-nowrap">{Math.round(num(aula.pontos))} pontos</span>
+            </>
+          )}
         </span>
       </span>
       <span className="shrink-0 whitespace-nowrap text-sm font-bold text-rosa">Ver →</span>

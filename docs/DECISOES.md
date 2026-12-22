@@ -435,3 +435,20 @@ com SDK.
   duração real, tempo em cada zona e ranking da turma por pontos ou calorias.
 - "No SlimFit Pulse desde" é a data do cadastro neste sistema, não a da matrícula na academia.
 - Função `gestao_resumo_aluna` (migração `20261221000018`), com as mesmas regras do ranking da D42. PAR-Q continua de fora.
+
+### D48. Usabilidade da TV e do app da aluna
+TV (0.8.0):
+- Perguntas que encerram ou apagam algo (Finalizar, Recomeçar do zero, Tirar da aula) abrem com o foco na opção segura.
+  Dois OK seguidos no controle não encerram mais a aula. "Continuar" só adia o lembrete dos 10 min se a pergunta era ele.
+- A borda branca do foco vem de `onFocusChanged`, não de `collectIsFocusedAsState`: pela interação, o foco pedido ao abrir a
+  tela se perdia e o botão selecionado ficava sem borda.
+- Letras maiores no card e no verso da aluna; "min no alvo" no lugar de "min na zona-alvo".
+- Pré-aula, escolha de pulseira e resultado crescem quando há poucos itens (`LayoutTv.alturaLinha`).
+- Aviso de pulseira sem aluna: números só até três; acima disso, a contagem.
+
+App da aluna:
+- Depois de vincular, a lista fecha e aparece "Tudo certo!" com o número; Trocar e Não vou mais (com confirmação) ficam abaixo.
+- Antes de abrir não há botão apagado. A contagem regressiva só aparece na última hora.
+- Login com Mostrar/Ocultar senha. Senha esquecida: a recepção gera um novo link (não há e-mail de recuperação).
+- Histórico com um gráfico só (Pontos/Calorias). Aula sem calorias, pontos nem minutos mostra "Sem batimentos registrados".
+- Perfil mostra idade, altura, peso e FC máxima, só para leitura.
