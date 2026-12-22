@@ -445,6 +445,8 @@ TV (0.8.0):
 - Letras maiores no card e no verso da aluna; "min no alvo" no lugar de "min na zona-alvo".
 - Pré-aula, escolha de pulseira e resultado crescem quando há poucos itens (`LayoutTv.alturaLinha`).
 - Aviso de pulseira sem aluna: números só até três; acima disso, a contagem.
+- O APK 0.8.0 saiu sem o endereço do servidor. Corrigido na 0.8.1; `assembleRelease` agora falha se faltar servidor, chave
+  ou assinatura no `local.properties`.
 
 App da aluna:
 - Depois de vincular, a lista fecha e aparece "Tudo certo!" com o número; Trocar e Não vou mais (com confirmação) ficam abaixo.

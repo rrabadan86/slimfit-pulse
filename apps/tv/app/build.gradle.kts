@@ -24,8 +24,8 @@ android {
         applicationId = "br.com.slimfit.pulse.tv"
         minSdk = 24 // D9: confirmar a versão do Android da TV box Intelbras
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.8.0"
+        versionCode = 18
+        versionName = "0.8.1"
         buildConfigField("String", "SUPABASE_URL", "\"${local("slimfit.supabase.url")}\"")
         buildConfigField("String", "SUPABASE_CHAVE", "\"${local("slimfit.supabase.chave")}\"")
     }
@@ -74,6 +74,12 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+// Um APK de instalação sem servidor abre mas não serve para nada: melhor nem gerar.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val faltam = listOf("slimfit.supabase.url", "slimfit.supabase.chave", "slimfit.assinatura.arquivo").filter { local(it).isEmpty() }
+    doFirst { if (faltam.isNotEmpty()) throw GradleException("Falta no apps/tv/local.properties: ${faltam.joinToString(", ")}") }
 }
 
 kotlin {
