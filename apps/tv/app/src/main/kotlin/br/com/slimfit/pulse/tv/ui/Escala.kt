@@ -46,11 +46,12 @@ fun EscalaPorEspaco(
     alturaBase: Float,
     modifier: Modifier = Modifier,
     minimo: Float = 0.7f,
+    maximo: Float = 2.2f,
     conteudo: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier) {
         val atual = LocalDensity.current
-        val fator = minOf(maxWidth.value / larguraBase, maxHeight.value / alturaBase).coerceIn(minimo, 2.2f)
+        val fator = minOf(maxWidth.value / larguraBase, maxHeight.value / alturaBase).coerceIn(minimo, maximo)
         CompositionLocalProvider(LocalDensity provides Density(atual.density * fator, atual.fontScale)) {
             conteudo()
         }

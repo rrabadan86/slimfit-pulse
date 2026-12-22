@@ -57,11 +57,21 @@ object LayoutTv {
     /** Colunas dos cards antes da aula: até 12 alunas, 4 colunas; depois, 5. */
     fun colunasPreAula(n: Int): Int = if (n <= 12) 4 else 5
 
-    /** Colunas dos cards de resultado: sempre pelo menos 3, para o card não esticar com poucas alunas (D63). */
-    fun colunasResultado(n: Int): Int = when {
-        n <= 9 -> 3
-        n <= 16 -> 4
-        else -> 5
+    /**
+     * Quantos cards em cada fila do resultado, de cima para baixo (D65). As filas de cima têm menos: não sobra buraco no fim,
+     * e as primeiras colocadas ganham os cards maiores.
+     */
+    fun filasResultado(n: Int): List<Int> {
+        if (n <= 0) return emptyList()
+        val colunas = when {
+            n <= 3 -> n
+            n == 4 -> 2
+            n <= 9 -> 3
+            n <= 16 -> 4
+            else -> 5
+        }
+        val filas = (n + colunas - 1) / colunas
+        return List(filas) { i -> n / filas + if (i >= filas - n % filas) 1 else 0 }
     }
 
     /** "Começa em 11 min" na última hora antes da aula; null fora disso. */

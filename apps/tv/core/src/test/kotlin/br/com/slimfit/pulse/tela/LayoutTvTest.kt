@@ -55,4 +55,18 @@ class LayoutTest {
         assertEquals(105f, LayoutTv.alturaLinha(331f, 3, 8f, 72f, 120f), 0.1f)
         assertEquals(72f, LayoutTv.alturaLinha(200f, 4, 8f, 72f, 120f))
     }
+
+    @Test
+    fun `resultado enche a tela com qualquer numero de alunas`() {
+        assertEquals(emptyList(), LayoutTv.filasResultado(0))
+        assertEquals(listOf(2), LayoutTv.filasResultado(2))
+        assertEquals(listOf(2, 2), LayoutTv.filasResultado(4))
+        assertEquals(listOf(2, 3), LayoutTv.filasResultado(5))
+        assertEquals(listOf(3, 3, 4), LayoutTv.filasResultado(10))
+        for (n in 1..30) {
+            val filas = LayoutTv.filasResultado(n)
+            assertEquals(n, filas.sum(), "todas aparecem com $n")
+            assertEquals(filas.sorted(), filas, "as filas de cima nunca têm mais que as de baixo ($n)")
+        }
+    }
 }

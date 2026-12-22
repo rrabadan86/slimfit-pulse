@@ -585,3 +585,9 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - Pulseira ligada sem aluna e verso do card ficam só na principal. O simulador e a aula de teste não são espelhados.
 - Escolher uma principal que deu sinal há menos de 90 s em outro aparelho pede confirmação: duas disputariam as pulseiras.
 - "Espelhar aula" não virou item do menu (D63): a escolha é feita uma vez, em Configurações → Qual TV é esta. TV 0.11.0, migração `20261221000027`.
+
+### D65. Resultado da aula ocupa a tela toda
+- Pedido do Rodrigo, com foto de uma aula de 2 alunas: sobrava mais da metade da tela. Muda a D63, que mantinha sempre três colunas. TV 0.11.1.
+- Uma aluna: card único grande. Duas ou três: lado a lado, em pé, com foto grande. Quatro ou mais: filas com menos alunas em cima
+  (5 = 2 + 3, 10 = 3 + 3 + 4), então não sobra buraco e as primeiras colocadas nunca ficam menores que as outras.
+- O desenho do card (em pé, com cabeçalho ou deitado) sai da forma do espaço, não do número de alunas. Vale também na espelho e nas aulas já feitas.

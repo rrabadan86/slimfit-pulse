@@ -195,7 +195,7 @@ fun main(args: Array<String>) {
             Zona.entries.associateWith { z -> if (i == 6) 0 else listOf(5, 9, 14, 18, 4)[z.numero - 1] * 60 + (i * 97 * z.numero) % 300 },
         )
     }
-    for (n in listOf(1, 5, 9, 12, 20)) salvarTela("23-resultado-aula-$n") {
+    for (n in listOf(1, 2, 3, 4, 5, 6, 7, 9, 10, 12, 20)) salvarTela("23-resultado-aula-$n") {
         br.com.slimfit.pulse.tv.ui.TelaResultadoAula("SlimFit · 16:15", "$n alunas · 52 min · zona-alvo Z4", resultado(n), null, {}, {})
     }
     val muitas = listOf("Ana", "Beatriz", "Bruna", "Camila", "Carla", "Daniela", "Elisa", "Fernanda", "Gabriela", "Helena", "Isabela", "Juliana", "Larissa", "Marina", "Natália", "Patrícia", "Renata", "Sofia", "Tatiana", "Vanessa")
