@@ -20,7 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -110,6 +113,8 @@ fun TelaTesteSinal(
     numeroDe: (IdSensor) -> Int? = { null },
     /** "Vincular à pulseira nº…": null quando a TV não está conectada ao banco. */
     aoVincular: ((IdSensor) -> Unit)? = null,
+    /** "Desvincular do número" (D62): só aparece quando o sensor escolhido já tem número. */
+    aoDesvincular: ((IdSensor) -> Unit)? = null,
     mensagem: String? = null,
 ) {
     PranchetaTv {
@@ -152,6 +157,7 @@ fun TelaTesteSinal(
                     perfil, aoMudarPerfil, podeAbrir = selecionado != null, aoAbrirAula = aoAbrirAula,
                     numeroSelecionado = selecionado?.let(numeroDe),
                     aoVincular = if (aoVincular != null && selecionado is IdSensor.Ble) ({ aoVincular(selecionado) }) else null,
+                    aoDesvincular = if (aoDesvincular != null && selecionado is IdSensor.Ble) ({ aoDesvincular(selecionado) }) else null,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -239,6 +245,7 @@ private fun PainelPerfil(
     aoAbrirAula: () -> Unit,
     numeroSelecionado: Int?,
     aoVincular: (() -> Unit)?,
+    aoDesvincular: (() -> Unit)?,
     modifier: Modifier,
 ) {
     Column(
@@ -264,6 +271,14 @@ private fun PainelPerfil(
             BotaoTv(
                 if (numeroSelecionado != null) "Trocar número (é a $numeroSelecionado)" else "Vincular à pulseira nº…",
                 aoVincular, Modifier.fillMaxWidth(),
+            )
+        }
+        if (aoDesvincular != null && numeroSelecionado != null) {
+            // Dois toques: o primeiro só pergunta. Trocar de pulseira na lista desfaz a pergunta.
+            var confirmar by remember(numeroSelecionado) { mutableStateOf(false) }
+            BotaoTv(
+                if (confirmar) "Confirmar: a $numeroSelecionado fica sem sensor" else "Desvincular do número $numeroSelecionado",
+                { if (confirmar) aoDesvincular() else confirmar = true }, Modifier.fillMaxWidth(),
             )
         }
         Text(

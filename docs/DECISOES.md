@@ -554,3 +554,9 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   servidor, depois da conferência: não circula, então não há como pular a etapa. O login também só é criado nessa hora.
 - Vale para aluna, professora e admin. Sem e-mail, nascimento ou celular no cadastro, a gestão não gera o link.
 - Limite conhecido: não protege contra quem sabe os dois dados. Entrar com o Google é mais seguro e continua sendo o caminho preferido.
+
+### D62. Desvincular o sensor de um número
+- Antes só dava apagando o campo "ID Bluetooth" na gestão. Agora há um botão na gestão (tela da pulseira, só admin) e na TV
+  (Teste de sinal, com a pulseira escolhida; o primeiro toque pergunta, o segundo confirma). TV 0.9.2.
+- A pulseira volta a "sem ID" e o sensor pode ir para outro número. O histórico das aulas não muda.
+- Bloqueado enquanto a pulseira está numa aula em andamento: a aluna perderia os batimentos no meio da aula.

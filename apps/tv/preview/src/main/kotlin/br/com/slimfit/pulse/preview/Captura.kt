@@ -118,7 +118,7 @@ fun main(args: Array<String>) {
     salvarTela("07-teste-sinal") {
         TelaTesteSinal(
             EstadoReceptor.Ativo(1), pulseiras, pulseiras[0].sensor, PerfilTeste(), {}, {}, {}, {}, {}, agora,
-            numeroDe = { if (it == pulseiras[0].sensor) 47 else null }, aoVincular = {},
+            numeroDe = { if (it == pulseiras[0].sensor) 47 else null }, aoVincular = {}, aoDesvincular = {},
         )
     }
     salvarTela("08-teste-sinal-sem-permissao", 2400, 1080, 2.5f) {

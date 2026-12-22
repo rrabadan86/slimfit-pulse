@@ -148,6 +148,7 @@ class MainActivity : ComponentActivity() {
                     agoraMs = agora,
                     numeroDe = vm::numeroDe,
                     aoVincular = if (vm.podeVincularBle) vm::abrirVincularBle else null,
+                    aoDesvincular = if (vm.podeVincularBle) vm::desvincularBle else null,
                     mensagem = mensagem,
                 )
             }

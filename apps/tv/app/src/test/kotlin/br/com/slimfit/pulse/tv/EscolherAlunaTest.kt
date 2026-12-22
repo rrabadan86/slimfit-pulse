@@ -13,10 +13,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.platform.app.InstrumentationRegistry
+import br.com.slimfit.pulse.receiver.DispositivoDetectado
+import br.com.slimfit.pulse.receiver.EstadoReceptor
+import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.tv.ui.OpcaoAluna
 import br.com.slimfit.pulse.tv.ui.OpcaoPulseira
 import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
 import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
+import br.com.slimfit.pulse.tv.ui.PerfilTeste
+import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,6 +59,29 @@ class EscolherAlunaTest {
         esperar()
         teclar(OK)
         assertEquals(47, numero)
+    }
+
+    @Test
+    fun `desvincular pulseira - o primeiro OK so pergunta`() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val sensor = IdSensor.Ble("C4:8A:1F:00:00:01")
+        val lista = listOf(DispositivoDetectado(sensor, "HW9", -58, 132, 80, conectado = true, ultimoSinalMs = 0))
+        val desfeitos = mutableListOf<IdSensor>()
+        tela = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        tela.setContent {
+            TelaTesteSinal(
+                EstadoReceptor.Ativo(1), lista, sensor, PerfilTeste(), {}, {}, {}, {}, {}, 0L,
+                numeroDe = { 47 }, aoVincular = {}, aoDesvincular = { desfeitos += it },
+            )
+        }
+        esperar()
+        tela.window.decorView.requestFocus()
+        esperar()
+        // Pulseira → idade → sexo → trocar número → desvincular.
+        teclar(BAIXO, BAIXO, BAIXO, BAIXO, OK)
+        assertEquals(emptyList<IdSensor>(), desfeitos)
+        teclar(OK)
+        assertEquals(listOf<IdSensor>(sensor), desfeitos)
     }
 
     /** Entrega as mudanças de estado ao Compose e deixa montar, medir e desenhar. */

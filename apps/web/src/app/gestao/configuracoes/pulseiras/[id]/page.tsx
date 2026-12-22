@@ -6,7 +6,7 @@ import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { situacaoPulseira, textoConfirmacao, type UsoPulseira } from '@/lib/pulseiras';
 import { urlsDasFotos } from '@/lib/fotos';
-import { excluirPulseira, restaurarPulseira, salvarPulseira } from '../actions';
+import { desvincularSensor, excluirPulseira, restaurarPulseira, salvarPulseira } from '../actions';
 
 export default async function Pulseira({ params }: { params: Promise<{ id: string }> }) {
   await exigirAdmin();
@@ -79,7 +79,7 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
               </datalist>
             </Campo>
             <Campo rotulo="ID Bluetooth" dica="Aparece no Teste de sinal do app da TV, ex.: C4:8A:1F:00:00:50.">
-              <input name="ble_id" defaultValue={p?.ble_id ?? ''} placeholder="AA:BB:CC:DD:EE:FF" className={`${classeCampo} font-mono`} />
+              <input key={p?.ble_id ?? ''} name="ble_id" defaultValue={p?.ble_id ?? ''} placeholder="AA:BB:CC:DD:EE:FF" className={`${classeCampo} font-mono`} />
             </Campo>
             <Campo rotulo="ID ANT+" dica="Opcional, para quando usarmos o pendrive ANT+.">
               <input name="ant_id" type="number" min="0" max="1048575" defaultValue={p?.ant_id ?? ''} className={classeCampo} />
@@ -154,6 +154,22 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
             </>
           )}
         </section>
+      )}
+      {p?.ble_id && !p.arquivada_em && (
+        <Cartao className="mt-6 max-w-2xl">
+          <h2 className="mb-1 font-bold">Sensor vinculado</h2>
+          <p className="mb-4 text-sm text-suave">
+            O sensor <span className="font-mono">{p.ble_id}</span> é a pulseira {p.numero}. Desvincule para usar outro sensor neste número,
+            ou este sensor em outro número. O histórico das aulas não muda.
+          </p>
+          <FormAcao
+            acao={desvincularSensor.bind(null, id)}
+            rotulo={`Desvincular do número ${p.numero}`}
+            rotuloEnviando="Desvinculando…"
+            discreto
+            confirmar={`Desvincular o sensor da pulseira ${p.numero}? Ela fica sem batimentos até você vincular outro na TV, em Teste de sinal.`}
+          />
+        </Cartao>
       )}
       {p && !p.arquivada_em && (
         <Cartao className="mt-6 max-w-2xl border-red-500/30">

@@ -23,6 +23,24 @@ export async function salvarPulseira(id: string | null, _: EstadoForm, form: For
   return { ok: r.data.status === 'manutencao' ? 'Salvo. Em manutenção, ela some do app das alunas.' : 'Salvo.' };
 }
 
+/** Tira o sensor do número (D62): a pulseira volta a "sem ID" e o sensor pode ir para outra. */
+export async function desvincularSensor(id: string, _: EstadoForm): Promise<EstadoForm> {
+  await exigirAdmin();
+  const sb = await supabaseServidor();
+  const { count, error: e1 } = await sb
+    .from('participacoes')
+    .select('id', { count: 'exact', head: true })
+    .eq('pulseira_id', id)
+    .eq('aula_status', 'em_andamento');
+  if (e1) return { erro: mensagemErroBanco(e1) };
+  if (count) return { erro: 'Ela está numa aula em andamento. Troque a pulseira da aluna ou espere a aula terminar.' };
+  const { error } = await sb.from('pulseiras').update({ ble_id: null }).eq('id', id);
+  if (error) return { erro: mensagemErroBanco(error) };
+  revalidatePath(LISTA);
+  revalidatePath(`${LISTA}/${id}`);
+  return { ok: 'Desvinculada.' };
+}
+
 const ids = z.array(z.guid()).min(1, 'Selecione ao menos uma pulseira.').max(500);
 
 /** Apaga as sem histórico e arquiva as com histórico (D25). */

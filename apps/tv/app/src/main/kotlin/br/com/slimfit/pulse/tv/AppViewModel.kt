@@ -918,6 +918,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Tira o ID Bluetooth do número (D62): a pulseira volta a "sem ID" e o sensor pode ir para outro. */
+    fun desvincularBle(sensor: IdSensor) {
+        val r = repo ?: return
+        val id = (sensor as? IdSensor.Ble)?.endereco?.uppercase() ?: return
+        val p = _pulseiras.value.firstOrNull { it.bleId?.uppercase() == id } ?: return
+        val aula = _dados.value
+        if (aula?.status == StatusAula.EM_ANDAMENTO && aula.participantes.any { it.pulseiraId == p.id }) {
+            _mensagem.value = "A pulseira ${p.numero} está na aula em andamento. Troque a pulseira da aluna ou finalize a aula antes."
+            return
+        }
+        viewModelScope.launch {
+            try {
+                r.gravarBleId(p.id, null)
+                atualizarPulseiras()
+                _mensagem.value = "Pronto: a pulseira ${p.numero} está sem sensor."
+            } catch (e: Exception) {
+                _mensagem.value = mensagemDe(e)
+            }
+        }
+    }
+
     fun selecionar(sensor: IdSensor) { _selecionado.value = sensor }
     fun mudarPerfil(p: PerfilTeste) { _perfil.value = p }
 
