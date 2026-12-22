@@ -1,7 +1,7 @@
 package br.com.slimfit.pulse.receiver
 
 /**
- * Uma pulseira que o receptor está vendo agora, para a tela "Teste de sinal"
+ * Uma pulseira que o receptor está vendo agora, para a tela Pulseiras
  * (SPEC → Configurações) e para o cadastro por detecção na gestão.
  */
 data class DispositivoDetectado(

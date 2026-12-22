@@ -99,16 +99,17 @@ data class PreAulaUi(
     val podeAdicionar: Boolean = false,
     /** Sala livre: dá para criar uma aula avulsa agora (D39). */
     val podeAvulsa: Boolean = false,
-    /** ex.: "TV box da sala · online". */
-    val rodape: String = "",
     val alerta: String? = null,
     val carregando: Boolean = false,
     /** ex.: "Segunda, 21 de dezembro". */
     val data: String = "",
-    /** Aulas que já aconteceram hoje (até 3, a mais recente por último). */
-    val anteriores: List<AulaDoDia> = emptyList(),
-    /** Próximas aulas do dia (até 3). */
-    val proximas: List<AulaDoDia> = emptyList(),
+    /** ex.: "18:04". */
+    val hora: String = "",
+    val online: Boolean = true,
+    /** Batimentos guardados na TV, esperando a internet. */
+    val aEnviar: Int = 0,
+    /** Todas as aulas de hoje na sala, em ordem de horário. */
+    val dia: List<AulaDoDia> = emptyList(),
 )
 
 data class OpcaoAluna(val id: String, val nome: String, val fotoUrl: String?)
@@ -145,7 +146,7 @@ private fun Painel(modifier: Modifier = Modifier, conteudo: @Composable ColumnSc
 }
 
 @Composable
-private fun FaixaMensagem(texto: String, cor: Color = Cores.Alerta) {
+internal fun FaixaMensagem(texto: String, cor: Color = Cores.Alerta) {
     Box(Modifier.fillMaxWidth().background(cor, RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(texto, color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
@@ -160,15 +161,23 @@ fun TelaConfiguracao(
     aoSair: () -> Unit,
     aoTesteSinal: () -> Unit,
     aoSimulador: () -> Unit,
-    aoVoltar: (() -> Unit)?,
+    aoAbrirMenu: (ItemMenu) -> Unit,
+    /** Falta o login ou a sala: o Início ainda não existe. */
+    pronta: Boolean,
+    situacaoAtualizacao: String = "",
+    /** Versão nova já baixada (D29). */
+    aoAtualizar: (() -> Unit)? = null,
+    aoProcurarAtualizacao: (() -> Unit)? = null,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
     val foco = remember { FocusRequester() }
-    LaunchedEffect(ui.conectadaComo == null) { runCatching { foco.requestFocus() } }
-    PranchetaTv {
+    val focoMenu = remember { FocusRequester() }
+    MolduraTv(ItemMenu.CONFIGURACOES, aoAbrirMenu, if (pronta) ItemMenu.entries else ItemMenu.entries - ItemMenu.INICIO, focoAtual = focoMenu) {
+        // Sem login, começa no e-mail; já conectada, no menu.
+        LaunchedEffect(ui.conectadaComo == null) { runCatching { if (ui.conectadaComo == null) foco.requestFocus() else focoMenu.requestFocus() } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Topo("Configurações da TV", aoVoltar)
+            Text("Configurações", color = Cores.Texto, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             if (ui.erro != null) FaixaMensagem(ui.erro, Cores.Problema)
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Painel(Modifier.weight(1.2f).fillMaxHeight()) {
@@ -209,12 +218,16 @@ fun TelaConfiguracao(
                     Spacer(Modifier.weight(1f))
                     Text("Ferramentas", color = Cores.TextoSuave, fontSize = 15.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BotaoTv("Teste de sinal", aoTesteSinal)
+                        BotaoTv("Aula de teste", aoTesteSinal)
                         BotaoTv("Simulador", aoSimulador)
                     }
                 }
             }
-            if (ui.versao.isNotEmpty()) Text(ui.versao, color = Cores.Apagado, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(listOf(ui.versao, situacaoAtualizacao).filter { it.isNotEmpty() }.joinToString(" · "), color = Cores.TextoSuave, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 2)
+                if (aoAtualizar != null) BotaoTv("⬆  Instalar atualização", aoAtualizar, destaque = true)
+                else if (aoProcurarAtualizacao != null) BotaoTv("Procurar atualização", aoProcurarAtualizacao)
+            }
         }
     }
 }
@@ -245,7 +258,7 @@ private fun CampoTv(
 }
 
 @Composable
-private fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, altura: Float, aoClicar: (() -> Unit)? = null) {
+internal fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, altura: Float, aoClicar: (() -> Unit)? = null) {
     val interacao = remember { MutableInteractionSource() }
     var focado by remember { mutableStateOf(false) }
     // Tudo cresce junto com a altura que o cartão ganhou (D48).
@@ -263,15 +276,15 @@ private fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, altura: Float, ao
             Text(nomeCurto, color = Cores.Texto, fontSize = (18 * f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 when {
-                    a.semId -> "⚠ sem ID"
+                    a.semId -> "sem sensor"
                     a.comSinal -> "● ligada"
                     else -> "sem sinal"
                 },
-                color = when { a.semId -> Cores.Alerta; a.comSinal -> Cores.Ok; else -> Cores.TextoSuave },
+                color = if (a.comSinal && !a.semId) Cores.Ok else Cores.Alerta,
                 fontSize = (16 * f).sp, maxLines = 1,
             )
         }
-        Text("#${a.numero}", color = Cores.Texto, fontSize = (20 * f).sp, fontWeight = FontWeight.ExtraBold)
+        Text("${a.numero}", color = Cores.TextoSuave, fontSize = (20 * f).sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -287,8 +300,8 @@ fun TelaOpcoesAluna(
 ) {
     val foco = remember { FocusRequester() }
     var confirmar by remember { mutableStateOf(false) }
-    LaunchedEffect(confirmar) { runCatching { foco.requestFocus() } }
     PranchetaTv {
+        LaunchedEffect(confirmar) { runCatching { foco.requestFocus() } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Topo("Aluna na aula", aoVoltar)
             if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
@@ -421,7 +434,7 @@ private fun Tecla(rotulo: String, modifier: Modifier, largura: Int = 56, acesa: 
 }
 
 /**
- * Adicionar aluna, passo 2 (ou vincular ID, no Teste de sinal): escolher a pulseira.
+ * Adicionar aluna, passo 2 (ou dar um número a um sensor, em Pulseiras): escolher a pulseira.
  * As ligadas perto da TV vêm primeiro, a mais forte em destaque.
  */
 @Composable
@@ -478,7 +491,7 @@ fun TelaEscolherPulseira(
     }
 }
 
-private fun linhasDaGrade(n: Int, colunas: Int): Int = (n + colunas - 1) / colunas
+internal fun linhasDaGrade(n: Int, colunas: Int): Int = (n + colunas - 1) / colunas
 
 /** Botão grande de escolha, com foco bem visível para o controle remoto. */
 @Composable
@@ -504,49 +517,6 @@ private fun Escolha(
 }
 
 /** Menu da TV (botão Menu na tela antes da aula). */
-@Composable
-fun TelaMenu(
-    aoConfiguracoes: () -> Unit,
-    aoTesteSinal: () -> Unit,
-    aoSimulador: () -> Unit,
-    aoVoltar: () -> Unit,
-    versao: String,
-    /** ex.: "Versão 0.4.1 pronta para instalar", "Baixando 0.4.1… 40%", "App atualizado". */
-    situacaoAtualizacao: String = "",
-    aoAtualizar: (() -> Unit)? = null,
-    aoProcurarAtualizacao: (() -> Unit)? = null,
-    /** Criar aula avulsa (D39); null quando a sala não está livre. */
-    aoAulaAvulsa: (() -> Unit)? = null,
-) {
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-    PranchetaTv {
-        Column(
-            Modifier.fillMaxSize().padding(48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
-        ) {
-            Text("slimfit", color = Cores.Rosa, fontSize = 56.sp, fontWeight = FontWeight.Bold)
-            Text("Menu da TV", color = Cores.Texto, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BotaoTv("← Voltar para a aula", aoVoltar, Modifier.focusRequester(foco), destaque = true)
-                if (aoAulaAvulsa != null) BotaoTv("+ Aula avulsa", aoAulaAvulsa)
-                BotaoTv("Teste de sinal", aoTesteSinal)
-                BotaoTv("Configurações", aoConfiguracoes)
-                BotaoTv("Simulador", aoSimulador)
-            }
-            if (situacaoAtualizacao.isNotEmpty() || aoAtualizar != null || aoProcurarAtualizacao != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(situacaoAtualizacao, color = Cores.TextoSuave, fontSize = 16.sp)
-                    if (aoAtualizar != null) BotaoTv("⬆  Instalar atualização", aoAtualizar, destaque = true)
-                    else if (aoProcurarAtualizacao != null) BotaoTv("Procurar atualização", aoProcurarAtualizacao)
-                }
-            }
-            Text(versao, color = Cores.Apagado, fontSize = 14.sp, modifier = Modifier.width(600.dp), textAlign = TextAlign.Center)
-        }
-    }
-}
-
 // ------------------------------------------------------------- aula da vez com o dia
 
 /** Uma aula da faixa do dia, ao lado da aula da vez. */
@@ -555,7 +525,7 @@ data class AulaDoDia(
     val tipo: String,
     val alunas: Int,
     val vagas: Int,
-    /** Passada: duração real ("52 min"). Próxima: "abre às 07:45" ou "trancada". */
+    /** Passada: duração real ("52 min"). Próxima: "abre 07:45". */
     val detalhe: String,
     val passada: Boolean,
     val zona: Zona? = null,
@@ -564,143 +534,11 @@ data class AulaDoDia(
     val reabrivel: Boolean = false,
     /** Passada que foi mesmo feita (finalizada). Agendada que passou do horário: não aconteceu. */
     val feita: Boolean = true,
+    /** É a aula mostrada em "Aula da vez". */
+    val daVez: Boolean = false,
+    /** Em andamento ou com a vinculação aberta. */
+    val agora: Boolean = false,
 )
-
-/**
- * Antes da aula (SPEC → TV da sala → 1): a aula da vez no centro, com zona-alvo, alunas
- * vinculadas, pulseiras livres e um único botão, Iniciar aula. À esquerda as aulas que já
- * aconteceram hoje e à direita as próximas (pedido do Rodrigo, mockup aprovado).
- */
-@Composable
-fun TelaPreAula(
-    ui: PreAulaUi,
-    aoIniciar: () -> Unit,
-    aoAdicionar: () -> Unit,
-    aoMenu: () -> Unit,
-    /** Tocar no card: trocar a pulseira ou tirar a aluna da aula. */
-    aoTocarAluna: ((AlunaPreAula) -> Unit)? = null,
-    /** Versão nova já baixada, ex.: "0.4.1" (D29). */
-    atualizacao: String? = null,
-    aoAtualizar: () -> Unit = {},
-    /** Tocar numa aula feita hoje: resultado da turma (D41) e, no horário, retomar ou recomeçar (D30). */
-    aoTocarAulaDia: ((AulaDoDia) -> Unit)? = null,
-    /** Criar aula avulsa (D39). */
-    aoAulaAvulsa: () -> Unit = {},
-) {
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(ui.podeIniciar, ui.titulo) { runCatching { foco.requestFocus() } }
-    PranchetaTv {
-        Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(ui.data, color = Cores.TextoSuave, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                if (atualizacao != null) BotaoTv("⬆  Atualizar para $atualizacao", aoAtualizar, destaque = true)
-                if (ui.podeAvulsa) BotaoTv("+ Aula avulsa", aoAulaAvulsa)
-                BotaoTv("Menu", aoMenu)
-            }
-            if (ui.semAluna.isNotEmpty()) {
-                FaixaMensagem("⚠  ${LayoutTv.semAluna(ui.semAluna)} — toque em Adicionar aluna")
-            }
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                ColunaDia("Hoje", ui.anteriores, "Nenhuma aula antes desta", Modifier.width(210.dp).fillMaxHeight(), aoTocarAulaDia)
-                // Aula da vez
-                Column(
-                    Modifier.weight(1f).fillMaxHeight()
-                        .background(Cores.Superficie, RoundedCornerShape(18.dp))
-                        .border(BorderStroke(2.dp, Cores.Rosa), RoundedCornerShape(18.dp))
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("AULA DA VEZ", color = Cores.Rosa, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                            Text(ui.titulo ?: "Nenhuma aula agora", color = Cores.Texto, fontSize = 28.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(ui.situacao, color = Cores.TextoSuave, fontSize = 15.sp, maxLines = 1)
-                        }
-                        ui.zonaAlvo?.let { z ->
-                            Box(Modifier.background(Cores.zona(z), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp)) {
-                                Text("ZONA-ALVO Z${z.numero} · ${z.rotulo}", color = Cores.Fundo, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                            }
-                        }
-                    }
-                    if (ui.titulo != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Alunas na aula", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("${ui.alunas.size} de ${ui.vagas}", color = Cores.TextoSuave, fontSize = 17.sp)
-                    }
-                    if (ui.alunas.isEmpty()) {
-                        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (ui.titulo == null) (if (ui.podeAvulsa) "Quando houver aula, ela aparece aqui sozinha. Para um evento fora do horário, use Aula avulsa." else "Quando houver aula, ela aparece aqui sozinha.") else "Nenhuma aluna ainda. Elas entram pelo app, pela gestão ou pelo botão Adicionar aluna.",
-                                color = Cores.TextoSuave, fontSize = 16.sp, textAlign = TextAlign.Center,
-                            )
-                        }
-                    } else {
-                        val curtos = LayoutTv.nomesCurtos(ui.alunas.map { it.nome })
-                        val colunas = LayoutTv.colunasPreAula(ui.alunas.size)
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                            val altura = LayoutTv.alturaLinha(maxHeight.value - 2f, linhasDaGrade(ui.alunas.size, colunas), 8f, 72f, if (colunas == 2) 108f else 72f)
-                            LazyVerticalGrid(GridCells.Fixed(colunas), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                itemsIndexed(ui.alunas, key = { _, a -> a.numero }) { i, a -> CartaoAlunaPre(a, curtos[i], altura, aoTocarAluna?.let { f -> { f(a) } }) }
-                            }
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Pulseiras livres", color = Cores.TextoSuave, fontSize = 13.sp)
-                            Text(if (ui.pulseirasLivres.isEmpty()) "—" else LayoutTv.faixas(ui.pulseirasLivres), color = Cores.Texto, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (ui.podeAdicionar) BotaoTv("+ Adicionar aluna", aoAdicionar)
-                        if (ui.podeIniciar) {
-                            BotaoTv("▶  Iniciar aula", aoIniciar, Modifier.width(200.dp).height(56.dp).focusRequester(foco), destaque = true)
-                        } else {
-                            Box(Modifier.width(200.dp).height(46.dp).background(Color(0xFF27272A), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                Text("Iniciar aula", color = Cores.Apagado, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-                ColunaDia("Próximas", ui.proximas, "Última aula do dia", Modifier.width(210.dp).fillMaxHeight())
-            }
-            Text(ui.rodape, color = Cores.TextoSuave, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun ColunaDia(titulo: String, aulas: List<AulaDoDia>, vazio: String, modifier: Modifier, aoTocar: ((AulaDoDia) -> Unit)? = null) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(titulo, color = Cores.TextoSuave, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        if (aulas.isEmpty()) Text(vazio, color = Cores.TextoSuave, fontSize = 14.sp)
-        aulas.forEach { a -> CartaoAulaDia(a, if (a.passada && a.feita && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null) }
-    }
-}
-
-@Composable
-private fun CartaoAulaDia(a: AulaDoDia, aoClicar: (() -> Unit)? = null) {
-    val apagado = a.passada && aoClicar == null
-    val interacao = remember { MutableInteractionSource() }
-    var focado by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().background(if (focado) Cores.Rosa.copy(alpha = 0.18f) else Cores.Superficie.copy(alpha = if (apagado) 0.6f else 1f), RoundedCornerShape(14.dp))
-            .border(BorderStroke(if (focado) 3.dp else 1.dp, if (focado) Color.White else Cores.Borda), RoundedCornerShape(14.dp))
-            .then(if (aoClicar != null) Modifier.onFocusChanged { focado = it.isFocused }.clickable(interactionSource = interacao, indication = null, onClick = aoClicar) else Modifier)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(a.hora, color = if (apagado) Cores.TextoSuave else Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            if (a.passada && a.feita) Text("✓ feita", color = Cores.Ok, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            else if (!a.passada) a.zona?.let { z -> Box(Modifier.size(12.dp).background(Cores.zona(z), CircleShape)) }
-        }
-        Text(a.tipo, color = Cores.TextoSuave, fontSize = 15.sp, maxLines = 1)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${a.alunas}/${a.vagas}", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text("alunas", color = Cores.TextoSuave, fontSize = 13.sp)
-        }
-        Text(if (a.passada && !a.feita) "não aconteceu" else a.detalhe, color = if (a.passada) Cores.TextoSuave else Cores.Alerta, fontSize = 13.sp)
-        if (aoClicar != null) Text(if (a.reabrivel) "ver resultado · retomar" else "ver resultado ›", color = Cores.Rosa, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-    }
-}
 
 /**
  * Aula finalizada que ainda está no horário previsto (D30): retomar com os totais ou
@@ -717,8 +555,8 @@ fun TelaReabrirAula(
 ) {
     val foco = remember { FocusRequester() }
     var escolha by remember { mutableStateOf<Boolean?>(null) } // false = retomar, true = recomeçar
-    LaunchedEffect(escolha) { runCatching { foco.requestFocus() } }
     PranchetaTv {
+        LaunchedEffect(escolha) { runCatching { foco.requestFocus() } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Topo("Aula finalizada", aoVoltar)
             if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
@@ -785,8 +623,7 @@ fun TelaAulaAvulsa(
 ) {
     var tipo by remember(tipos) { mutableStateOf(tipos?.firstOrNull()?.id) }
     var duracao by remember { mutableStateOf(50) }
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(tipos) { runCatching { foco.requestFocus() } }
+    val foco = remember { PrimeiroFoco() }
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Topo("Aula avulsa", aoVoltar)
@@ -805,7 +642,7 @@ fun TelaAulaAvulsa(
                             items(tipos, key = { it.id }) { t ->
                                 Escolha(
                                     "${t.nome} · Z${t.zona.numero}", t.id == tipo, { tipo = t.id },
-                                    Modifier.fillMaxWidth().then(if (t.id == tipos.first().id) Modifier.focusRequester(foco) else Modifier),
+                                    Modifier.fillMaxWidth().then(if (t.id == tipos.first().id) Modifier.primeiroFoco(foco) else Modifier),
                                     cor = Cores.zona(t.zona),
                                 )
                             }
@@ -849,103 +686,4 @@ private fun Escolha(texto: String, marcada: Boolean, aoClicar: () -> Unit, modif
             fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-// ------------------------------------------------------------- resultado da aula (D41)
-
-data class LinhaResultadoUi(
-    val posicao: Int,
-    val nome: String,
-    val fotoUrl: String?,
-    val pulseira: Int,
-    val pontos: Int,
-    val kcal: Int,
-    val minAlvo: Int,
-    val minAtivos: Int,
-)
-
-/** Quem fez uma aula já realizada hoje, com os números de cada aluna, por posição. */
-@Composable
-fun TelaResultadoAula(
-    titulo: String,
-    detalhe: String,
-    zonaAlvo: Zona?,
-    linhas: List<LinhaResultadoUi>?,
-    aviso: String?,
-    aoReabrir: (() -> Unit)?,
-    aoVoltar: () -> Unit,
-) {
-    val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-    PranchetaTv {
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Column(Modifier.weight(1f)) {
-                    Text(titulo, color = Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (detalhe.isNotEmpty()) Text(detalhe, color = Cores.TextoSuave, fontSize = 14.sp, maxLines = 1)
-                }
-                if (aoReabrir != null) BotaoTv("↻ Retomar ou recomeçar", aoReabrir)
-                BotaoTv("← Voltar", aoVoltar, Modifier.focusRequester(foco), destaque = true)
-            }
-            if (aviso != null) FaixaMensagem(aviso)
-            val alvo = zonaAlvo?.let { "MIN Z${it.numero}" } ?: "MIN ALVO"
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Cabecalho("", Modifier.width(56.dp))
-                Cabecalho("ALUNA", Modifier.weight(1f))
-                Cabecalho("PULSEIRA", Modifier.width(90.dp))
-                Cabecalho("PONTOS", Modifier.width(100.dp))
-                Cabecalho("KCAL", Modifier.width(100.dp))
-                Cabecalho(alvo, Modifier.width(100.dp))
-                Cabecalho("MIN ATIVOS", Modifier.width(110.dp))
-            }
-            when {
-                linhas == null -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Carregando…", color = Cores.TextoSuave, fontSize = 18.sp)
-                }
-                linhas.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Nenhuma aluna fez esta aula.", color = Cores.TextoSuave, fontSize = 18.sp)
-                }
-                else -> BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val altura = LayoutTv.alturaLinha(maxHeight.value - 2f, linhas.size, 6f, 54f, 84f)
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        itensLista(linhas, key = { it.pulseira }) { l -> LinhaResultado(l, altura) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Cabecalho(texto: String, modifier: Modifier) {
-    Text(texto, color = Cores.TextoSuave, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = modifier, textAlign = if (texto == "ALUNA") TextAlign.Start else TextAlign.End)
-}
-
-@Composable
-private fun LinhaResultado(l: LinhaResultadoUi, altura: Float) {
-    val f = (altura / 54f).coerceIn(1f, 1.35f)
-    val podio = l.posicao <= 3 && l.pontos > 0
-    Row(
-        Modifier.fillMaxWidth().height(altura.dp)
-            .background(if (podio) Cores.Rosa.copy(alpha = 0.14f) else Cores.Superficie, RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text("${l.posicao}º", color = if (podio) Cores.Rosa else Cores.Texto, fontSize = (22 * f).sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(56.dp))
-        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AvatarTv(l.nome, l.fotoUrl, (38 * f).dp)
-            Text(l.nome, color = Cores.Texto, fontSize = (18 * f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Numero("#${l.pulseira}", Modifier.width(90.dp), f, Cores.TextoSuave)
-        Numero("${l.pontos}", Modifier.width(100.dp), f)
-        Numero("${l.kcal}", Modifier.width(100.dp), f)
-        Numero("${l.minAlvo}", Modifier.width(100.dp), f)
-        Numero("${l.minAtivos}", Modifier.width(110.dp), f)
-    }
-}
-
-@Composable
-private fun Numero(texto: String, modifier: Modifier, f: Float, cor: Color = Cores.Texto) {
-    Text(texto, color = cor, fontSize = (20 * f).sp, fontWeight = FontWeight.ExtraBold, modifier = modifier, textAlign = TextAlign.End)
 }

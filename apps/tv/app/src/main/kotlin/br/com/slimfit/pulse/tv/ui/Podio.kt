@@ -70,7 +70,7 @@ private fun inteiro(v: Double) = numeros.format(v.roundToInt())
 /**
  * Fim da aula (SPEC → TV → 3, mockup TV-Podio): "Aula finalizada!" com os totais da turma →
  * "E o pódio de hoje é…" → 3º, 2º e 1º em tela cheia na cor do lugar, com confete a partir
- * do 1º → pódio final. Passa sozinho a cada 3,2 s; no final ficam os botões da professora.
+ * do 1º → pódio, com os botões da professora → cards com o resultado de cada aluna (D63), que ficam na tela.
  * [passoFixo] mostra um passo parado e sem animação (capturas de tela).
  */
 @Composable
@@ -84,12 +84,15 @@ fun ApresentacaoFimAula(
 ) {
     val resumo = remember(estado.fase) { estado.resumoFim() }
     val roteiro = resumo.roteiro
+    val linhas = remember(estado.fase) {
+        estado.cards.map { LinhaResultadoUi(it.nome, it.fotoUrl, it.numeroPulseira, it.pontos, it.calorias, it.segundosPorZona) }
+    }
     var indice by remember { mutableIntStateOf(passoFixo ?: 0) }
     val animar = passoFixo == null
     val passo = roteiro[indice.coerceIn(0, roteiro.lastIndex)]
     LaunchedEffect(indice) {
-        if (animar && passo != PassoFim.Final) {
-            delay(ResumoFim.PASSO_MS)
+        if (animar && indice < roteiro.lastIndex) {
+            delay(if (passo == PassoFim.Final) ResumoFim.PODIO_MS else ResumoFim.PASSO_MS)
             indice += 1
         }
     }
@@ -103,6 +106,9 @@ fun ApresentacaoFimAula(
                 is PassoFim.Revelar -> PassoRevelar(passo.lugar, resumo.podio[passo.lugar - 1], animar)
                 PassoFim.Final -> if (resumo.podio.isEmpty()) PassoTotais(resumo, animar = false, aviso = "Nenhuma pulseira mandou batimento nesta aula.")
                 else PassoPodioFinal(titulo, resumo.podio, animar) {
+                    BotoesFinal(rotuloFim, aoProxima, aoReabrir, aoRever = null, aoResultado = { indice = roteiro.lastIndex })
+                }
+                PassoFim.Cards -> PainelResultado(titulo, "${contagemAlunas(estado.cards.size)} · ${resumo.duracaoMin} min · zona-alvo Z${estado.tipo.zonaAlvo.numero}", linhas) {
                     BotoesFinal(rotuloFim, aoProxima, aoReabrir, aoRever = { indice = 0 })
                 }
             }
@@ -114,21 +120,22 @@ fun ApresentacaoFimAula(
         ) {
             if (passo == PassoFim.Final) {
                 if (resumo.podio.isEmpty()) BotoesFinal(rotuloFim, aoProxima, aoReabrir, aoRever = null)
-            } else {
+            } else if (passo != PassoFim.Cards) {
                 val foco = remember { FocusRequester() }
                 LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-                BotaoTv("Pular", { indice = roteiro.lastIndex }, Modifier.focusRequester(foco))
+                BotaoTv("Pular", { indice = roteiro.indexOf(PassoFim.Final) }, Modifier.focusRequester(foco))
             }
         }
     }
 }
 
 @Composable
-private fun BotoesFinal(rotuloFim: String, aoProxima: () -> Unit, aoReabrir: (() -> Unit)?, aoRever: (() -> Unit)?) {
+private fun BotoesFinal(rotuloFim: String, aoProxima: () -> Unit, aoReabrir: (() -> Unit)?, aoRever: (() -> Unit)?, aoResultado: (() -> Unit)? = null) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BotaoTv(rotuloFim, aoProxima, Modifier.focusRequester(foco), destaque = true)
+        if (aoResultado != null) BotaoTv("Ver resultado", aoResultado)
         if (aoReabrir != null) BotaoTv("↻ Retomar ou recomeçar", aoReabrir)
         if (aoRever != null) BotaoTv("Rever", aoRever)
     }

@@ -560,3 +560,15 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   (Teste de sinal, com a pulseira escolhida; o primeiro toque pergunta, o segundo confirma). TV 0.9.2.
 - A pulseira volta a "sem ID" e o sensor pode ir para outro número. O histórico das aulas não muda.
 - Bloqueado enquanto a pulseira está numa aula em andamento: a aluna perderia os batimentos no meio da aula.
+
+### D63. TV com menu, tela Pulseiras e resultado em cards
+- Pedido do Rodrigo, a partir de fotos do app que a academia usa hoje; mockups aprovados. TV 0.10.0.
+- **Início:** menu à esquerda (Início, Pulseiras, Configurações), relógio grande, a aula da vez com mais espaço e "Aulas de hoje" em uma faixa
+  embaixo, com todas as aulas do dia (antes, três de cada lado). A tela Menu acabou: atualização, simulador e aula de teste foram para Configurações.
+- **Pulseiras:** no lugar do Teste de sinal. Mostra todos os números, não só os ligados, e quem usa cada um na aula da vez. Sensor sem número
+  aparece sozinho como "Nova". O batimento só ganha cor de zona quando a pulseira está com uma aluna: sem a FC máxima dela não há zona.
+- **Resultado:** cards depois do pódio (que fica 12 s) e nas aulas já feitas. A posição oficial continua por pontos, igual ao app e ao banco;
+  "Calorias" só reordena na TV e volta para Pontos ao reabrir. As barras de todas usam a mesma escala, para comparar.
+- A aula ao vivo segue em tela cheia, sem menu. "Espelhar aula" só entra no menu quando o modo espelho existir.
+- **Foco do controle:** a prancheta monta o conteúdo depois de medir a tela, e o foco pedido fora dela se perdia. O pedido agora fica dentro,
+  em todas as telas. `TelasNovasTest` percorre as telas novas só com setas e OK.

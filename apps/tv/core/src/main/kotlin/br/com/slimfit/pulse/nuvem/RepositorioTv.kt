@@ -29,6 +29,7 @@ data class PulseiraNuvem(
     val bleId: String?,
     val ativa: Boolean,
     val bateria: Int?,
+    val ultimoSinalMs: Long? = null,
 )
 
 data class ParticipanteNuvem(
@@ -187,7 +188,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
         }
 
     suspend fun pulseiras(): List<PulseiraNuvem> =
-        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria&arquivada_em=is.null&order=numero").map {
+        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria,ultimo_sinal&arquivada_em=is.null&order=numero").map {
             val o = it.obj
             PulseiraNuvem(
                 id = o.texto("id")!!,
@@ -196,6 +197,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
                 bleId = o.texto("ble_id"),
                 ativa = o.texto("status") == "ativa",
                 bateria = o.inteiro("bateria"),
+                ultimoSinalMs = o.instante("ultimo_sinal"),
             )
         }
 

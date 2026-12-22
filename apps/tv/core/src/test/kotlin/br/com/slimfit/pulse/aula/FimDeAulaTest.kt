@@ -29,14 +29,14 @@ class FimDeAulaTest {
         assertEquals(15, r.mediaAlvoMin) // (20 + 30 + 10 + 0) / 4 ativas
         assertEquals(52, r.duracaoMin)
         assertEquals(
-            listOf(PassoFim.Totais, PassoFim.Suspense, PassoFim.Revelar(3), PassoFim.Revelar(2), PassoFim.Revelar(1), PassoFim.Final),
+            listOf(PassoFim.Totais, PassoFim.Suspense, PassoFim.Revelar(3), PassoFim.Revelar(2), PassoFim.Revelar(1), PassoFim.Final, PassoFim.Cards),
             r.roteiro,
         )
     }
 
     @Test fun `com duas alunas revela 2o e 1o, sem ninguem vai direto ao final`() {
         val duas = estado(card(41, "Ana", 10.0, 90.0, 60, 600), card(42, "Bia", 20.0, 80.0, 60, 600)).resumoFim()
-        assertEquals(listOf(PassoFim.Totais, PassoFim.Suspense, PassoFim.Revelar(2), PassoFim.Revelar(1), PassoFim.Final), duas.roteiro)
+        assertEquals(listOf(PassoFim.Totais, PassoFim.Suspense, PassoFim.Revelar(2), PassoFim.Revelar(1), PassoFim.Final, PassoFim.Cards), duas.roteiro)
         val nenhuma = estado(card(41, "Ana", 0.0, 0.0, 0, 0)).resumoFim()
         assertEquals(listOf(PassoFim.Totais, PassoFim.Final), nenhuma.roteiro)
         assertEquals(0, nenhuma.mediaAlvoMin)

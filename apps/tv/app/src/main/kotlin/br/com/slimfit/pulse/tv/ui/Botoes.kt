@@ -33,11 +33,13 @@ fun BotaoTv(
     aoClicar: () -> Unit,
     modifier: Modifier = Modifier,
     destaque: Boolean = false,
+    /** Letras e borda amarelas: há algo para resolver ali. */
+    aviso: Boolean = false,
 ) {
     val interacao = remember { MutableInteractionSource() }
     var focado by remember { mutableStateOf(false) }
     val fundo = if (destaque) Cores.Rosa else Cores.Superficie
-    val texto_ = if (destaque) Cores.Fundo else Cores.Texto
+    val texto_ = if (destaque) Cores.Fundo else if (aviso) Cores.Alerta else Cores.Texto
     Button(
         onClick = aoClicar,
         // Lido direto do foco: pela interação, o foco pedido ao abrir a tela se perdia e a borda não aparecia (D48).
@@ -45,10 +47,10 @@ fun BotaoTv(
         interactionSource = interacao,
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = fundo, contentColor = texto_),
-        border = BorderStroke(if (focado) 3.dp else 2.dp, if (focado) Color.White else if (destaque) fundo else Cores.Borda),
+        border = BorderStroke(if (focado) 3.dp else 2.dp, if (focado) Color.White else if (destaque) fundo else if (aviso) Cores.Alerta else Cores.Borda),
         contentPadding = PaddingValues(horizontal = 20.dp),
     ) {
-        Text(texto, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(texto, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 

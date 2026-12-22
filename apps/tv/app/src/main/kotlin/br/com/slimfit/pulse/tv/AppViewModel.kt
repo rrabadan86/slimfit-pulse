@@ -35,6 +35,11 @@ import br.com.slimfit.pulse.tv.nuvem.ConfigTv
 import br.com.slimfit.pulse.tv.nuvem.FilaEmArquivo
 import br.com.slimfit.pulse.tv.nuvem.SessaoAndroid
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
+import br.com.slimfit.pulse.tv.ui.ItemMenu
+import br.com.slimfit.pulse.tela.CartaoPulseira
+import br.com.slimfit.pulse.tela.LayoutTv
+import br.com.slimfit.pulse.tela.PainelPulseiras
+import br.com.slimfit.pulse.tela.UsoPulseira
 import br.com.slimfit.pulse.tv.ui.AlunaPreAula
 import br.com.slimfit.pulse.tv.ui.AulaDoDia
 import br.com.slimfit.pulse.nuvem.AulaResumo
@@ -69,9 +74,10 @@ import kotlinx.coroutines.launch
 sealed interface Tela {
     /** Tela normal da TV: a aula da vez da sala (SPEC → TV da sala → antes da aula). */
     data object PreAula : Tela
-    data object Menu : Tela
     data object Configuracao : Tela
     data object TesteSinal : Tela
+    /** Todos os números, com batimento, sinal, bateria e quem usa, e as pulseiras novas (D63). */
+    data object Pulseiras : Tela
     /** "Vincular à pulseira nº…": grava o ID Bluetooth de [sensor] numa pulseira (D26). */
     data class VincularBle(val sensor: IdSensor.Ble) : Tela
     data object EscolherAluna : Tela
@@ -134,7 +140,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _alunas = MutableStateFlow<List<OpcaoAluna>>(emptyList())
     val alunas: StateFlow<List<OpcaoAluna>> = _alunas.asStateFlow()
 
-    /** Erro ou aviso das telas de escolha e do teste de sinal. */
+    /** Erro ou aviso das telas de escolha e de Pulseiras. */
     private val _mensagem = MutableStateFlow<String?>(null)
     val mensagem: StateFlow<String?> = _mensagem.asStateFlow()
 
@@ -172,7 +178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val perfil: StateFlow<PerfilTeste> = _perfil.asStateFlow()
     private var escopoTela: CoroutineScope? = null
 
-    private fun pronta() = cliente?.conectada == true && config.salaId != null && config.receptorId != null
+    fun pronta() = cliente?.conectada == true && config.salaId != null && config.receptorId != null
 
     private fun inicio(): Tela = if (pronta()) Tela.PreAula else Tela.Configuracao
 
@@ -198,7 +204,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (cliente?.conectada == true) carregarConfiguracao()
     }
 
-    fun abrirMenu() { _tela.value = Tela.Menu }
+    fun abrirItem(item: ItemMenu) {
+        when (item) {
+            ItemMenu.INICIO -> { fecharEscopoTela(); _mensagem.value = null; _tela.value = inicio() }
+            ItemMenu.PULSEIRAS -> abrirPulseiras()
+            ItemMenu.CONFIGURACOES -> abrirConfiguracao()
+        }
+    }
 
     // ============================================================ aula avulsa (D39)
 
@@ -419,26 +431,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         naNuvem { it.aulasDoDia(sala, LocalDate.now(fuso).toString()) }?.let { _dia.value = it }
     }
 
-    /** Faixa lateral: aulas já feitas hoje (até 3) e as próximas (até 3), em volta da aula da vez. */
-    private fun montarFaixa(vezId: String?, vezInicio: Long?): Pair<List<AulaDoDia>, List<AulaDoDia>> {
+    /** Aulas de hoje na sala, em ordem de horário, com a da vez marcada. */
+    private fun montarDia(vez: AulaDaVez?): List<AulaDoDia> {
         val agora = agora()
-        val outras = _dia.value.filter { it.id != vezId }
-        val referencia = vezInicio ?: agora
-        val anteriores = outras.filter { it.status == StatusAula.FINALIZADA || it.inicioPrevistoMs < referencia }
-            .filter { it.status != StatusAula.EM_ANDAMENTO }
-            .takeLast(3)
-            .map { a ->
-                val duracao = if (a.iniciadaEmMs != null && a.finalizadaEmMs != null) "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min" else "horário passou"
-                AulaDoDia(
-                    hhmm(a.inicioPrevistoMs), nomeNaFaixa(a), a.alunas, vagasDe(a.avulsa, a.vagas), duracao, passada = true, id = a.id,
-                    reabrivel = a.status == StatusAula.FINALIZADA && podeReabrir(a.id, a.inicioPrevistoMs, a.duracaoMin),
-                    feita = a.status == StatusAula.FINALIZADA,
-                )
-            }
-        val proximas = outras.filter { it.status == StatusAula.AGENDADA && it.inicioPrevistoMs > referencia && it.inicioPrevistoMs + it.duracaoMin * 60_000L > agora }
-            .take(3)
-            .map { a -> AulaDoDia(hhmm(a.inicioPrevistoMs), nomeNaFaixa(a), a.alunas, vagasDe(a.avulsa, a.vagas), "abre às ${hhmm(a.inicioPrevistoMs - 15 * 60_000L)}", passada = false, zona = a.zonaAlvo) }
-        return anteriores to proximas
+        return _dia.value.map { a ->
+            val daVez = a.id == vez?.aulaId
+            // A cópia do dia é de até 1 min atrás; o que acabou de terminar nesta TV já conta como feito.
+            val feita = a.status == StatusAula.FINALIZADA || a.id in encerradas
+            val passada = feita || !daVez && a.status == StatusAula.AGENDADA && a.inicioPrevistoMs + a.duracaoMin * 60_000L <= agora
+            AulaDoDia(
+                hora = hhmm(a.inicioPrevistoMs), tipo = nomeNaFaixa(a), id = a.id, zona = a.zonaAlvo,
+                alunas = if (daVez) _dados.value?.participantes?.size ?: a.alunas else a.alunas,
+                vagas = vagasDe(a.avulsa, a.vagas),
+                detalhe = when {
+                    feita && a.iniciadaEmMs != null && a.finalizadaEmMs != null -> "${(a.finalizadaEmMs!! - a.iniciadaEmMs!!) / 60_000} min"
+                    passada -> ""
+                    else -> "abre ${hhmm(a.inicioPrevistoMs - 15 * 60_000L)}"
+                },
+                passada = passada, feita = feita,
+                reabrivel = a.status == StatusAula.FINALIZADA && podeReabrir(a.id, a.inicioPrevistoMs, a.duracaoMin),
+                daVez = daVez,
+                agora = !feita && (a.status == StatusAula.EM_ANDAMENTO || daVez && vez?.estado != EstadoVez.FECHADA),
+            )
+        }
     }
 
     private fun nomeNaFaixa(a: AulaResumo) = if (a.avulsa) "${a.tipoNome} avulsa" else a.tipoNome
@@ -596,19 +611,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ligadas = ligadasAgora()
         val pulseiras = _pulseiras.value
         val naAula = d?.participantes?.map { it.pulseiraNumero }?.toSet() ?: emptySet()
-        val receptorNome = config.receptorNome ?: "TV"
-        val rodape = buildString {
-            append(receptorNome)
-            append(if (online) " · online" else " · sem internet")
-            if (fila.pendentes > 0) append(" · ${fila.leiturasPendentes} batimentos a enviar")
-            append(" · $versao")
-        }
         if (d == null || vez == null) {
-            val (antes, depois) = montarFaixa(null, null)
             _preAula.value = PreAulaUi(
-                data = hojeTexto(), anteriores = antes, proximas = depois,
+                data = hojeTexto(), hora = hhmm(agora()), online = online, aEnviar = fila.leiturasPendentes, dia = montarDia(vez),
                 situacao = if (!jaSincronizou) "Buscando a aula da vez…" else "Nenhuma aula agendada para esta sala agora.",
-                rodape = rodape,
                 alerta = if (!online) "Sem internet: a TV mostra a aula assim que a conexão voltar." else null,
                 carregando = !jaSincronizou,
                 podeAvulsa = podeCriarAvulsa(jaSincronizou),
@@ -619,15 +625,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val situacao = when {
             encerrada -> "Aula finalizada · enviando os resultados"
             vez.estado == EstadoVez.EM_ANDAMENTO -> "Aula em andamento desde ${d.iniciadaEmMs?.let(::hhmm) ?: hhmm(d.inicioPrevistoMs)}"
-            vez.estado == EstadoVez.ABERTA -> "Começa às ${hhmm(d.inicioPrevistoMs)} · ${d.duracaoMin} min · vinculação aberta"
+            vez.estado == EstadoVez.ABERTA -> "${LayoutTv.faltam(d.inicioPrevistoMs, agora()) ?: "Começa às ${hhmm(d.inicioPrevistoMs)}"} · ${d.duracaoMin} min · vinculação aberta"
             else -> "${quandoComeca(d.inicioPrevistoMs)} · vinculação abre às ${vez.abreEmMs?.let(::hhmm) ?: "—"}"
         }
         val semAluna = pulseiras.filter { p ->
             p.bleId != null && p.numero !in naAula && ligadas.containsKey(chaveBle(p.bleId!!))
         }.map { it.numero }
-        val (antes, depois) = montarFaixa(d.id, d.inicioPrevistoMs)
         _preAula.value = PreAulaUi(
-            data = hojeTexto(), anteriores = antes, proximas = depois,
+            data = hojeTexto(), hora = hhmm(agora()), online = online, aEnviar = fila.leiturasPendentes, dia = montarDia(vez),
             titulo = tituloDe(d),
             situacao = situacao,
             zonaAlvo = d.tipo.zonaAlvo,
@@ -647,7 +652,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             podeAvulsa = podeCriarAvulsa(encerrada || vez.estado == EstadoVez.FECHADA),
             podeIniciar = !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
             podeAdicionar = !encerrada && d.status != StatusAula.FINALIZADA && online,
-            rodape = rodape,
             alerta = when {
                 !online -> "Sem internet: a aula funciona normalmente e os dados são enviados depois."
                 fila.ultimoErro != null -> "Um envio foi recusado pelo servidor: ${fila.ultimoErro}"
@@ -866,13 +870,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tela.value = if (s != null) Tela.AulaReal(s, _dados.value?.let(::tituloDe) ?: "") else Tela.PreAula
     }
 
-    // ===================================================== teste de sinal
+    // ===================================================== pulseiras
 
     /** Número da pulseira cadastrada com este sensor. */
     fun numeroDe(sensor: IdSensor): Int? =
         (sensor as? IdSensor.Ble)?.let { s -> _pulseiras.value.firstOrNull { it.bleId?.uppercase() == s.endereco.uppercase() }?.numero }
 
     val podeVincularBle: Boolean get() = cliente?.conectada == true
+
+    /** Cartão marcado na tela Pulseiras; continua marcado ao voltar da escolha do número. */
+    private val _cartaoPulseira = MutableStateFlow<String?>(null)
+    val cartaoPulseira: StateFlow<String?> = _cartaoPulseira.asStateFlow()
+    fun marcarPulseira(chave: String) { _cartaoPulseira.value = chave }
+
+    private fun abrirPulseiras() {
+        _mensagem.value = null
+        _cartaoPulseira.value = null
+        _tela.value = Tela.Pulseiras
+        viewModelScope.launch { atualizarPulseiras() }
+    }
+
+    fun cartoesPulseiras(): List<CartaoPulseira> {
+        // Aula já finalizada não segura mais as pulseiras.
+        val aula = _dados.value?.takeIf { it.status != StatusAula.FINALIZADA && it.id !in encerradas }
+        val participantes = aula?.participantes.orEmpty()
+        val nomes = LayoutTv.nomesCurtos(participantes.map { it.nome })
+        val usos = participantes.mapIndexed { i, p -> p.pulseiraNumero to UsoPulseira(nomes[i], p.fcMax) }.toMap()
+        return PainelPulseiras.montar(_pulseiras.value, ble.dispositivos.value, usos, agora())
+    }
 
     fun irParaTesteSinal() {
         val escopo = novoEscopoTela()
@@ -910,7 +935,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _pulseiras.value.filter { it.bleId?.uppercase() == id && it.id != p.id }.forEach { r.gravarBleId(it.id, null) }
                 r.gravarBleId(p.id, id)
                 atualizarPulseiras()
-                _tela.value = Tela.TesteSinal
+                _cartaoPulseira.value = "n:${p.numero}"
+                _tela.value = Tela.Pulseiras
                 _mensagem.value = "Pronto: este sensor agora é a pulseira ${p.numero}."
             } catch (e: Exception) {
                 _mensagem.value = mensagemDe(e)
@@ -932,7 +958,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 r.gravarBleId(p.id, null)
                 atualizarPulseiras()
-                _mensagem.value = "Pronto: a pulseira ${p.numero} está sem sensor."
+                _mensagem.value = "Pronto: a pulseira ${p.numero} está sem sensor. O sensor aparece em Novas."
             } catch (e: Exception) {
                 _mensagem.value = mensagemDe(e)
             }
@@ -984,10 +1010,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Botão "voltar" do controle/celular. */
     fun voltar() {
         when (val t = _tela.value) {
-            is Tela.Aula -> if (t.comPulseira) irParaTesteSinal() else { fecharEscopoTela(); _tela.value = inicio() }
-            Tela.TesteSinal, Tela.Menu -> { fecharEscopoTela(); _tela.value = inicio() }
+            is Tela.Aula -> if (t.comPulseira) irParaTesteSinal() else { fecharEscopoTela(); _tela.value = Tela.Configuracao }
+            Tela.TesteSinal -> { fecharEscopoTela(); _tela.value = Tela.Configuracao }
+            Tela.Pulseiras -> { _mensagem.value = null; _tela.value = inicio() }
             Tela.Configuracao -> if (pronta()) _tela.value = Tela.PreAula
-            is Tela.VincularBle -> _tela.value = Tela.TesteSinal
+            is Tela.VincularBle -> { _mensagem.value = null; _tela.value = Tela.Pulseiras }
             Tela.EscolherAluna -> voltarDaEscolha()
             is Tela.EscolherPulseira -> {
                 _mensagem.value = null

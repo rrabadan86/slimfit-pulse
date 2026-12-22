@@ -54,8 +54,25 @@ object LayoutTv {
         else -> "${numeros.size} pulseiras ligadas sem aluna"
     }
 
-    /** Colunas dos cards antes da aula: até 6 alunas, 2 colunas largas; depois, 3. */
-    fun colunasPreAula(n: Int): Int = if (n <= 6) 2 else 3
+    /** Colunas dos cards antes da aula: até 12 alunas, 4 colunas; depois, 5. */
+    fun colunasPreAula(n: Int): Int = if (n <= 12) 4 else 5
+
+    /** Colunas dos cards de resultado: sempre pelo menos 3, para o card não esticar com poucas alunas (D63). */
+    fun colunasResultado(n: Int): Int = when {
+        n <= 9 -> 3
+        n <= 16 -> 4
+        else -> 5
+    }
+
+    /** "Começa em 11 min" na última hora antes da aula; null fora disso. */
+    fun faltam(inicioMs: Long, agoraMs: Long): String? {
+        val min = Math.floorDiv(inicioMs - agoraMs + 59_999L, 60_000L)
+        return when {
+            min > 60 -> null
+            min > 0 -> "Começa em $min min"
+            else -> "Hora de começar"
+        }
+    }
 
     /** Colunas da escolha de pulseira: poucas opções viram botões maiores. */
     fun colunasPulseiras(n: Int): Int = when {

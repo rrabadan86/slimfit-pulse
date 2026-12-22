@@ -38,18 +38,19 @@ fun PranchetaTv(
 /**
  * Escala o conteúdo de um card pelo espaço que ele recebeu, tomando como base o
  * tamanho do card na grade 3×3 (≈ 405×205 dp). Com 1–4 alunas os cards crescem;
- * com mais de 9, encolhem até 70%.
+ * com mais de 9, encolhem até [minimo].
  */
 @Composable
 fun EscalaPorEspaco(
     larguraBase: Float,
     alturaBase: Float,
     modifier: Modifier = Modifier,
+    minimo: Float = 0.7f,
     conteudo: @Composable () -> Unit,
 ) {
     BoxWithConstraints(modifier) {
         val atual = LocalDensity.current
-        val fator = minOf(maxWidth.value / larguraBase, maxHeight.value / alturaBase).coerceIn(0.7f, 2.2f)
+        val fator = minOf(maxWidth.value / larguraBase, maxHeight.value / alturaBase).coerceIn(minimo, 2.2f)
         CompositionLocalProvider(LocalDensity provides Density(atual.density * fator, atual.fontScale)) {
             conteudo()
         }

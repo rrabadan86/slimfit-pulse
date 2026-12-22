@@ -78,7 +78,7 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
                 <option value="Coospo HW9" />
               </datalist>
             </Campo>
-            <Campo rotulo="ID Bluetooth" dica="Aparece no Teste de sinal do app da TV, ex.: C4:8A:1F:00:00:50.">
+            <Campo rotulo="ID Bluetooth" dica="Aparece em Pulseiras, no app da TV, ex.: C4:8A:1F:00:00:50.">
               <input key={p?.ble_id ?? ''} name="ble_id" defaultValue={p?.ble_id ?? ''} placeholder="AA:BB:CC:DD:EE:FF" className={`${classeCampo} font-mono`} />
             </Campo>
             <Campo rotulo="ID ANT+" dica="Opcional, para quando usarmos o pendrive ANT+.">
@@ -167,7 +167,7 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
             rotulo={`Desvincular do número ${p.numero}`}
             rotuloEnviando="Desvinculando…"
             discreto
-            confirmar={`Desvincular o sensor da pulseira ${p.numero}? Ela fica sem batimentos até você vincular outro na TV, em Teste de sinal.`}
+            confirmar={`Desvincular o sensor da pulseira ${p.numero}? Ela fica sem batimentos até você vincular outro na TV, em Pulseiras.`}
           />
         </Cartao>
       )}

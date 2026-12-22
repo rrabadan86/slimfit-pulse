@@ -1,0 +1,155 @@
+package br.com.slimfit.pulse.tv
+
+import androidx.compose.runtime.mutableStateOf
+import br.com.slimfit.pulse.dominio.Zona
+import br.com.slimfit.pulse.receiver.EstadoReceptor
+import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.tela.CartaoPulseira
+import br.com.slimfit.pulse.tela.CartaoPulseira.Situacao
+import br.com.slimfit.pulse.tv.ui.AlunaPreAula
+import br.com.slimfit.pulse.tv.ui.AulaDoDia
+import br.com.slimfit.pulse.tv.ui.ItemMenu
+import br.com.slimfit.pulse.tv.ui.LinhaResultadoUi
+import br.com.slimfit.pulse.tv.ui.PreAulaUi
+import br.com.slimfit.pulse.tv.ui.TelaPreAula
+import br.com.slimfit.pulse.tv.ui.TelaPulseiras
+import br.com.slimfit.pulse.tv.ui.TelaResultadoAula
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Início com menu, Pulseiras e resultado em cards (D63), só com as setas e o OK. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w1280dp-h720dp-land-mdpi")
+class TelasNovasTest : ControleRemoto() {
+    private val feitos = mutableListOf<String>()
+    private fun sensor(n: Int) = IdSensor.Ble("C4:8A:1F:00:00:$n")
+    private fun numero(n: Int) = CartaoPulseira(n, sensor(n), Situacao.LIGADA, 100, -60, 80, ultimoSinalMs = 0)
+    private val nova = CartaoPulseira(null, sensor(99), Situacao.LIGADA, 88, -50, 80, nomeSensor = "HW9", ultimoSinalMs = 0)
+    private val cartoes = mutableStateOf(emptyList<CartaoPulseira>())
+    private val marcada = mutableStateOf<String?>(null)
+
+    private fun pulseiras(lista: List<CartaoPulseira>) {
+        cartoes.value = lista
+        mostrar {
+            TelaPulseiras(
+                EstadoReceptor.Ativo(1), cartoes.value, 0L, null, { feitos += "menu $it" }, {},
+                { feitos += "numero ${it.endereco.takeLast(2)}" }, { feitos += "desvincular ${it.endereco.takeLast(2)}" },
+                marcada.value, { marcada.value = it },
+            )
+        }
+    }
+
+    @Test
+    fun `pulseiras - OK no cartao vai para os botoes e desvincular pergunta antes`() {
+        pulseiras((40..47).map(::numero))
+        teclar(DIREITA, OK, OK)
+        assertEquals(listOf("numero 41"), feitos)
+        teclar(BAIXO, OK)
+        assertEquals("o primeiro OK só pergunta", 1, feitos.size)
+        teclar(OK)
+        assertEquals(listOf("numero 41", "desvincular 41"), feitos)
+        // Depois de desvincular, o foco volta para o mesmo cartão.
+        teclar(BAIXO, OK, OK)
+        assertEquals("numero 45", feitos.last())
+    }
+
+    @Test
+    fun `pulseiras - esquerda no painel volta para o cartao marcado`() {
+        pulseiras((40..51).map(::numero))
+        teclar(BAIXO, BAIXO, OK, ESQUERDA, DIREITA)
+        assertEquals("n:49", marcada.value)
+    }
+
+    @Test
+    fun `pulseiras - OK na nova ja pede o numero`() {
+        pulseiras(listOf(numero(40), nova))
+        teclar(DIREITA, OK)
+        assertEquals(listOf("numero 99"), feitos)
+    }
+
+    @Test
+    fun `pulseiras - se a marcada some, o controle nao fica perdido`() {
+        pulseiras(listOf(numero(40), nova))
+        teclar(DIREITA)
+        cartoes.value = listOf(numero(40))
+        esperar()
+        assertNotNull(tela.window.decorView.findFocus())
+        teclar(BAIXO, OK, OK)
+        assertEquals(listOf("numero 40"), feitos)
+    }
+
+    @Test
+    fun `pulseiras - esquerda no primeiro cartao chega ao menu`() {
+        pulseiras((40..43).map(::numero))
+        teclar(ESQUERDA, CIMA, CIMA, CIMA, OK)
+        assertEquals(listOf("menu INICIO"), feitos)
+    }
+
+    @Test
+    fun `pulseiras - filtrar e descer cai no primeiro cartao do filtro`() {
+        pulseiras((40..51).map(::numero) + nova)
+        teclar(CIMA, DIREITA, DIREITA, OK, BAIXO, OK)
+        assertEquals(listOf("numero 99"), feitos)
+    }
+
+    @Test
+    fun `pulseiras - filtro sem nenhuma nao prende o controle`() {
+        pulseiras((40..51).map(::numero))
+        teclar(CIMA, DIREITA, DIREITA, OK, BAIXO, CIMA)
+        teclar(*IntArray(4) { DIREITA }, ESQUERDA, ESQUERDA, OK, BAIXO, OK, OK)
+        assertEquals(listOf("numero 40"), feitos)
+    }
+
+    private fun inicio(podeIniciar: Boolean, alunas: Int = 0) = mostrar {
+        TelaPreAula(
+            PreAulaUi(
+                titulo = "SlimFit · 18:15", podeIniciar = podeIniciar, podeAdicionar = true, hora = "18:04",
+                alunas = (0 until alunas).map { AlunaPreAula(40 + it, "Aluna $it", null, true, false) },
+                dia = (6..12).map { AulaDoDia("%02d:00".format(it), "SlimFit", 3, 9, "50 min", passada = it < 11, id = "$it", daVez = it == 11) },
+            ),
+            { feitos += "iniciar" }, { feitos += "adicionar" }, { feitos += "menu $it" },
+            aoTocarAluna = { feitos += "aluna ${it.numero}" }, aoTocarAulaDia = { feitos += "aula ${it.hora}" },
+        )
+    }
+
+    @Test
+    fun `inicio - comeca em Iniciar aula`() {
+        inicio(podeIniciar = true, alunas = 6)
+        teclar(OK)
+        teclar(ESQUERDA, OK)
+        assertEquals(listOf("iniciar", "adicionar"), feitos)
+    }
+
+    @Test
+    fun `inicio - sem aula para iniciar comeca no menu`() {
+        inicio(podeIniciar = false)
+        teclar(BAIXO, OK)
+        assertEquals(listOf("menu PULSEIRAS"), feitos)
+    }
+
+    @Test
+    fun `inicio - a faixa do dia rola ate a primeira aula`() {
+        inicio(podeIniciar = true)
+        teclar(BAIXO)
+        teclar(*IntArray(5) { ESQUERDA }, OK)
+        assertEquals(1, feitos.size)
+        assertEquals("aula", feitos[0].substringBefore(' '))
+    }
+
+    @Test
+    fun `resultado - comeca em Voltar e troca para calorias sem sair`() {
+        mostrar {
+            TelaResultadoAula(
+                "SlimFit", "", listOf(LinhaResultadoUi("Ana Lima", null, 40, 10.0, 200.0, mapOf(Zona.Z4 to 600))), null, null, { feitos += "voltar" },
+            )
+        }
+        teclar(ESQUERDA, OK)
+        assertEquals(emptyList<String>(), feitos)
+        teclar(DIREITA, OK)
+        assertEquals(listOf("voltar"), feitos)
+    }
+}

@@ -1,29 +1,12 @@
 package br.com.slimfit.pulse.nuvem
 
-/** Uma aluna no resultado de uma aula já feita (D41). */
-data class LinhaResultado(
-    /** Mesma regra do banco ao finalizar: rank por pontos, empate divide a posição. */
-    val posicao: Int,
-    val participante: ParticipanteNuvem,
-) {
-    val pontos: Double get() = participante.totais?.pontos ?: 0.0
-    val calorias: Double get() = participante.totais?.calorias ?: 0.0
-    val minutosAlvo: Int get() = (participante.totais?.segundosAlvo ?: 0) / 60
-    val minutosAtivos: Int get() = (participante.totais?.segundosAtivos ?: 0) / 60
-}
-
-/** Alunas por posição (pontos; no empate, calorias decide só a ordem da lista). */
-fun resultadoPorPosicao(participantes: List<ParticipanteNuvem>): List<LinhaResultado> {
-    val ordem = participantes.sortedWith(
-        compareByDescending<ParticipanteNuvem> { it.totais?.pontos ?: 0.0 }
-            .thenByDescending { it.totais?.calorias ?: 0.0 }
-            .thenBy { it.nome },
-    )
+/** Posições de um resultado, com a mesma regra do banco ao finalizar: do maior [valor] para o menor; iguais dividem a posição e [desempate] decide só a ordem da lista. */
+fun <T> posicionar(itens: List<T>, valor: (T) -> Double, desempate: (T) -> Double, nome: (T) -> String): List<Pair<Int, T>> {
     var posicao = 0
     var anterior: Double? = null
-    return ordem.mapIndexed { i, p ->
-        val pts = p.totais?.pontos ?: 0.0
-        if (pts != anterior) { posicao = i + 1; anterior = pts }
-        LinhaResultado(posicao, p)
+    return itens.sortedWith(compareByDescending(valor).thenByDescending(desempate).thenBy(nome)).mapIndexed { i, item ->
+        val v = valor(item)
+        if (v != anterior) { posicao = i + 1; anterior = v }
+        posicao to item
     }
 }

@@ -29,19 +29,19 @@ import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver.Impedimento
+import br.com.slimfit.pulse.tv.ui.ItemMenu
+import br.com.slimfit.pulse.tv.ui.TelaPulseiras
+import br.com.slimfit.pulse.tv.ui.contagemAlunas
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
 import br.com.slimfit.pulse.tv.ui.LocalFotos
 import br.com.slimfit.pulse.tv.ui.TelaConfiguracao
 import br.com.slimfit.pulse.tv.ui.TelaEscolherAluna
 import br.com.slimfit.pulse.tv.ui.TelaEscolherPulseira
-import br.com.slimfit.pulse.tv.ui.TelaMenu
 import br.com.slimfit.pulse.tv.ui.TelaOpcoesAluna
 import br.com.slimfit.pulse.tv.ui.TelaReabrirAula
 import br.com.slimfit.pulse.tv.ui.TelaAulaAvulsa
 import br.com.slimfit.pulse.tv.ui.TelaResultadoAula
 import br.com.slimfit.pulse.tv.ui.LinhaResultadoUi
-import br.com.slimfit.pulse.nuvem.resultadoPorPosicao
-import kotlin.math.roundToInt
 import br.com.slimfit.pulse.tv.ui.OpcaoTipoAula
 import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
                 val atualizacao by vm.atualizacao.collectAsStateWithLifecycle()
                 val pronta = atualizacao as? EstadoAtualizacao.Pronta
                 TelaPreAula(
-                    ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoMenu = vm::abrirMenu,
+                    ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoAbrirMenu = ::abrirMenu,
                     aoTocarAluna = if (ui.podeAdicionar) vm::abrirOpcoesAluna else null,
                     atualizacao = pronta?.versao,
                     aoAtualizar = { pronta?.let { instalar(it.arquivo) } },
@@ -97,14 +97,18 @@ class MainActivity : ComponentActivity() {
                     aoAulaAvulsa = vm::abrirAulaAvulsa,
                 )
             }
-            Tela.Menu -> {
+            Tela.Configuracao -> {
+                val ui by vm.configuracao.collectAsStateWithLifecycle()
                 val atualizacao by vm.atualizacao.collectAsStateWithLifecycle()
-                TelaMenu(
-                    aoConfiguracoes = vm::abrirConfiguracao,
+                TelaConfiguracao(
+                    ui = ui,
+                    aoEntrar = vm::entrar,
+                    aoEscolherReceptor = vm::escolherReceptor,
+                    aoSair = vm::sair,
                     aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
                     aoSimulador = vm::abrirAulaSimulada,
-                    aoVoltar = vm::voltar,
-                    versao = vm.versao,
+                    aoAbrirMenu = ::abrirMenu,
+                    pronta = vm.podeVoltar,
                     situacaoAtualizacao = when (val a = atualizacao) {
                         is EstadoAtualizacao.Pronta -> "Versão ${a.versao} pronta para instalar" + (a.notas?.let { ": $it" } ?: "")
                         is EstadoAtualizacao.Baixando -> "Baixando a versão ${a.versao}… ${a.pct}%"
@@ -113,19 +117,6 @@ class MainActivity : ComponentActivity() {
                     },
                     aoAtualizar = (atualizacao as? EstadoAtualizacao.Pronta)?.let { p -> { instalar(p.arquivo) } },
                     aoProcurarAtualizacao = if (vm.podeVincularBle) vm::verificarAtualizacaoAgora else null,
-                    aoAulaAvulsa = if (vm.preAula.collectAsStateWithLifecycle().value.podeAvulsa) vm::abrirAulaAvulsa else null,
-                )
-            }
-            Tela.Configuracao -> {
-                val ui by vm.configuracao.collectAsStateWithLifecycle()
-                TelaConfiguracao(
-                    ui = ui,
-                    aoEntrar = vm::entrar,
-                    aoEscolherReceptor = vm::escolherReceptor,
-                    aoSair = vm::sair,
-                    aoTesteSinal = { resolverBluetooth(); vm.irParaTesteSinal() },
-                    aoSimulador = vm::abrirAulaSimulada,
-                    aoVoltar = if (vm.podeVoltar) vm::voltar else null,
                 )
             }
             Tela.TesteSinal -> {
@@ -147,9 +138,27 @@ class MainActivity : ComponentActivity() {
                     aoVoltar = vm::voltar,
                     agoraMs = agora,
                     numeroDe = vm::numeroDe,
-                    aoVincular = if (vm.podeVincularBle) vm::abrirVincularBle else null,
-                    aoDesvincular = if (vm.podeVincularBle) vm::desvincularBle else null,
+                )
+            }
+            Tela.Pulseiras -> {
+                val estado by vm.estadoBle.collectAsStateWithLifecycle()
+                val escolhida by vm.cartaoPulseira.collectAsStateWithLifecycle()
+                // Recalcula a cada segundo: batimento, sinal e quem está usando mudam.
+                var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                val cartoes = remember(agora) { vm.cartoesPulseiras() }
+                TelaPulseiras(
+                    estado = estado,
+                    cartoes = cartoes,
+                    agoraMs = agora,
                     mensagem = mensagem,
+                    aoAbrirMenu = ::abrirMenu,
+                    aoResolver = ::resolverBluetooth,
+                    aoDarNumero = if (vm.podeVincularBle) vm::abrirVincularBle else null,
+                    aoDesvincular = if (vm.podeVincularBle) vm::desvincularBle else null,
+                    escolhida = escolhida,
+                    aoEscolher = vm::marcarPulseira,
+                    itensMenu = if (vm.pronta()) ItemMenu.entries else ItemMenu.entries - ItemMenu.INICIO,
                 )
             }
             is Tela.VincularBle -> {
@@ -181,16 +190,15 @@ class MainActivity : ComponentActivity() {
                 TelaResultadoAula(
                     titulo = "${a.tipo} · ${a.hora}",
                     detalhe = listOfNotNull(
-                        d?.let { "${it.participantes.size} ${if (it.participantes.size == 1) "aluna" else "alunas"}" },
+                        d?.let { contagemAlunas(it.participantes.size) },
                         a.detalhe.takeIf { it.endsWith("min") },
                         d?.tipo?.zonaAlvo?.let { "zona-alvo Z${it.numero}" },
                     ).joinToString(" · "),
-                    zonaAlvo = d?.tipo?.zonaAlvo,
                     linhas = d?.let { dados ->
-                        resultadoPorPosicao(dados.participantes).map { l ->
+                        dados.participantes.map { p ->
                             LinhaResultadoUi(
-                                l.posicao, l.participante.nome, vm.fotoDe(l.participante.fotoCaminho), l.participante.pulseiraNumero,
-                                l.pontos.roundToInt(), l.calorias.roundToInt(), l.minutosAlvo, l.minutosAtivos,
+                                p.nome, vm.fotoDe(p.fotoCaminho), p.pulseiraNumero,
+                                p.totais?.pontos ?: 0.0, p.totais?.calorias ?: 0.0, p.totais?.segundosPorZona ?: emptyMap(),
                             )
                         }
                     },
@@ -263,6 +271,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    private fun abrirMenu(item: ItemMenu) {
+        if (item == ItemMenu.PULSEIRAS) resolverBluetooth()
+        vm.abrirItem(item)
     }
 
     /**

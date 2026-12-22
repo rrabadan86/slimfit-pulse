@@ -86,7 +86,7 @@ fun main(args: Array<String>) {
 
     // Fim da aula: um quadro de cada passo do mockup TV-Podio.
     val fim = rodar(50 * 60, iniciar = true).copy(fase = br.com.slimfit.pulse.aula.FaseAula.FINALIZADA)
-    listOf("21-fim-totais", "22-fim-suspense", "23-fim-3o-lugar", "24-fim-2o-lugar", "25-fim-1o-lugar", "26-fim-podio").forEachIndexed { i, nome ->
+    listOf("21-fim-totais", "22-fim-suspense", "23-fim-3o-lugar", "24-fim-2o-lugar", "25-fim-1o-lugar", "26-fim-podio", "26b-fim-cards").forEachIndexed { i, nome ->
         salvarTela(nome) { br.com.slimfit.pulse.tv.ui.ApresentacaoFimAula(fim, "SlimFit · 09:30", "Próxima aula", {}, {}, passoFixo = i) }
     }
 
@@ -118,7 +118,7 @@ fun main(args: Array<String>) {
     salvarTela("07-teste-sinal") {
         TelaTesteSinal(
             EstadoReceptor.Ativo(1), pulseiras, pulseiras[0].sensor, PerfilTeste(), {}, {}, {}, {}, {}, agora,
-            numeroDe = { if (it == pulseiras[0].sensor) 47 else null }, aoVincular = {}, aoDesvincular = {},
+            numeroDe = { if (it == pulseiras[0].sensor) 47 else null },
         )
     }
     salvarTela("08-teste-sinal-sem-permissao", 2400, 1080, 2.5f) {
@@ -137,7 +137,7 @@ fun main(args: Array<String>) {
     }
     // Fase 3: telas com o banco (dados fictícios).
     salvarTela("09-configuracao-login") {
-        TelaConfiguracao(ConfiguracaoUi(versao = "SlimFit Pulse 0.8.0"), { _, _ -> }, {}, {}, {}, {}, null)
+        TelaConfiguracao(ConfiguracaoUi(versao = "SlimFit Pulse 0.8.0"), { _, _ -> }, {}, {}, {}, {}, {}, pronta = false)
     }
     salvarTela("10-configuracao-receptor") {
         TelaConfiguracao(
@@ -146,7 +146,7 @@ fun main(args: Array<String>) {
                 receptores = listOf(OpcaoReceptor("r1", "TV box da sala", "Sala principal")),
                 receptorAtual = "r1", versao = "SlimFit Pulse 0.8.0",
             ),
-            { _, _ -> }, {}, {}, {}, {}, {},
+            { _, _ -> }, {}, {}, {}, {}, {}, pronta = true, aoProcurarAtualizacao = {},
         )
     }
     val nomes = listOf("Ana Paula", "Beatriz Lima", "Carla Souza", "Daniela Rocha", "Elaine Costa", "Fernanda Alves")
@@ -159,11 +159,11 @@ fun main(args: Array<String>) {
         pulseirasLivres = listOf(46, 48, 49, 51, 52),
         semAluna = listOf(47),
         podeIniciar = true, podeAdicionar = true,
-        rodape = "TV box da sala · online · SlimFit Pulse 0.8.0",
+        hora = "06:49",
     )
     salvarTela("11-pre-aula") { TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro"), {}, {}, {}) }
     salvarTela("12-pre-aula-vazia") {
-        TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", rodape = "TV box da sala · online", podeAvulsa = true), {}, {}, {})
+        TelaPreAula(PreAulaUi(situacao = "Nenhuma aula agendada para esta sala agora.", podeAvulsa = true), {}, {}, {})
     }
     salvarTela("22-aula-avulsa") {
         br.com.slimfit.pulse.tv.ui.TelaAulaAvulsa(
@@ -175,15 +175,15 @@ fun main(args: Array<String>) {
             null, false, { _, _ -> }, {},
         )
     }
-    salvarTela("23-resultado-aula") {
-        val nomesR = listOf("Juliana Prado", "Beatriz Lima", "Carla Souza", "Daniela Rocha", "Elaine Costa")
-        br.com.slimfit.pulse.tv.ui.TelaResultadoAula(
-            "SlimFit · 16:15", "5 alunas · 52 min · zona-alvo Z4", br.com.slimfit.pulse.dominio.Zona.Z4,
-            nomesR.mapIndexed { i, n ->
-                br.com.slimfit.pulse.tv.ui.LinhaResultadoUi(if (i == 2) 2 else i + 1, n, null, 40 + i, 98 - i * 9 + if (i == 2) 9 else 0, 420 - i * 30, 22 - i * 2, 48 - i)
-            },
-            null, {}, {},
+    fun resultado(n: Int) = (0 until n).map { i ->
+        val nomesR = listOf("Juliana Prado", "Beatriz Lima", "Carla Souza", "Daniela Rocha", "Elaine Costa", "Fernanda Alves", "Gabriela Dias", "Maximiliana Prado", "Isabela Nunes")
+        br.com.slimfit.pulse.tv.ui.LinhaResultadoUi(
+            nomesR[i % 9], null, 40 + i, 98.0 - i * 6, 420.0 - (i * 7 % 5) * 30,
+            Zona.entries.associateWith { z -> if (i == 6) 0 else listOf(5, 9, 14, 18, 4)[z.numero - 1] * 60 + (i * 97 * z.numero) % 300 },
         )
+    }
+    for (n in listOf(1, 5, 9, 12, 20)) salvarTela("23-resultado-aula-$n") {
+        br.com.slimfit.pulse.tv.ui.TelaResultadoAula("SlimFit · 16:15", "$n alunas · 52 min · zona-alvo Z4", resultado(n), null, {}, {})
     }
     val muitas = listOf("Ana", "Beatriz", "Bruna", "Camila", "Carla", "Daniela", "Elisa", "Fernanda", "Gabriela", "Helena", "Isabela", "Juliana", "Larissa", "Marina", "Natália", "Patrícia", "Renata", "Sofia", "Tatiana", "Vanessa")
         .flatMapIndexed { i, n -> listOf("Alves", "Corrêa", "Martins", "Souza").mapIndexed { k, s -> "$n ${if ((i + k) % 3 == 0) "Maria " else ""}$s" } }
@@ -206,22 +206,16 @@ fun main(args: Array<String>) {
         )
     }
 
-    // Mockup: aula da vez no centro, aulas do dia nas laterais.
-    val feitas = listOf(
-        AulaDoDia("04:00", "SlimFit", 0, 9, "horário passou", passada = true, feita = false, id = "n"),
-        AulaDoDia("05:00", "SlimFit", 5, 9, "52 min", passada = true, id = "f"),
-        AulaDoDia("06:00", "Funcional", 7, 9, "48 min", passada = true),
+    fun aula(h: String, alunas: Int, estado: String) = AulaDoDia(
+        h, "SlimFit", alunas, 9, if (estado == "feita") "52 min" else if (estado == "depois") "abre 19:15" else "", passada = estado == "feita" || estado == "nao", id = h,
+        feita = estado == "feita", daVez = estado == "agora" || estado == "vez", agora = estado == "agora",
     )
-    val proximas = listOf(
-        AulaDoDia("08:00", "SlimFit", 2, 9, "abre às 07:45", passada = false, zona = Zona.Z4),
-        AulaDoDia("09:00", "Funcional", 0, 9, "abre às 08:45", passada = false, zona = Zona.Z3),
-        AulaDoDia("18:00", "SlimFit", 0, 9, "abre às 17:45", passada = false, zona = Zona.Z4),
-    )
+    val dia = listOf(aula("05:00", 0, "nao"), aula("06:00", 5, "feita"), aula("07:00", 6, "agora"), aula("08:00", 2, "depois"), aula("09:00", 0, "depois"))
     val nove = (nomes + listOf("Gabriela Dias", "Helena Martins", "Isabela Nunes"))
     salvarTela("16-mockup-dia-aberta") {
         TelaPreAula(
             preAula.copy(
-                data = "Segunda, 21 de dezembro", anteriores = feitas, proximas = proximas,
+                data = "Segunda, 21 de dezembro", dia = dia,
                 titulo = "SlimFit · 07:00", zonaAlvo = Zona.Z4,
                 alunas = nove.take(7).mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, comSinal = i != 3, semId = false) },
                 pulseirasLivres = listOf(47, 48, 49, 51, 52), semAluna = listOf(50),
@@ -233,7 +227,7 @@ fun main(args: Array<String>) {
     salvarTela("17-mockup-dia-fechada") {
         TelaPreAula(
             preAula.copy(
-                data = "Segunda, 21 de dezembro", anteriores = feitas.take(1), proximas = proximas,
+                data = "Segunda, 21 de dezembro", dia = dia.map { it.copy(agora = false) },
                 titulo = "SlimFit · 07:00", zonaAlvo = Zona.Z4, alunas = emptyList(),
                 pulseirasLivres = (41..52).toList(), semAluna = emptyList(), podeIniciar = false,
                 situacao = "Começa às 07:00 · vinculação abre às 06:45",
@@ -248,8 +242,7 @@ fun main(args: Array<String>) {
         TelaPreAula(
             preAula.copy(
                 data = "Segunda, 21 de dezembro",
-                anteriores = listOf(feitas[0], feitas[1].copy(hora = "06:30", detalhe = "41 min", reabrivel = true, id = "x")),
-                proximas = proximas, titulo = "SlimFit · 07:30", zonaAlvo = Zona.Z4, alunas = emptyList(),
+                dia = dia.map { if (it.feita) it.copy(reabrivel = true) else it }, titulo = "SlimFit · 07:30", zonaAlvo = Zona.Z4, alunas = emptyList(),
                 pulseirasLivres = (41..52).toList(), semAluna = emptyList(), podeIniciar = false,
                 situacao = "Começa às 07:30 · vinculação abre às 07:15",
             ),
@@ -266,9 +259,30 @@ fun main(args: Array<String>) {
         TelaPreAula(preAula.copy(alunas = preAula.alunas.take(2) + preAula.alunas.last().copy(nome = "Maximiliana Prado"), semAluna = (46..52).toList()), {}, {}, {})
     }
     salvarTela("29-pre-aula-12-alunas") {
-        TelaPreAula(preAula.copy(alunas = (nove + listOf("Maximiliana Prado", "Júlia Reis", "Karina Lopes")).mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, i % 3 != 2, i == 5) }, vagas = 12), {}, {}, {})
+        TelaPreAula(preAula.copy(alunas = (nove + listOf("Maximiliana Prado", "Júlia Reis", "Karina Lopes")).mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, i % 3 != 2, i == 5) }, vagas = 12, dia = dia), {}, {}, {})
     }
     salvarTela("30-escolher-pulseira-12") {
         TelaEscolherPulseira("Pulseira para Gabriela", "Coloque a pulseira na aluna e escolha o número.", (40..51).map { OpcaoPulseira("$it", it, ligada = it < 43, semId = it == 48) }, null, {}, {})
+    }
+
+    // D63: pulseiras.
+    run {
+        fun mac(n: Int) = "C4:8A:1F:00:00:%02X".format(n)
+        fun d(n: Int, bpm: Int?, rssi: Int, bat: Int, semContato: Boolean = false) =
+            DispositivoDetectado(IdSensor.Ble(mac(n)), "HW9", rssi, bpm, bat, conectado = true, semContato = semContato, ultimoSinalMs = agora)
+        val cadastro = (40..52).map { n -> br.com.slimfit.pulse.nuvem.PulseiraNuvem("$n", n, "HW9", if (n in listOf(48, 49)) null else mac(n), n != 51, 70, if (n == 47) null else 50_000L) }
+        val ligadas = listOf(d(40, 121, -52, 80), d(41, 148, -66, 64), d(42, 162, -75, 12), d(43, 96, -88, 55), d(44, null, -60, 90, semContato = true), d(90, 88, -48, 77), d(91, 74, -71, 60))
+        val usos = nomes.mapIndexed { i, n -> 40 + i to br.com.slimfit.pulse.tela.UsoPulseira(n.substringBefore(' '), 182) }.toMap()
+        fun pulseirasTv(nome: String, escolhida: String?, estado: EstadoReceptor, total: Int = 13, msg: String? = null, vistas: List<DispositivoDetectado> = ligadas, comBanco: Boolean = true) = salvarTela(nome) {
+            br.com.slimfit.pulse.tv.ui.TelaPulseiras(
+                estado, br.com.slimfit.pulse.tela.PainelPulseiras.montar(cadastro.take(total), vistas, usos, agora), agora, msg,
+                {}, {}, if (comBanco) ({}) else null, if (comBanco) ({}) else null, escolhida, {},
+            )
+        }
+        pulseirasTv("31-pulseiras", "n:42", EstadoReceptor.Ativo(6))
+        pulseirasTv("31b-pulseiras-nova", "ble:${mac(90)}", EstadoReceptor.Ativo(6), total = 4, msg = "Pronto: a pulseira 44 está sem sensor. Ele aparece agora em Novas.")
+        pulseirasTv("31c-pulseiras-sem-bluetooth", "n:48", EstadoReceptor.Indisponivel("O Bluetooth está desligado."), vistas = emptyList())
+        pulseirasTv("31d-pulseiras-sem-banco", null, EstadoReceptor.Ativo(1), total = 0, vistas = ligadas.take(1), comBanco = false)
+        pulseirasTv("31e-pulseiras-vazia", null, EstadoReceptor.Procurando, total = 0, vistas = emptyList())
     }
 }

@@ -45,8 +45,8 @@ import br.com.slimfit.pulse.receiver.IdSensor
 @Composable
 fun TelaInicio(aoSimulador: () -> Unit, aoTesteSinal: () -> Unit, versao: String = "") {
     val foco = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
     PranchetaTv {
+        LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
         Column(
             Modifier.fillMaxSize().padding(48.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -94,8 +94,8 @@ data class PerfilTeste(val idade: Int = 40, val sexo: Sexo = Sexo.F, val pesoKg:
 }
 
 /**
- * Configurações → "Teste de sinal" (SPEC): lista as pulseiras que o receptor está
- * vendo, com batimentos, bateria e sinal. Daqui se abre uma aula com a pulseira escolhida.
+ * Configurações → "Aula de teste": abre uma aula só com as pulseiras ligadas, sem gravar nada no banco.
+ * O estado de cada pulseira e a troca de número ficam em [TelaPulseiras] (D63).
  */
 @Composable
 fun TelaTesteSinal(
@@ -111,25 +111,15 @@ fun TelaTesteSinal(
     agoraMs: Long,
     /** Número da pulseira cadastrada com este ID Bluetooth (D26), se houver. */
     numeroDe: (IdSensor) -> Int? = { null },
-    /** "Vincular à pulseira nº…": null quando a TV não está conectada ao banco. */
-    aoVincular: ((IdSensor) -> Unit)? = null,
-    /** "Desvincular do número" (D62): só aparece quando o sensor escolhido já tem número. */
-    aoDesvincular: ((IdSensor) -> Unit)? = null,
-    mensagem: String? = null,
 ) {
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("  Teste de sinal · Bluetooth", color = Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("  Aula de teste", color = Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 BotaoTv("← Voltar", aoVoltar)
             }
             FaixaEstado(estado, aoResolver)
-            if (mensagem != null) {
-                Box(Modifier.fillMaxWidth().background(Cores.Ok, RoundedCornerShape(10.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(mensagem, color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.weight(1.7f).fillMaxHeight()) {
                     if (dispositivos.isEmpty()) {
@@ -155,9 +145,6 @@ fun TelaTesteSinal(
                 }
                 PainelPerfil(
                     perfil, aoMudarPerfil, podeAbrir = selecionado != null, aoAbrirAula = aoAbrirAula,
-                    numeroSelecionado = selecionado?.let(numeroDe),
-                    aoVincular = if (aoVincular != null && selecionado is IdSensor.Ble) ({ aoVincular(selecionado) }) else null,
-                    aoDesvincular = if (aoDesvincular != null && selecionado is IdSensor.Ble) ({ aoDesvincular(selecionado) }) else null,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -243,9 +230,6 @@ private fun PainelPerfil(
     aoMudar: (PerfilTeste) -> Unit,
     podeAbrir: Boolean,
     aoAbrirAula: () -> Unit,
-    numeroSelecionado: Int?,
-    aoVincular: (() -> Unit)?,
-    aoDesvincular: (() -> Unit)?,
     modifier: Modifier,
 ) {
     Column(
@@ -267,20 +251,6 @@ private fun PainelPerfil(
         }
         Text("FC máx (Tanaka): ${perfil.fcMax} bpm", color = Cores.Texto, fontSize = 17.sp)
         Box(Modifier.weight(1f))
-        if (aoVincular != null) {
-            BotaoTv(
-                if (numeroSelecionado != null) "Trocar número (é a $numeroSelecionado)" else "Vincular à pulseira nº…",
-                aoVincular, Modifier.fillMaxWidth(),
-            )
-        }
-        if (aoDesvincular != null && numeroSelecionado != null) {
-            // Dois toques: o primeiro só pergunta. Trocar de pulseira na lista desfaz a pergunta.
-            var confirmar by remember(numeroSelecionado) { mutableStateOf(false) }
-            BotaoTv(
-                if (confirmar) "Confirmar: a $numeroSelecionado fica sem sensor" else "Desvincular do número $numeroSelecionado",
-                { if (confirmar) aoDesvincular() else confirmar = true }, Modifier.fillMaxWidth(),
-            )
-        }
         Text(
             if (podeAbrir) "Abre a aula só com as pulseiras reais: um card para cada uma conectada." else "Toque numa pulseira da lista para escolher.",
             color = Cores.TextoSuave, fontSize = 14.sp,

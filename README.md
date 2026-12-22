@@ -165,7 +165,7 @@ Ver a tela "Aula ao vivo" no computador, sem TV (janela 1280×720; Tab/Enter faz
 cd apps/tv && ./gradlew :preview:run
 ```
 
-Gerar capturas PNG das telas (aula ao vivo, teste de sinal, configurações, aula da vez, adicionar aluna) em `apps/tv/preview/build/capturas`:
+Gerar capturas PNG das telas (aula ao vivo, pulseiras, configurações, aula da vez, adicionar aluna) em `apps/tv/preview/build/capturas`:
 
 ```bash
 cd apps/tv && ./gradlew :preview:capturar
@@ -207,7 +207,7 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 
 #### Telas
 
-- **Aula da vez** (tela normal): a aula da sala no horário, zona-alvo, alunas vinculadas com foto
+- **Início** (tela normal): relógio, aulas de hoje e a aula da vez, com zona-alvo, alunas vinculadas com foto
   e pulseira (bolinha verde = pulseira mandando sinal), pulseiras livres, aviso "Pulseira 47 ligada
   sem aluna" e um único botão **Iniciar aula**. Se a aula já estiver em andamento (TV religada),
   abre sozinha.
@@ -216,15 +216,17 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 - **Aula ao vivo**: cards em tempo real; 1 batimento a cada 5 s por aluna vai para o banco;
   sem internet a aula continua e os dados ficam guardados na TV até voltar. **Finalizar aula**
   grava pontos, calorias e minutos por zona; **Próxima aula** volta para a aula da vez.
-- **Menu**: Configurações, Teste de sinal e Simulador.
-- **Teste de sinal**: bpm, bateria e RSSI de cada pulseira Bluetooth (testado com a Coospo
-  HW9), com o número da pulseira quando o ID já está cadastrado e o botão **Vincular à pulseira
-  nº…** para gravar o ID. Pede "Dispositivos próximos" (Android 12+) ou Localização (Android ≤ 11).
-  Feche outros apps conectados à pulseira (Coospo, Strava, relógio).
-- **Simulador**: 9 alunas fictícias, sem banco.
-
+- **Resultado**: depois do pódio (e ao tocar numa aula feita em "Aulas de hoje"), um card por aluna com pontos, calorias e
+  minutos em cada zona. **Pontos** é a posição oficial, a mesma do app; **Calorias** só muda a ordem na TV.
+- **Menu à esquerda** (seta para a esquerda no controle): Início, Pulseiras e Configurações.
+- **Pulseiras**: todos os números com batimento, sinal, bateria e quem está usando. Pulseira ligada que ainda não tem número aparece
+  sozinha como **Nova**: OK nela e escolha o número. Num número que já tem sensor, OK leva a **Trocar número** e **Desvincular sensor**.
+  Pede "Dispositivos próximos" (Android 12+) ou Localização (Android ≤ 11). Feche outros apps conectados à pulseira
+  (Coospo, Strava, relógio).
+- **Configurações**: login, qual TV é esta, atualização, **Aula de teste** (só com as pulseiras ligadas, sem gravar) e
+  **Simulador** (9 alunas fictícias, sem banco).
 - **Retomar ou recomeçar** (aula finalizada, ainda no horário previsto): no fim da aula ou tocando
-  no card dela em "Hoje". Retomar continua com os pontos; recomeçar zera tudo (D30).
+  no card dela em "Aulas de hoje". Retomar continua com os pontos; recomeçar zera tudo (D30).
 - **Atualizar para x.y.z**: aparece quando há versão nova já baixada (ver abaixo).
 
 #### Atualizar a TV (sem reinstalar)
@@ -242,7 +244,7 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
    O APK sai em `apps/tv/app/build/outputs/apk/release/app-release.apk`. Renomeie para
    `x.y.z-vN.apk` (ex.: `0.4.1-v9.apk`).
 3. Em **Gestão → Configurações → App da TV**, envie o arquivo (só admin).
-4. Em até 1 h (ou em Menu → Procurar atualização) a TV baixa e mostra **Atualizar para x.y.z**.
+4. Em até 1 h (ou em Configurações → Procurar atualização) a TV baixa e mostra **Atualizar para x.y.z**.
    Um toque e depois **Instalar** no Android. Na primeira vez o Android pede para permitir
    "instalar apps desconhecidos" para o SlimFit.
 
