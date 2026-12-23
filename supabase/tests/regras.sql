@@ -1227,7 +1227,59 @@ select pg_temp.ok((select status = 'agendada' and (inicio_previsto at time zone 
 select public.gestao_cancelar_aulas(array(select a.id from public.aulas a, t_can where a.data = d and a.grade_id = grade));
 select pg_temp.ok((select status = 'em_andamento' from public.tv_iniciar_aula((select a.id from public.aulas a, t_can where a.data = d and a.grade_id = grade))), 'cancelada com a TV sem internet, mas a aula aconteceu: vale a aula');
 
+-- ------------------------------------------------------------ TV 0.14.0: limite de bpm e histórico (D83 a D86)
+reset role;
+create temp table t_lim on commit drop as select pg_temp.al('Bruna Lima Exemplo') as bruna, pg_temp.al('Carla Souza Exemplo') as carla,
+  (select id from public.usuarios where nome = 'Professora Exemplo') as prof, (select id from public.salas limit 1) as sala, (select id from public.tipos_aula limit 1) as tipo;
+grant select on t_lim to authenticated;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+insert into public.limites_bpm (usuario_id, bpm) select bruna, 140 from t_lim;
+insert into public.limites_bpm (usuario_id, bpm) select bruna, 130 from t_lim on conflict (usuario_id) do update set bpm = excluded.bpm;
+select pg_temp.ok((select bpm = 130 and academia_id = '00000000-0000-0000-0000-00000000a001' and registrado_por = prof from public.limites_bpm, t_lim where usuario_id = bruna), 'professora anota e corrige o limite da aluna');
+select pg_temp.falha($$insert into public.limites_bpm (usuario_id, bpm) select prof, 130 from t_lim$$, 'row-level security', '...mas não o da equipe');
+select pg_temp.falha($$insert into public.limites_bpm (usuario_id, bpm) select carla, 40 from t_lim$$, 'limites_bpm_bpm_check', '...nem um valor impossível');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
+select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'aluna não vê limite nenhum');
+select pg_temp.falha($$insert into public.limites_bpm (usuario_id, bpm) select bruna, 200 from t_lim$$, '', '...nem anota o próprio');
+select pg_temp.ok((select count(*) from public.tv_extras((select sala from t_lim))) = 0, '...nem lê os dados da lista da TV');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
+select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'outra academia não vê o limite');
+reset role;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select public.equipe_registrar_termo((select bruna from t_lim), true, 'papel');
+reset role;
+-- Cinco aulas da Bruna, uma por semana, às 7h: 10, 20, 30, 40 e 50 pontos (a mais nova vale 10).
+delete from public.participacoes where usuario_id = (select bruna from t_lim);
+create temp table t_hist on commit drop as select n, gen_random_uuid() as aula, ((date_trunc('week', now() at time zone 'America/Sao_Paulo') - n * interval '7 days') + interval '7 hours') at time zone 'America/Sao_Paulo' as quando from generate_series(1, 5) n;
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min, status, iniciada_em, finalizada_em)
+  select aula, '00000000-0000-0000-0000-00000000a001', sala, tipo, quando::date, quando, 50, 'finalizada', quando, quando + interval '50 minutes' from t_hist, t_lim;
+insert into public.participacoes (aula_id, usuario_id, pulseira_id, pontos, calorias, min_ativos)
+  select aula, bruna, pg_temp.pul(43), n * 10, 100, 30 from t_hist, t_lim where n <> 4;
+create temp table t_hoje on commit drop as select gen_random_uuid() as aula;
+grant select on t_hoje to authenticated;
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min)
+  select aula, '00000000-0000-0000-0000-00000000a001', sala, tipo, current_date + 2, now() + interval '2 days', 50 from t_hoje, t_lim;
+insert into public.participacoes (aula_id, usuario_id, pulseira_id) select aula, bruna, pg_temp.pul(43) from t_hoje, t_lim;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+create temp table t_p on commit drop as select public.tv_aula(aula) -> 'participantes' -> 0 as p from t_hoje;
+select pg_temp.ok((select (p ->> 'fc_limite')::int = 130 from t_p), 'a TV recebe o limite');
+select pg_temp.ok((select (p -> 'historico' ->> 'media')::numeric = 27.5 and (p -> 'historico' ->> 'ultima')::numeric = 10 and (p -> 'historico' ->> 'aulas')::int = 4 from t_p), '...a média das aulas do mesmo tipo e a última');
+select pg_temp.ok((select (p -> 'historico' ->> 'semanas')::int = 3 from t_p), '...e as semanas seguidas até a passada (a quarta falhou)');
+select pg_temp.ok((select fc_limite = 130 and (horarios ->> '07:00')::int >= 3 from public.tv_extras((select sala from t_lim)) where usuario_id = (select bruna from t_lim)), 'quem costuma vir às 7h');
+select pg_temp.ok((select (e ->> 'fc_limite')::int = 130 and e -> 'horarios' ? '07:00' from jsonb_array_elements(public.tv_copia((select sala from t_lim)) -> 'alunas') e where e ->> 'id' = (select bruna::text from t_lim)), '...e vai na cópia sem internet');
+delete from public.limites_bpm where usuario_id = (select bruna from t_lim);
+select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'professora tira o limite');
+reset role;
+insert into public.limites_bpm (usuario_id, bpm) select carla, 120 from t_lim;
+update public.usuarios set ativo = false where id = (select carla from t_lim);
+select app.apagar_aluna(carla, null) from t_lim;
+select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'apagar a aluna apaga o limite');
+
 -- Sem login, nada.
+set local role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
 reset role;

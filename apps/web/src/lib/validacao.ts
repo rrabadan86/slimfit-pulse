@@ -44,6 +44,8 @@ export const esquemaPessoa = z.object({
   peso_kg: opcional(numero(20, 300, 'Peso')),
   altura_cm: opcional(numero(100, 250, 'Altura')),
   fc_max_manual: opcional(numero(100, 240, 'FC máxima')),
+  /** Vai para limites_bpm, que só a equipe lê (D83). */
+  fc_limite: opcional(numero(80, 220, 'Limite de bpm')),
   evo_id: opcional(z.string().trim().max(40)),
   ativo: marcado,
   treina: marcado,

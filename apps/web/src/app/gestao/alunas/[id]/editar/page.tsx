@@ -18,11 +18,11 @@ export default async function EditarCadastro({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ criada?: string }>;
+  searchParams: Promise<{ criada?: string; limite?: string }>;
 }) {
   const eu = await exigirEquipe();
   const { id } = await params;
-  const { criada } = await searchParams;
+  const { criada, limite: limiteSalvo } = await searchParams;
   const nova = id === 'nova';
   const sb = await supabaseServidor();
   const { data: p } = nova
@@ -34,6 +34,7 @@ export default async function EditarCadastro({
         .maybeSingle();
   if (!nova && !p) notFound();
   const termo = p?.treina ? (((await sb.rpc('gestao_termos', { p_usuario: id })).data as TermoAluna[] | null)?.[0] ?? null) : null;
+  const { data: limite } = nova ? { data: null } : await sb.from('limites_bpm').select('bpm').eq('usuario_id', id).maybeSingle();
   const fotos = await urlsDasFotos([p?.foto_url ?? null]);
   const podeEditar = nova || eu.perfil === 'admin' || p?.perfil === 'aluna';
   const idade = p?.nascimento ? idadeEm(p.nascimento, new Date()) : null;
@@ -46,6 +47,7 @@ export default async function EditarCadastro({
       <Titulo>{nova ? 'Nova aluna' : p!.nome}</Titulo>
       {!nova && <p className="-mt-4 mb-6 text-sm text-suave">Editar cadastro</p>}
       {criada && <p className="mb-4 rounded-xl bg-green-500/15 p-3 text-sm text-green-300">Cadastro criado. Agora você pode enviar a foto e gerar o acesso ao app.</p>}
+      {limiteSalvo === '0' && <p className="mb-4 rounded-xl bg-red-500/15 p-3 text-sm text-red-300">O limite de bpm não foi salvo. Preencha de novo e salve.</p>}
 
       {p && <AvisoExclusao id={id} nome={p.nome} inativaDesde={p.inativa_desde} admin={eu.perfil === 'admin'} editando />}
 
@@ -100,6 +102,9 @@ export default async function EditarCadastro({
                 }
               >
                 <input name="fc_max_manual" type="number" min="100" max="240" defaultValue={p?.fc_max_manual ?? ''} className={classeCampo} />
+              </Campo>
+              <Campo rotulo="Limite de bpm" dica="Só com orientação médica (gestante, coração). A TV avisa quando ela passar. Só a equipe vê.">
+                <input name="fc_limite" type="number" min="80" max="220" defaultValue={limite?.bpm ?? ''} className={classeCampo} />
               </Campo>
               <Campo rotulo="ID no EVO" dica="Opcional, para a integração com o PainelSF.">
                 <input name="evo_id" defaultValue={p?.evo_id ?? ''} className={classeCampo} />

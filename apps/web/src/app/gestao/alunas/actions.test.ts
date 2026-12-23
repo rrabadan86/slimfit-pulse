@@ -5,6 +5,7 @@ const mudarLogin = vi.fn(async () => ({ error: null as { message: string } | nul
 let antes: { email: string; auth_user_id: string; perfil: string };
 let gravou: { id: string }[];
 const gravados: unknown[] = [];
+const limites: unknown[] = [];
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({ redirect: vi.fn() }));
@@ -15,6 +16,8 @@ vi.mock('@/lib/exclusaoRotina', () => ({ limparRestos: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({
   supabaseServidor: async () => ({
     from: () => ({
+      upsert: async (d: unknown) => (limites.push(d), { error: null }),
+      delete: () => ({ eq: async (_: string, id: string) => (limites.push(`tirou ${id}`), { error: null }) }),
       select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: antes }) }) }),
       update: (d: unknown) => ({
         eq: () => {
@@ -41,6 +44,7 @@ describe('salvarPessoa', () => {
     gravou = [{ id: 'x' }];
     eu.perfil = 'coach';
     gravados.length = 0;
+    limites.length = 0;
     mudarLogin.mockClear();
     mudarLogin.mockResolvedValue({ error: null });
   });
@@ -67,6 +71,16 @@ describe('salvarPessoa', () => {
     gravou = [];
     expect((await salvarPessoa('x', undefined, form()))?.erro).toBeTruthy();
     expect(mudarLogin).not.toHaveBeenCalled();
+  });
+  it('o limite de bpm vai para a tabela da equipe, não para o cadastro (D83)', async () => {
+    const f = form();
+    f.set('fc_limite', '140');
+    expect(await salvarPessoa('x', undefined, f)).toEqual({ ok: 'Salvo.' });
+    expect(limites).toEqual([{ usuario_id: 'x', bpm: 140, registrado_por: 'coach' }]);
+    expect(gravados[0]).not.toHaveProperty('fc_limite');
+    f.set('fc_limite', '');
+    await salvarPessoa('x', undefined, f);
+    expect(limites.at(-1)).toBe('tirou x');
   });
   it('se o login não mudou, o cadastro volta ao e-mail antigo', async () => {
     mudarLogin.mockResolvedValue({ error: { message: 'x' } });

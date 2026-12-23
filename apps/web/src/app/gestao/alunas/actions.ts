@@ -15,7 +15,8 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
   const eu = await exigirEquipe();
   const r = esquemaPessoa.safeParse(Object.fromEntries(form));
   if (!r.success) return { erro: primeiroErro(r.error) };
-  const dados = { ...r.data, perfil: eu.perfil === 'admin' ? r.data.perfil : 'aluna', treina: eu.perfil === 'admin' ? r.data.treina : true };
+  const { fc_limite, ...pessoa } = r.data;
+  const dados = { ...pessoa, perfil: eu.perfil === 'admin' ? r.data.perfil : 'aluna', treina: eu.perfil === 'admin' ? r.data.treina : true };
   const sb = await supabaseServidor();
 
   if (!id) {
@@ -25,8 +26,9 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
       .select('id')
       .single();
     if (error) return { erro: mensagemErroBanco(error) };
+    const semLimite = fc_limite !== null && (await salvarLimite(sb, data.id, fc_limite, eu.id));
     revalidatePath('/gestao/alunas');
-    redirect(`/gestao/alunas/${data.id}/editar?criada=1`);
+    redirect(`/gestao/alunas/${data.id}/editar?criada=1${semLimite ? '&limite=0' : ''}`);
   }
 
   const { data: antes } = await sb.from('usuarios').select('email, auth_user_id, perfil').eq('id', id).maybeSingle();
@@ -39,6 +41,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
   if (error) return { erro: mensagemErroBanco(error) };
   // A RLS recusa sem dar erro, só não grava. Sem esta conferência, a chave de serviço abaixo mudaria o login assim mesmo (D74).
   if (!gravou?.length) return { erro: 'Você não tem permissão para esta alteração.' };
+  const erroLimite = form.has('fc_limite') ? await salvarLimite(sb, id, fc_limite, eu.id) : null;
 
   // Mudou o e-mail de quem já tem acesso: atualiza o login também.
   if (antes.auth_user_id && dados.email && dados.email !== antes.email && temChaveServico()) {
@@ -54,7 +57,16 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
   }
   revalidatePath('/gestao/alunas');
   revalidatePath(`/gestao/alunas/${id}`, 'layout');
+  if (erroLimite) return { erro: `O limite de bpm não mudou, o resto foi salvo: ${erroLimite}` };
   return { ok: 'Salvo.' };
+}
+
+/** Fora de usuarios, porque a aluna lê o próprio cadastro e este dado é só da equipe (D83). Devolve o erro, se houver. */
+async function salvarLimite(sb: Awaited<ReturnType<typeof supabaseServidor>>, id: string, bpm: number | null, por: string): Promise<string | null> {
+  const { error } = bpm === null
+    ? await sb.from('limites_bpm').delete().eq('usuario_id', id)
+    : await sb.from('limites_bpm').upsert({ usuario_id: id, bpm, registrado_por: por });
+  return error ? mensagemErroBanco(error) : null;
 }
 
 /** Envia a foto para o bucket privado e grava o caminho em usuarios.foto_url. */
