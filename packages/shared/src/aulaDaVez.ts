@@ -3,6 +3,9 @@ import type { StatusAula } from './tipos';
 /** Antecedência com que a vinculação da próxima aula abre. */
 export const ABERTURA_ANTECEDENCIA_MS = 15 * 60_000;
 
+/** Passou disto do fim previsto e ninguém finalizou: a aula ficou esquecida e não segura a sala (D79). */
+export const ESQUECIDA_APOS_MS = 60 * 60_000;
+
 export interface AulaAgenda {
   id: string;
   /** Início previsto (epoch ms). */
@@ -24,7 +27,7 @@ export type AulaDaVez =
 
 /**
  * Regra da "aula da vez" (SPEC → Vinculação; D1):
- * 1. Uma aula `em_andamento` sempre tem prioridade.
+ * 1. Uma aula `em_andamento` tem prioridade, até 1 h depois do fim previsto dela.
  * 2. Sem aula em andamento, a próxima `agendada` abre 15 min antes do início
  *    previsto e continua aberta até o fim previsto (professora atrasada).
  * 3. Nunca duas ao mesmo tempo: enquanto há aula em andamento, a próxima não abre.
@@ -38,7 +41,7 @@ export function aulaDaVez(aulas: readonly AulaAgenda[], agora: number): AulaDaVe
     .sort((a, b) => a.inicioPrevisto - b.inicioPrevisto);
 
   const emAndamento = aulas
-    .filter((a) => a.status === 'em_andamento')
+    .filter((a) => a.status === 'em_andamento' && fimPrevisto(a) + ESQUECIDA_APOS_MS >= agora)
     .sort((a, b) => (a.iniciadaEm ?? a.inicioPrevisto) - (b.iniciadaEm ?? b.inicioPrevisto))[0];
 
   if (emAndamento) {

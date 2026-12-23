@@ -2,7 +2,7 @@
 
 export type Perfil = 'admin' | 'coach' | 'aluna';
 export type Sexo = 'F' | 'M';
-export type StatusAula = 'agendada' | 'em_andamento' | 'finalizada';
+export type StatusAula = 'agendada' | 'em_andamento' | 'finalizada' | 'cancelada';
 export type StatusPulseira = 'ativa' | 'manutencao';
 export type ZonaId = 1 | 2 | 3 | 4 | 5;
 

@@ -13,6 +13,12 @@ const aula = (id: string, inicioMin: number, extra: Partial<AulaAgenda> = {}): A
 });
 
 describe('aulaDaVez', () => {
+  it('esquecida aberta há mais de 1 h do fim previsto não trava a seguinte (D79)', () => {
+    const aulas = [aula('velha', 0, { status: 'em_andamento', iniciadaEm: H9 }), aula('b', 115)];
+    expect(aulaDaVez(aulas, H9 + min(110))).toMatchObject({ estado: 'em_andamento', aula: { id: 'velha' } });
+    expect(aulaDaVez(aulas, H9 + min(111))).toMatchObject({ estado: 'aberta', aula: { id: 'b' } });
+  });
+
   it('sem aulas → nenhuma', () => {
     expect(aulaDaVez([], H9)).toEqual({ estado: 'nenhuma' });
   });

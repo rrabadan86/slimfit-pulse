@@ -1145,6 +1145,88 @@ select * from public.excluir_pulseiras(array[(select id from t_44)]);
 select pg_temp.ok(not exists (select 1 from public.participacoes where pulseira_id = (select id from t_44) and aula_status = 'agendada')
   and (select arquivada_em is not null from public.pulseiras where id = (select id from t_44)), 'arquivada: a reserva sai, o histórico fica');
 
+-- Segunda rodada (D78 a D81).
+reset role;
+update public.aulas set status = 'finalizada', finalizada_em = greatest(now(), iniciada_em) where status = 'em_andamento';
+delete from public.aulas where status = 'agendada';
+create temp table t_r2 on commit drop as select gen_random_uuid() as velha, gen_random_uuid() as nova, gen_random_uuid() as p1, gen_random_uuid() as p2, gen_random_uuid() as p3,
+  (select sala from t_off) as sala, (select tipo from t_off) as tipo;
+grant select on t_r2 to authenticated;
+update public.usuarios set auth_user_id = null where auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000002';
+update public.usuarios set auth_user_id = 'aaaaaaaa-0000-0000-0000-000000000002' where id = pg_temp.al('Helena Dias Exemplo');
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min, status, iniciada_em)
+  select velha, '00000000-0000-0000-0000-00000000a001', sala, tipo, (now() - interval '20 hours')::date, now() - interval '20 hours', 50, 'em_andamento', now() - interval '20 hours' from t_r2;
+insert into public.participacoes (id, academia_id, aula_id, usuario_id, pulseira_id)
+  select p1, '00000000-0000-0000-0000-00000000a001', velha, pg_temp.al('Gabriela Melo Exemplo'), pg_temp.pul(43) from t_r2;
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min)
+  select nova, '00000000-0000-0000-0000-00000000a001', sala, tipo, now()::date, now() + interval '5 minutes', 50 from t_r2;
+
+-- Aula esquecida aberta.
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Helena
+select pg_temp.ok((select aula_id = (select nova from t_r2) and estado = 'aberta' from public.aula_da_vez((select sala from t_r2))), 'esquecida aberta desde ontem: a da vez é a de hoje');
+select pg_temp.ok((select aula_id = (select velha from t_r2) from public.aula_da_vez((select sala from t_r2), now() - interval '19 hours')), '...até 1 h depois do fim ela ainda vale (aula que passou do horário)');
+select pg_temp.ok((select estado = 'livre' from public.pulseiras_da_aula((select nova from t_r2)) where numero = 43), '...a pulseira presa nela aparece livre');
+select pg_temp.ok((select pulseira_id = pg_temp.pul(43) from public.vincular_pulseira((select nova from t_r2), pg_temp.pul(43))), '...e a aluna de hoje pega essa pulseira');
+select pg_temp.ok((select status = 'finalizada' and finalizada_em < now() - interval '19 hours' from public.aulas where id = (select velha from t_r2)), '...a esquecida fecha no fim previsto');
+
+-- Aluna vinculada sem internet numa aula que a gestão já encerrou.
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select public.tv_vincular(p2, velha, pg_temp.al('Karina Lopes Exemplo'), pg_temp.pul(47)) from t_r2;
+select public.tv_finalizar_aula(velha, now(), jsonb_build_array(
+  jsonb_build_object('participacao_id', p1, 'pontos', 20, 'calorias', 100, 'min_alvo', 1, 'min_ativos', 10),
+  jsonb_build_object('participacao_id', p2, 'pontos', 90, 'calorias', 300, 'min_alvo', 5, 'min_ativos', 40))) from t_r2;
+select pg_temp.ok((select pontos = 90 and posicao = 1 and aula_status = 'finalizada' from public.participacoes where id = (select p2 from t_r2)), 'encerrada antes de a fila chegar: a aluna entra com os pontos');
+select public.tv_finalizar_aula(velha, now(), jsonb_build_array(jsonb_build_object('participacao_id', p2, 'pontos', 30, 'calorias', 90, 'min_alvo', 1, 'min_ativos', 12))) from t_r2;
+select pg_temp.ok((select pontos = 90 and calorias = 300 from public.participacoes where id = (select p2 from t_r2)), '...e o fim atrasado de uma TV que parou no meio não diminui o resultado');
+
+-- Aula finalizada não volta por fora das telas.
+select pg_temp.falha($$update public.aulas set status = 'agendada' where id = (select velha from t_r2)$$, 'só o admin', 'professora não reabre aula finalizada pela API');
+select pg_temp.falha($$update public.participacoes set aula_status = 'agendada' where id = (select p2 from t_r2)$$, 'só o admin', '...nem muda a participação');
+select pg_temp.falha($$update public.participacoes set aula_id = (select nova from t_r2) where id = (select p2 from t_r2)$$, 'só o admin', '...nem leva para outra aula');
+
+-- Termo de menor sem o nome do responsável.
+reset role;
+update public.usuarios set nascimento = null where id = pg_temp.al('Karina Lopes Exemplo');
+set local role authenticated;
+select public.equipe_registrar_termo(pg_temp.al('Karina Lopes Exemplo'), true);
+reset role;
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Karina Lopes Exemplo')) = 'aceito', 'papel sem nascimento informado: aceito');
+update public.usuarios set nascimento = (now() - interval '15 years')::date where id = pg_temp.al('Karina Lopes Exemplo');
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Karina Lopes Exemplo')) = 'pendente', '...descobriu-se menor: falta o responsável');
+insert into public.consentimentos (academia_id, usuario_id, termo_id, acao, origem, criado_em)
+  select '00000000-0000-0000-0000-00000000a001', pg_temp.al('Gabriela Melo Exemplo'), (select id from public.termos where academia_id = '00000000-0000-0000-0000-00000000a001' order by versao desc limit 1), 'aceito', 'app', now() - interval '2 days';
+update public.usuarios set nascimento = (now() - interval '18 years' - interval '1 day')::date where id = pg_temp.al('Gabriela Melo Exemplo');
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Gabriela Melo Exemplo')) = 'pendente', 'fez 18 anos ontem e aceitou antes: precisa aceitar de novo');
+insert into public.consentimentos (academia_id, usuario_id, termo_id, acao, origem)
+  select academia_id, usuario_id, termo_id, acao, origem from public.consentimentos where usuario_id = pg_temp.al('Gabriela Melo Exemplo') order by id desc limit 1;
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Gabriela Melo Exemplo')) = 'aceito', '...aceitou já com 18: vale');
+
+-- Cancelar aulas.
+create temp table t_can on commit drop as select g.id as grade, (now() at time zone 'America/Sao_Paulo')::date + 1 as d from t_gr g;
+grant select on t_can to authenticated;
+update public.grades set ativa = false where id <> (select grade from t_can);
+update public.grades set ativa = true, hora_inicio = '10:00' where id = (select grade from t_can);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select public.gerar_aulas('00000000-0000-0000-0000-00000000a001', d, d + 2) from t_can;
+select public.equipe_vincular((select id from public.aulas where data = d and grade_id = grade), pg_temp.al('Helena Dias Exemplo'), pg_temp.pul(46)) from t_can;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.gestao_cancelar_aulas(array(select id from public.aulas where data = (select d from t_can)))$$, 'nenhuma aula', 'professora não cancela aula');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004');
+select pg_temp.falha($$select public.gestao_cancelar_aulas(array(select a.id from public.aulas a))$$, 'nenhuma aula', 'outra academia não cancela');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select pg_temp.ok(public.gestao_cancelar_aulas(array(select id from public.aulas where data = (select d from t_can) and grade_id is not null)) = 1, 'admin cancela a aula do feriado');
+select pg_temp.ok((select status = 'cancelada' and not exists (select 1 from public.participacoes x where x.aula_id = a.id) from public.aulas a, t_can where a.data = d and a.grade_id = grade), '...e as reservas saem');
+select pg_temp.ok(public.gerar_aulas('00000000-0000-0000-0000-00000000a001', d, d + 2) = 0, '...gerar aulas não a recria') from t_can;
+select pg_temp.ok((select a.data = d + 1 from t_can, public.aula_da_vez((select sala from t_r2), (d + time '09:50') at time zone 'America/Sao_Paulo') v join public.aulas a on a.id = v.aula_id), '...e a da vez é a do dia seguinte');
+select pg_temp.falha($$select public.equipe_vincular((select a.id from public.aulas a, t_can where a.data = d and a.grade_id = grade), pg_temp.al('Helena Dias Exemplo'), pg_temp.pul(46))$$, 'cancelada', '...ninguém entra nela');
+update public.grades set hora_inicio = '11:00' where id = (select grade from t_can);
+select public.gestao_restaurar_aula((select a.id from public.aulas a, t_can where a.data = d and a.grade_id = grade));
+select pg_temp.ok((select status = 'agendada' and (inicio_previsto at time zone 'America/Sao_Paulo')::time = '11:00' from public.aulas a, t_can where a.data = d and a.grade_id = grade), 'restaurar devolve a aula no horário atual da grade');
+select public.gestao_cancelar_aulas(array(select a.id from public.aulas a, t_can where a.data = d and a.grade_id = grade));
+select pg_temp.ok((select status = 'em_andamento' from public.tv_iniciar_aula((select a.id from public.aulas a, t_can where a.data = d and a.grade_id = grade))), 'cancelada com a TV sem internet, mas a aula aconteceu: vale a aula');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
