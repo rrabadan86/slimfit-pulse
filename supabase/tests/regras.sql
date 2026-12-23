@@ -926,6 +926,65 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
 select pg_temp.falha($$select public.tv_espelho_ler((select id from t_esp))$$, 'receptor não encontrado', 'aluna não lê o retrato');
 select pg_temp.falha($$select public.tv_espelho_publicar((select id from t_rec), '{"v":5}')$$, 'receptor não encontrado', 'aluna não publica');
 
+-- --------------------------------------- sensor próprio (D66)
+reset role;
+create temp table t_livre on commit drop as select a.id from public.aulas a
+  where a.academia_id = '00000000-0000-0000-0000-00000000a001' and a.status = 'agendada' and a.inicio_previsto > now() + interval '3 days'
+    and not exists (select 1 from public.participacoes x where x.aula_id = a.id) order by a.inicio_previsto limit 1;
+grant select on t_livre to authenticated;
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005'); -- TV
+select public.tv_sinal((select id from t_rec), '0.12.0', '[{"ble_id":"c4:8a:1f:00:00:50","nome":"HW9","rssi":-50},
+  {"ble_id":"a0:9e:1a:8b:2a:1c","nome":"Polar H10 8B2A1C","rssi":-61},{"ble_id":"a0:9e:1a:8b:2a:1d","nome":"HRM","rssi":-70},{"ble_id":"a0:9e:1a:8b:2a:1e"}]');
+select pg_temp.falha('select * from public.sensores_vistos', 'permission denied', 'ninguém lê os sensores vistos direto');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001'); -- Ana
+select pg_temp.ok((select j -> 'meu' = 'null' and (j ->> 'tv_ligada')::boolean and jsonb_array_length(j -> 'perto') = 2
+    and j -> 'perto' -> 0 ->> 'nome' = 'Polar H10 8B2A1C' and j -> 'perto' -> 0 ->> 'fim' = '2A1C' from (select public.aluna_sensor() j) x),
+  'Ana vê os sensores com nome que ninguém cadastrou, o mais perto primeiro');
+create temp table t_perto on commit drop as select x ->> 'nome' as nome, (x ->> 'id')::uuid as id from jsonb_array_elements(public.aluna_sensor() -> 'perto') x;
+select pg_temp.ok(public.aluna_escolher_sensor((select id from t_perto where nome like 'Polar%')) = 100, 'o primeiro sensor próprio é o 100');
+select pg_temp.falha($$select public.aluna_escolher_sensor((select id from t_perto where nome like 'Polar%'))$$, 'não está mais ouvindo', 'sensor escolhido sai da lista');
+select pg_temp.ok((select j -> 'meu' ->> 'numero' = '100' and jsonb_array_length(j -> 'perto') = 1 from (select public.aluna_sensor() j) x), 'aparece como o dela');
+select pg_temp.ok((select propria and estado = 'livre' from public.pulseiras_da_aula((select id from t_livre)) where numero = 100), 'entra na grade dela');
+select pg_temp.ok((select numero = 100 from public.pulseiras where dona_id is not null), 'Ana lê o próprio');
+select pg_temp.falha($$select public.equipe_dar_sensor(app.usuario_atual_id(), 'A0:9E:1A:8B:2A:1D')$$, 'não encontrada', 'aluna não usa a função da equipe');
+select pg_temp.falha($$select app.dar_sensor(app.usuario_atual_id(), 'A0:9E:1A:8B:2A:1D', 'x')$$, 'permission denied', '...nem a interna');
+
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
+select pg_temp.ok(not exists (select 1 from public.pulseiras where numero = 100)
+  and not exists (select 1 from public.pulseiras_da_aula((select id from t_livre)) where numero = 100), 'Bruna não vê o sensor da Ana');
+select pg_temp.ok(public.aluna_escolher_sensor((select id from t_perto where nome = 'HRM')) = 101, 'Bruna fica com o 101');
+
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select pg_temp.falha($$select public.equipe_vincular((select id from t_livre), pg_temp.al('Bruna Lima Exemplo'), (select id from public.pulseiras where numero = 100))$$,
+  'é de outra aluna', 'ninguém entra na aula com o sensor de outra');
+select public.equipe_registrar_termo(pg_temp.al('Ana Paula Exemplo'), true, 'papel');
+select pg_temp.ok((select count(*) from public.equipe_vincular((select id from t_livre), pg_temp.al('Ana Paula Exemplo'), (select id from public.pulseiras where numero = 100))) = 1,
+  'Ana entra na aula com o dela');
+select pg_temp.falha($$select public.equipe_dar_sensor(pg_temp.al('Carla Souza Exemplo'), 'A0:9E:1A:8B:2A:1C')$$, 'já é o número 100', 'sensor de uma não vai para outra');
+select pg_temp.ok(public.equipe_dar_sensor(pg_temp.al('Ana Paula Exemplo'), 'a0:9e:1a:8b:2a:99', 'H10') = 100, 'trocar de sensor mantém o número');
+select pg_temp.ok((select ble_id = 'A0:9E:1A:8B:2A:99' and dona_nome like 'Ana%' from public.pulseiras_resumo where numero = 100), 'gestão vê de quem é');
+
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000001');
+select pg_temp.falha('select public.aluna_tirar_sensor()', 'está numa aula', 'não tira com aula marcada');
+reset role;
+update public.aulas set status = 'finalizada', iniciada_em = now(), finalizada_em = now() where id = (select id from t_livre);
+set local role authenticated;
+select pg_temp.ok(public.aluna_tirar_sensor(), 'depois da aula tira');
+select pg_temp.ok((select public.aluna_sensor() -> 'meu') = 'null', '...e fica sem sensor');
+select pg_temp.ok(not exists (select 1 from public.pulseiras_da_aula((select b from t_aulas)) where propria), '...e fora da grade');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.ok(public.equipe_dar_sensor(pg_temp.al('Ana Paula Exemplo'), 'A0:9E:1A:8B:2A:1C') = 100, 'com histórico, o número continua dela');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002');
+select pg_temp.ok(public.aluna_tirar_sensor(), 'Bruna tira');
+reset role;
+select pg_temp.ok(not exists (select 1 from public.pulseiras where numero = 101), 'sem histórico, o número some');
+update public.aulas set status = 'finalizada', finalizada_em = now() where status = 'em_andamento';
+update public.usuarios set ativo = false where id = pg_temp.al('Ana Paula Exemplo');
+select app.apagar_aluna(pg_temp.al('Ana Paula Exemplo'), null);
+select pg_temp.ok(not exists (select 1 from public.pulseiras where numero = 100), 'dados apagados: o sensor vai junto');
+set local role authenticated;
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
