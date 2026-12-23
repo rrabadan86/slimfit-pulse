@@ -985,6 +985,48 @@ select app.apagar_aluna(pg_temp.al('Ana Paula Exemplo'), null);
 select pg_temp.ok(not exists (select 1 from public.pulseiras where numero = 100), 'dados apagados: o sensor vai junto');
 set local role authenticated;
 
+-- ------------------------------------------------------------ TV sem internet (D72) e sinal (D73)
+reset role;
+create temp table t_off on commit drop as select gen_random_uuid() as aula, gen_random_uuid() as p1, gen_random_uuid() as p2,
+  (select id from public.salas limit 1) as sala, (select id from public.tipos_aula limit 1) as tipo, now() - interval '30 hours' as inicio;
+grant select on t_off to authenticated;
+create or replace function pg_temp.pul(n integer) returns uuid language sql security definer as $$ select id from public.pulseiras where numero = n and arquivada_em is null $$;
+update public.pulseiras set status = 'ativa' where numero in (43, 44, 46);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005'); -- TV
+select pg_temp.ok((select jsonb_array_length(c -> 'alunas') > 0 and jsonb_array_length(c -> 'pulseiras') > 0 and jsonb_array_length(c -> 'tipos') > 0
+    and c -> 'alunas' -> 0 ? 'liberada' from (select public.tv_copia((select sala from t_off)) c) x), 'a TV leva alunas, pulseiras e tipos');
+select public.tv_criar_aula_avulsa(sala, tipo, 50, aula, inicio) from t_off;
+select pg_temp.ok((select count(*) from (select public.tv_criar_aula_avulsa(sala, tipo, 50, aula, inicio) from t_off) x) = 1
+  and (select count(*) from public.aulas where id = (select aula from t_off)) = 1, 'avulsa feita ontem sem internet entra uma vez só');
+select public.equipe_registrar_termo(pg_temp.al('Bruna Lima Exemplo'), true, 'papel');
+select public.equipe_registrar_termo(pg_temp.al('Carla Souza Exemplo'), true, 'papel');
+-- Bruna tinha reservado a 44 pelo celular e a Carla a 43; na sala, a Bruna usou a 43.
+reset role;
+insert into public.participacoes (academia_id, aula_id, usuario_id, pulseira_id)
+  select a.academia_id, a.id, x.u, x.p from public.aulas a, (values (pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(44)), (pg_temp.al('Carla Souza Exemplo'), pg_temp.pul(43))) x(u, p)
+   where a.id = (select aula from t_off);
+set local role authenticated;
+select pg_temp.ok(public.tv_vincular(p1, aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(43)) = p1, 'a participação assume o id da TV') from t_off;
+select pg_temp.ok((select count(*) = 1 and min(x.id::text) = (select p1::text from t_off) from public.participacoes x where aula_id = (select aula from t_off)), '...e a reserva da Carla sai');
+select public.tv_vincular(p1, aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(43)) from t_off;
+select public.tv_iniciar_aula(aula, inicio) from t_off;
+insert into public.leituras_fc (participacao_id, ts, bpm) select p1, inicio + interval '5 seconds', 130 from t_off;
+select pg_temp.falha($$select public.tv_vincular(p2, aula, pg_temp.al('Carla Souza Exemplo'), pg_temp.pul(43)) from t_off$$, 'já está com outra', 'quem já treinou com a pulseira não sai');
+select public.tv_vincular(p2, aula, pg_temp.al('Carla Souza Exemplo'), pg_temp.pul(44)) from t_off;
+select public.tv_vincular(gen_random_uuid(), aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(46)) from t_off;
+select pg_temp.ok((select count(*) = 1 from public.leituras_fc l join public.participacoes x on x.id = l.participacao_id
+    where x.aula_id = (select aula from t_off) and x.usuario_id = pg_temp.al('Bruna Lima Exemplo')), 'mudou o id: os batimentos vão junto');
+select public.tv_finalizar_aula(aula, inicio + interval '50 minutes', jsonb_build_array(jsonb_build_object('participacao_id', p2, 'pontos', 10, 'calorias', 100,
+  'min_alvo', 5, 'min_ativos', 20, 'sinal', '{"com":2700,"sem":300,"est":60,"quedas":4,"rssi":-81}'::jsonb))) from t_off;
+select pg_temp.ok((select status = 'finalizada' and finalizada_em < now() - interval '28 hours' from public.aulas where id = (select aula from t_off)), 'o horário é o da sala, não o do envio');
+select pg_temp.ok((select com_s = 2700 and sem_s = 300 and quedas = 4 and rssi = -81 from public.gestao_sinal_pulseiras(30) where pulseira_id = pg_temp.pul(44)), 'sinal da pulseira 44');
+select pg_temp.falha($$select public.tv_vincular(gen_random_uuid(), aula, pg_temp.al('Carla Souza Exemplo'), pg_temp.pul(46)) from t_off$$, 'já terminou', 'depois do fim não muda');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
+select pg_temp.falha($$select public.tv_copia((select sala from t_off))$$, 'não encontrada', 'aluna não leva a cópia');
+select pg_temp.falha($$select public.tv_vincular(gen_random_uuid(), aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(46)) from t_off$$, 'não encontrada', 'aluna não usa o vínculo da TV');
+select pg_temp.ok((select count(*) from public.gestao_sinal_pulseiras(30)) = 0, 'aluna não vê o sinal das pulseiras');
+
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
 select pg_temp.ok((select count(*) from public.aulas) = 0, 'sem cadastro, nenhuma aula visível');
