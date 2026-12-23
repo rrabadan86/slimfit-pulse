@@ -5,7 +5,7 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
  * composables de app/src/main/kotlin/.../tv/ui. Serve para desenvolver e revisar o
  * visual sem TV box nem Android SDK:
  *   ./gradlew :preview:run          abre uma janela 1280×720 com o simulador
- *   ./gradlew :preview:capturar     salva PNGs em preview/build/capturas
+ *   ./gradlew :preview:capturar     salva PNGs em preview/build/capturas (-Pso=fim,chegada: só os que têm isso no nome)
  */
 plugins {
     id("org.jetbrains.kotlin.jvm")
@@ -20,6 +20,8 @@ java {
 kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
     sourceSets["main"].kotlin.srcDir("../app/src/main/kotlin/br/com/slimfit/pulse/tv/ui")
+    // A mesma Archivo do app.
+    sourceSets["main"].resources.srcDir("../app/src/main/res/font")
 }
 
 dependencies {
@@ -40,7 +42,7 @@ tasks.register<JavaExec>("capturar") {
     group = "verification"
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("br.com.slimfit.pulse.preview.CapturaKt")
-    args(layout.buildDirectory.dir("capturas").get().asFile.absolutePath)
+    args(layout.buildDirectory.dir("capturas").get().asFile.absolutePath, providers.gradleProperty("so").getOrElse(""))
     systemProperty("skiko.renderApi", "SOFTWARE")
 }
 
