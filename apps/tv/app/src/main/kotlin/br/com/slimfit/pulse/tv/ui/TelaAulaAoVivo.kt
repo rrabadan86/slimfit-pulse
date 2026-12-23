@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -100,30 +101,34 @@ fun TelaAulaAoVivo(
     var focoVisivel by remember { mutableStateOf(true) }
     LaunchedEffect(teclas) { delay(FOCO_VISIVEL_MS); focoVisivel = false }
     val largada = rememberLargada(estado)
+    // Com algo por cima, o controle é só dele; quando sai, volta para o botão do topo.
+    val coberta = perguntar && estado.fase == FaseAula.AO_VIVO || largada != null || estado.fase == FaseAula.FINALIZADA
 
     PranchetaTv {
-        Column(
-            Modifier.fillMaxSize().padding(bottom = 24.dp).onPreviewKeyEvent {
-                if (estado.fase != FaseAula.AO_VIVO || somenteVer || it.key !in TeclasDoControle) return@onPreviewKeyEvent false
-                if (it.type == KeyEventType.KeyDown) teclas++
-                // Com o contorno escondido, a primeira tecla só mostra onde ele está: um OK às cegas não vira card nem abre nada.
-                (!focoVisivel).also { _ -> if (it.type == KeyEventType.KeyUp) focoVisivel = true }
-            },
-        ) {
-            Cabecalho(estado, titulo, aoIniciar, { confirmando = true }, focoInicial = !perguntar, aoAdicionar, somenteVer, focoVisivel)
-            val faixa = when {
-                somenteVer -> aviso
-                estado.pulseirasSemAluna.isNotEmpty() -> "${LayoutTv.semAluna(estado.pulseirasSemAluna)}: $dicaSemAluna"
-                else -> aviso
+        CompositionLocalProvider(LocalComControle provides !coberta) {
+            Column(
+                Modifier.fillMaxSize().padding(bottom = 24.dp).onPreviewKeyEvent {
+                    if (estado.fase != FaseAula.AO_VIVO || somenteVer || it.key !in TeclasDoControle) return@onPreviewKeyEvent false
+                    if (it.type == KeyEventType.KeyDown) teclas++
+                    // Com o contorno escondido, a primeira tecla só mostra onde ele está: um OK às cegas não vira card nem abre nada.
+                    (!focoVisivel).also { _ -> if (it.type == KeyEventType.KeyUp) focoVisivel = true }
+                },
+            ) {
+                Cabecalho(estado, titulo, aoIniciar, { confirmando = true }, focoInicial = !coberta, aoAdicionar, somenteVer, focoVisivel)
+                val faixa = when {
+                    somenteVer -> aviso
+                    estado.pulseirasSemAluna.isNotEmpty() -> "${LayoutTv.semAluna(estado.pulseirasSemAluna)}: $dicaSemAluna"
+                    else -> aviso
+                }
+                if (faixa != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp).height(38.dp).background(Cores.Alerta, RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
+                    Txt(faixa, 19f, Modifier.padding(horizontal = 20.dp), cor = Cores.Fundo)
+                }
+                else if (estado.restanteMs != null) Spacer(Modifier.height(14.dp))
+                GradeCards(
+                    estado, Modifier.weight(1f).padding(horizontal = 24.dp), aoTrocarPulseira, aoTirarDaAula, somenteVer,
+                    if (!somenteVer) "Chegue perto da TV" else if (aviso != null) "Aguardando a principal" else "Perto da TV principal", aoVirar, viradoNaPrincipal, focoVisivel,
+                )
             }
-            if (faixa != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp).height(38.dp).background(Cores.Alerta, RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
-                Txt(faixa, 19f, Modifier.padding(horizontal = 20.dp), cor = Cores.Fundo)
-            }
-            else if (estado.restanteMs != null) Spacer(Modifier.height(14.dp))
-            GradeCards(
-                estado, Modifier.weight(1f).padding(horizontal = 24.dp), aoTrocarPulseira, aoTirarDaAula, somenteVer,
-                if (!somenteVer) "Chegue perto da TV" else if (aviso != null) "Aguardando a principal" else "Perto da TV principal", aoVirar, viradoNaPrincipal, focoVisivel,
-            )
         }
         if (estado.todasNoAlvo && largada == null && !perguntar) TodasNoAlvo(estado)
         if (largada != null) Largada(largada, estado.tipo.zonaAlvo)
@@ -359,7 +364,7 @@ fun FotoComBorda(nome: String, fotoUrl: String?, tamanho: Float, borda: Float, c
 private fun ConfirmarFinalizar(passouDoHorario: Boolean, aoConfirmar: () -> Unit, aoContinuar: () -> Unit) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Cores.Fundo.copy(alpha = 0.86f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Cores.Fundo.copy(alpha = 0.92f)), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
             Titulo("Finalizar a aula?", 88f)
             Txt(if (passouDoHorario) "Já passou 10 minutos do horário previsto." else "Depois vêm os totais da turma e o pódio.", 28f, cor = Cores.TextoSuave, alinhar = TextAlign.Center)

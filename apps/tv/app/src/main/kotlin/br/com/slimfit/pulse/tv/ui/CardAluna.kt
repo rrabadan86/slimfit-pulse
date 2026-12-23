@@ -104,7 +104,7 @@ fun CardAluna(
     Box(
         modifier
             .graphicsLayer { rotationY = giro.value; cameraDistance = 14f * density }
-            .then(if (aoTocar != null) Modifier.onFocusChanged { focado = it.isFocused }.contornoFoco(focado && focoVisivel, RAIO_CARD, folga = 1.dp).clickable(interactionSource = interacao, indication = null, onClick = aoTocar) else Modifier)
+            .then(if (aoTocar != null) Modifier.onFocusChanged { focado = it.isFocused }.contornoFoco(focado && focoVisivel, RAIO_CARD, folga = 1.dp).clickable(interactionSource = interacao, indication = null, enabled = LocalComControle.current, onClick = aoTocar) else Modifier)
             .clip(RoundedCornerShape(RAIO_CARD)).background(Cores.Superficie),
     ) {
         when (visivel) {

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -41,6 +42,9 @@ val LocalFontes = staticCompositionLocalOf { FontesTv() }
 
 /** false = tudo parado no estado final: quem desligou as animações do aparelho, os testes e as capturas. */
 val LocalAnimar = staticCompositionLocalOf { true }
+
+/** false = está coberto por uma pergunta ou apresentação: nada aqui recebe o controle remoto, senão as setas andam por trás dela (D89). */
+val LocalComControle = compositionLocalOf { true }
 
 val MeioNegrito = FontWeight(600)
 val Negrito = FontWeight(700)

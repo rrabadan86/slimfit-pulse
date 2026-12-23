@@ -312,4 +312,57 @@ class TelasNovasTest : ControleRemoto() {
         aulaSemCards(somenteVer = false)
         assertEquals(listOf("finalizar", "adicionar"), feitos)
     }
+
+    // ------------------------------------------- por cima dos cards da aula
+
+    /** Aula com nove alunas, em que todo card recebe o controle. */
+    private fun aulaComCards(minutos: Long = 1): AulaAoVivo {
+        val aula = AulaAoVivo(DemoSimulacao.tipoSlimFit, DemoSimulacao.participantes, emptyMap()).apply { iniciar(0) }
+        val estado = mutableStateOf(aula.estado(minutos * 60_000))
+        mostrar {
+            TelaAulaAoVivo(
+                estado.value, "SlimFit · 18:15", {}, { feitos += "finalizar"; aula.finalizar(minutos * 60_000); estado.value = aula.estado(minutos * 60_000) }, { feitos += "proxima" },
+                aoAdicionar = { feitos += "adicionar" }, aoVirar = { if (it != null) feitos += "virou" }, aoTrocarPulseira = { feitos += "trocar" }, aoTirarDaAula = { feitos += "tirar" },
+            )
+        }
+        return aula
+    }
+
+    // Relato do Rodrigo no Chromecast: com a pergunta aberta, as setas andavam pelos cards de trás.
+    @Test
+    fun `finalizar - as setas ficam na pergunta e chegam nos dois botoes`() {
+        aulaComCards()
+        teclar(OK) // abre a pergunta, marcada em Continuar
+        teclar(BAIXO, CIMA, ESQUERDA, CIMA, BAIXO, DIREITA, DIREITA, BAIXO, CIMA, OK)
+        assertEquals(listOf("finalizar"), feitos)
+    }
+
+    @Test
+    fun `finalizar - continuar fecha a pergunta e o controle volta para a aula`() {
+        aulaComCards()
+        teclar(OK, DIREITA, ESQUERDA, OK)
+        assertEquals(emptyList<String>(), feitos)
+        teclar(ESQUERDA, OK)
+        assertEquals(listOf("adicionar"), feitos)
+    }
+
+    @Test
+    fun `finalizar - a pergunta aberta a partir de um card virado tambem prende as setas`() {
+        aulaComCards()
+        teclar(BAIXO, OK) // vira um card
+        assertEquals(listOf("virou"), feitos)
+        teclar(*IntArray(4) { CIMA }, *IntArray(3) { DIREITA }, OK)
+        teclar(BAIXO, BAIXO, DIREITA, OK)
+        assertEquals(listOf("virou", "finalizar"), feitos)
+    }
+
+    @Test
+    fun `fim da aula - as setas nao caem nos cards escondidos`() {
+        aulaComCards()
+        teclar(OK, DIREITA, OK)
+        teclar(BAIXO, ESQUERDA, BAIXO, DIREITA, CIMA, OK) // só existe Pular
+        teclar(ESQUERDA, CIMA, OK)
+        assertEquals("finalizar", feitos.first())
+        assertEquals(emptyList<String>(), feitos.filter { it in listOf("virou", "adicionar", "trocar", "tirar") })
+    }
 }

@@ -68,7 +68,7 @@ fun Tocavel(aoClicar: () -> Unit, modifier: Modifier = Modifier, raio: Dp = 28.d
     var focado by remember { mutableStateOf(false) }
     Box(
         modifier.onFocusChanged { focado = it.isFocused }.contornoFoco(focado, raio, corFoco)
-            .clickable(interactionSource = interacao, indication = null, role = Role.Button, onClick = aoClicar),
+            .clickable(interactionSource = interacao, indication = null, enabled = LocalComControle.current, role = Role.Button, onClick = aoClicar),
     ) { conteudo(focado) }
 }
 

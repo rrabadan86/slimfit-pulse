@@ -758,3 +758,7 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 - Pulseira que liga chama o foco: OK pergunta "De quem é?". O sensor próprio já sabe a dona e entra com um OK.
 - Quem está em outro botão não perde o foco quando uma pulseira liga.
 - "Oi, Fulana!" fica 3,5 s. Não aparece durante a aula nem ao trocar de pulseira.
+
+### D89. TV 0.14.1: quem está por cima fica com o controle
+- Relato no Chromecast: com "Finalizar a aula?" aberto, as setas andavam pelos cards de trás. O mesmo acontecia com o "Pular", no fim da aula.
+- Enquanto a pergunta, a largada ou a apresentação do fim cobre a aula, nada por trás recebe o controle. Ao fechar, ele volta para o botão do topo.
