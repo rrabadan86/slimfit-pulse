@@ -43,17 +43,16 @@ São três frentes: a TV da sala, o app da aluna e a gestão. O visual segue o m
 
 ### TV da sala
 
-1. **Antes da aula:** turma do horário atual selecionada sozinha, zona-alvo do tipo de aula, alunas já vinculadas com foto e número da pulseira, pulseiras livres e um único botão, Iniciar aula.
-2. **Aula ao vivo:**
+1. **Antes da aula** (D88)**:** fora do horário, o dia com as aulas. Com a vinculação aberta, a chegada: contagem, desafio do dia, um lugar por pulseira com foto e número, e Iniciar aula.
+2. **Aula ao vivo** (D83, D84, D87)**:**
    - Cada aluna fica sempre na mesma posição, por ordem de pulseira.
-   - Card inteiro na cor da zona, com "ZONA 4 · INTENSA" como texto principal.
-   - Faixa superior com foto, primeiro nome, número da pulseira, bateria e sinal (vermelhos só quando há problema).
-   - Medidor de 50% a 100% da FC máxima, com a faixa da zona-alvo marcada.
-   - Batimentos com tendência (subindo/descendo), calorias, minutos na zona-alvo e mini gráfico dos últimos minutos.
-   - Zona 5 em vermelho intenso pulsando; borda branca piscando em quem está na zona-alvo.
-   - Legenda fixa das 5 zonas no rodapé; cronômetro contando para cima; botão Finalizar aula.
+   - Batimentos como maior número do card, com o medidor em volta da foto, % da FC máxima, pontos e uma frase curta.
+   - Card inteiro na cor da zona só para quem está na zona-alvo ou acima dela.
+   - Aluna com limite de bpm: aviso quando passa dele, e nunca um pedido para subir.
+   - Calorias, minutos na zona-alvo e mini gráfico no verso do card. Bateria e sinal só quando há problema.
+   - Meta da turma no topo, "Todas no alvo", reta final nos últimos 5 min; cronômetro e botão Finalizar.
    - Layout se adapta de 1 a 9 alunas ou mais.
-3. **Fim da aula:** apresentação automática, sem controle: "Aula finalizada!" com totais da turma → "E o pódio de hoje é…" → revelação do 3º, 2º e 1º lugar com foto grande e confete → pódio final.
+3. **Fim da aula:** apresentação automática, sem controle: totais da turma → "Quem sobe hoje?" → 3º, 2º e 1º lugar com foto grande e confete → pódio final com uma conquista de cada aluna (D85).
 4. **Configurações:** tipo de receptor (Bluetooth, ANT+ ou ambos), teste de sinal, rede, espelhar aula em outra TV.
 
 ### App da aluna (web app instalável)

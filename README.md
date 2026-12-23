@@ -207,18 +207,16 @@ adb install -r apps/tv/app/build/outputs/apk/debug/app-debug.apk
 
 #### Telas
 
-- **Início** (tela normal): relógio, aulas de hoje e a aula da vez, com zona-alvo, alunas vinculadas com foto
-  e pulseira (bolinha verde = pulseira mandando sinal), pulseiras livres, aviso "Pulseira 47 ligada
-  sem aluna" e um único botão **Iniciar aula**. Se a aula já estiver em andamento (TV religada),
-  abre sozinha.
-- **Adicionar aluna** (antes ou durante a aula): escolhe a aluna e depois a pulseira; as
-  pulseiras ligadas perto da TV aparecem primeiro. Precisa de internet.
+- **O dia** (fora do horário): relógio, a próxima aula e as aulas de hoje, com uma bolinha por vaga. No topo: **Aula avulsa**, **Pulseiras** e **Configurações**.
+- **Chegada** (da abertura da vinculação até o início): contagem, desafio do dia e um lugar por pulseira. Uma pulseira que liga chama o foco: OK pergunta
+  "De quem é?", com quem costuma vir naquele horário primeiro. O sensor próprio entra com um OK. Também dá para usar **Adicionar aluna** ou um lugar livre,
+  com ou sem internet. **Iniciar aula** começa com 3, 2, 1. Aula já em andamento (TV religada) abre sozinha.
 - **Aula ao vivo**: cards em tempo real; 1 batimento a cada 5 s por aluna vai para o banco;
   sem internet a aula continua e os dados ficam guardados na TV até voltar. **Finalizar aula**
   grava pontos, calorias e minutos por zona; **Próxima aula** volta para a aula da vez.
 - **Resultado**: depois do pódio (e ao tocar numa aula feita em "Aulas de hoje"), um card por aluna com pontos, calorias e
   minutos em cada zona. **Pontos** é a posição oficial, a mesma do app; **Calorias** só muda a ordem na TV.
-- **Menu à esquerda** (seta para a esquerda no controle): Início, Pulseiras e Configurações.
+- **Limite de bpm** (gestão, no cadastro da aluna): acima dele, o card avisa "Baixe para 135". Só a equipe vê o cadastro do limite.
 - **Pulseiras**: todos os números com batimento, sinal, bateria e quem está usando. Pulseira ligada que ainda não tem número aparece
   sozinha como **Nova**: OK nela e escolha o número. Num número que já tem sensor, OK leva a **Trocar número** e **Desvincular sensor**.
   Pede "Dispositivos próximos" (Android 12+) ou Localização (Android ≤ 11). Feche outros apps conectados à pulseira

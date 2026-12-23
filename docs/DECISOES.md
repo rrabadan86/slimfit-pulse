@@ -94,6 +94,7 @@ A tela é desenhada numa prancheta de 1280×720 dp (as medidas do mockup) e a
 densidade é ajustada para ocupar a TV inteira em qualquer resolução.
 
 ### D16. Fontes do mockup ainda não embutidas
+**Resolvida na D87.**
 O mockup usa Inter e Space Grotesk; por ora a TV usa a fonte padrão do sistema.
 Embutir as fontes (licença OFL) fica para a próxima iteração visual.
 
@@ -723,3 +724,37 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 - A aula na tela fica na cópia, mesmo encerrada pela gestão.
 - Se faltou luz no meio e a TV só voltou mais de uma hora depois do fim, ela envia o que tinha contado. Um fim atrasado não troca um resultado mais completo.
 - Memória cheia: a próxima gravação refaz o arquivo da fila inteiro.
+
+### D83. Limite de batimentos por aluna
+- Admin ou professora preenche na gestão (80 a 220). Fica em tabela própria, `limites_bpm`: a aluna lê o próprio cadastro pela API, e este dado é só da equipe.
+- O motivo nunca é gravado nem aparece na TV. A exclusão dos dados leva o limite.
+- Aviso "Baixe para 135" depois de 5 s acima; some após 10 s de volta. Nada cobre este aviso.
+- A TV nunca pede para ela subir: dentro do limite, o card diz "No seu ritmo". Mudar o limite na gestão vale no meio da aula.
+
+### D84. Desafio do dia, meta da turma, "Todas no alvo" e reta final
+- Desafio: 40% da duração na zona-alvo (20 min em 50).
+- Meta: soma da média recente de cada aluna (últimas 10 aulas do mesmo tipo) + 5%. Aluna nova conta com a média das colegas. Ninguém tem histórico: sem barra.
+- "Todas no alvo": todas juntas por 10 s, no máximo uma vez a cada 10 min, 4 s na tela.
+- Reta final: últimos 5 min, contados do início real.
+
+### D85. Conquistas no fim da aula
+- Uma por aluna fora do pódio, só com dados reais (recorde, melhor do mês, semanas seguidas, minutos no alvo).
+- Com até três alunas, todas no pódio, a lista dá lugar aos totais da turma.
+
+### D86. Quem costuma vir
+- Em "De quem é?", vem primeiro quem mais fez aula naquele horário nas últimas 4 semanas. Turma nova: ordem alfabética. Vai na cópia, então vale sem internet.
+
+### D87. Visual novo da TV
+- **Muda a D17** no desenho do card: o bpm é o maior número, e só quem está no alvo, acima dele ou do limite acende o card inteiro. Calorias, minutos no
+  alvo e o mini gráfico foram para o verso. Pontos, zonas e posições fixas não mudaram.
+- Fonte Archivo (licença OFL, em `assets/licencas`), dentro do APK. A TV ignora o tamanho de letra do aparelho: as medidas são da prancheta.
+- As animações só movem, giram ou mudam a opacidade do que já está desenhado. Com as animações desligadas nas opções do Android, a TV fica parada.
+- O contorno do controle some depois de 8 s na aula. A primeira tecla só o mostra de novo.
+- O espelho usa as mesmas telas: as duas TVs precisam da mesma versão.
+
+### D88. O dia, a chegada e a vinculação pela pulseira
+- **Muda a D63**: sai o menu lateral. Três botões no topo: Aula avulsa, Pulseiras e Configurações.
+- Fora do horário, a TV mostra o dia. Quando a vinculação abre, a chegada, com um lugar por pulseira. Dá para trocar entre as duas.
+- Pulseira que liga chama o foco: OK pergunta "De quem é?". O sensor próprio já sabe a dona e entra com um OK.
+- Quem está em outro botão não perde o foco quando uma pulseira liga.
+- "Oi, Fulana!" fica 3,5 s. Não aparece durante a aula nem ao trocar de pulseira.
