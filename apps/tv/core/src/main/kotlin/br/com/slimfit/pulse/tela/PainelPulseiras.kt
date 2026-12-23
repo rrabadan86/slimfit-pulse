@@ -23,6 +23,8 @@ data class CartaoPulseira(
     /** Nome que o sensor anuncia, ex.: "HW9". */
     val nomeSensor: String? = null,
     val ultimoSinalMs: Long? = null,
+    /** Sensor próprio (D66): nome da dona. */
+    val dona: String? = null,
 ) {
     enum class Situacao { LIGADA, SEM_CONTATO, CONECTANDO, DESLIGADA, SEM_SENSOR, MANUTENCAO }
 
@@ -58,6 +60,7 @@ object PainelPulseiras {
                 },
                 bpm = d?.let(::bpmDe), rssiDbm = d?.rssiDbm, bateria = d?.bateriaPct ?: p.bateria,
                 uso = usos[p.numero], nomeSensor = d?.nome, ultimoSinalMs = d?.ultimoSinalMs ?: p.ultimoSinalMs,
+                dona = p.donaId?.let { p.donaNome?.substringBefore(' ') ?: "aluna" },
             )
         }
         val conhecidos = cadastradas.mapNotNull { it.bleId?.uppercase() }.toSet()

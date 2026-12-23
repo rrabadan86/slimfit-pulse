@@ -180,10 +180,10 @@ private fun corDoBpm(c: CartaoPulseira): Color {
 }
 
 private fun textoSituacao(c: CartaoPulseira): Pair<String, Color> = when (c.situacao) {
-    Situacao.SEM_CONTATO -> (c.uso?.nome ?: "livre") to if (c.uso != null) Cores.Texto else Cores.Ok
+    Situacao.SEM_CONTATO -> (c.uso?.nome ?: c.dona?.let { "de $it" } ?: "livre") to if (c.uso != null) Cores.Texto else Cores.Ok
     Situacao.CONECTANDO -> "conectando…" to Cores.TextoSuave
-    Situacao.LIGADA -> (c.uso?.nome ?: "livre") to if (c.uso != null) Cores.Texto else Cores.Ok
-    Situacao.DESLIGADA -> (c.uso?.nome ?: "desligada") to if (c.uso != null) Cores.Texto else Cores.TextoSuave
+    Situacao.LIGADA -> (c.uso?.nome ?: c.dona?.let { "de $it" } ?: "livre") to if (c.uso != null) Cores.Texto else Cores.Ok
+    Situacao.DESLIGADA -> (c.uso?.nome ?: c.dona?.let { "de $it" } ?: "desligada") to if (c.uso != null) Cores.Texto else Cores.TextoSuave
     Situacao.SEM_SENSOR -> "sem sensor" to Cores.Alerta
     Situacao.MANUTENCAO -> "manutenção" to Cores.TextoSuave
 }
@@ -265,7 +265,7 @@ private fun Detalhe(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(c.numero?.toString() ?: "Nova", color = if (c.nova) Cores.Alerta else Cores.Texto, fontSize = if (c.nova) 40.sp else 56.sp, fontWeight = FontWeight.ExtraBold)
-            c.uso?.let { Text(it.nome, color = Cores.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            (c.uso?.nome ?: c.dona)?.let { Text(it, color = Cores.Texto, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         if (c.bpm != null) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -287,6 +287,7 @@ private fun Detalhe(
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            c.dona?.let { Linha("Sensor próprio: só $it usa este número") }
             if (c.situacao == Situacao.SEM_SENSOR) {
                 Linha("Coloque a pulseira no braço. Ela aparece aqui como Nova: escolha-a e dê o número ${c.numero}.")
             } else {
@@ -299,12 +300,13 @@ private fun Detalhe(
         Spacer(Modifier.weight(1f))
         val sensor = c.sensor
         if (sensor != null && aoDarNumero != null) {
-            BotaoTv(if (c.nova) "Dar um número" else "Trocar número", { aoDarNumero(sensor) }, volta.fillMaxWidth().focusRequester(foco), destaque = c.nova)
+            // O número do sensor próprio é da aluna, não muda.
+            if (c.dona == null) BotaoTv(if (c.nova) "Dar um número" else "Trocar número", { aoDarNumero(sensor) }, volta.fillMaxWidth().focusRequester(foco), destaque = c.nova)
             if (!c.nova && aoDesvincular != null) {
                 BotaoTv(
                     if (confirmar) "Confirmar: desvincular" else "Desvincular sensor",
                     { if (confirmar) { confirmar = false; runCatching { focoCartao.requestFocus() }; aoDesvincular(sensor) } else confirmar = true },
-                    volta.fillMaxWidth().onFocusChanged { if (!it.hasFocus) confirmar = false },
+                    volta.fillMaxWidth().then(if (c.dona != null) Modifier.focusRequester(foco) else Modifier).onFocusChanged { if (!it.hasFocus) confirmar = false },
                 )
             }
         }

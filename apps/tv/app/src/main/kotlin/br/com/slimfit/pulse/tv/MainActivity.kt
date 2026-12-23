@@ -170,11 +170,19 @@ class MainActivity : ComponentActivity() {
                 val opcoes = remember(agora) { vm.opcoesVincularBle(tela.sensor) }
                 TelaEscolherPulseira(
                     titulo = "Vincular sensor à pulseira nº…",
-                    dica = "Sensor ${tela.sensor.endereco}. Escolha o número escrito na pulseira. Se outra pulseira tinha este sensor, ela fica sem ID.",
+                    dica = "Sensor ${tela.sensor.endereco}. Escolha o número da etiqueta. Se o sensor não é do studio, use “É de uma aluna”.",
                     opcoes = opcoes,
                     mensagem = mensagem,
                     aoEscolher = { vm.vincularBle(tela.sensor, it) },
                     aoVoltar = vm::voltar,
+                    aoSerDeAluna = { vm.abrirDonaDoSensor(tela.sensor) },
+                )
+            }
+            is Tela.DonaDoSensor -> {
+                val alunas by vm.alunas.collectAsStateWithLifecycle()
+                TelaEscolherAluna(
+                    alunas, mensagem, aoEscolher = { vm.darSensor(tela.sensor, it) }, aoVoltar = vm::voltar,
+                    titulo = "De quem é este sensor?", vazio = "Carregando as alunas…",
                 )
             }
             is Tela.OpcoesAluna -> {
@@ -234,7 +242,7 @@ class MainActivity : ComponentActivity() {
             is Tela.EscolherPulseira -> {
                 var agora by remember { mutableLongStateOf(0L) }
                 LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
-                val opcoes = remember(agora) { vm.opcoesPulseira() }
+                val opcoes = remember(agora) { vm.opcoesPulseira(tela.aluna.id) }
                 TelaEscolherPulseira(
                     titulo = "Pulseira para ${tela.aluna.nome.substringBefore(' ')}",
                     dica = "A pulseira ligada mais perto da TV aparece primeiro. Coloque a pulseira na aluna e escolha o número.",

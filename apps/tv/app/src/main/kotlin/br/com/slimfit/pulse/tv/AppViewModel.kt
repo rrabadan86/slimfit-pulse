@@ -44,6 +44,8 @@ import br.com.slimfit.pulse.tela.PainelPulseiras
 import br.com.slimfit.pulse.tela.UsoPulseira
 import br.com.slimfit.pulse.tv.ui.AlunaPreAula
 import br.com.slimfit.pulse.tv.ui.AulaDoDia
+import br.com.slimfit.pulse.nuvem.AlunaNuvem
+import br.com.slimfit.pulse.receiver.ConexoesBle
 import br.com.slimfit.pulse.nuvem.AulaResumo
 import br.com.slimfit.pulse.nuvem.Atualizador
 import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
@@ -82,6 +84,8 @@ sealed interface Tela {
     data object Pulseiras : Tela
     /** "Vincular à pulseira nº…": grava o ID Bluetooth de [sensor] numa pulseira (D26). */
     data class VincularBle(val sensor: IdSensor.Ble) : Tela
+    /** "É de uma aluna": escolher a dona de [sensor] (D66). */
+    data class DonaDoSensor(val sensor: IdSensor.Ble) : Tela
     data object EscolherAluna : Tela
     data class EscolherPulseira(val aluna: OpcaoAluna) : Tela
     /** Aluna já vinculada: trocar a pulseira ou tirar da aula. */
@@ -416,7 +420,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             launch { while (isActive) { atualizarAula(); delay(20_000) } }
             launch { while (isActive) { atualizarDia(); delay(60_000) } }
             launch { while (isActive) { enviarFila(); delay(10_000) } }
-            launch { delay(5_000); while (isActive) { enviarSinal(); delay(30_000) } }
+            launch { delay(5_000); while (isActive) { enviarSinal(); esperarSensorNovo(30_000) } }
             launch { delay(30_000); while (isActive) { verificarAtualizacao(); delay(60 * 60_000L) } }
             if (_espelho.value) {
                 launch { while (isActive) { lerEspelho(); delay(if (_aulaEspelhada.value != null) 2_000 else 5_000) } }
@@ -602,7 +606,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun nomeNaFaixa(a: AulaResumo) = if (a.avulsa) "${a.tipoNome} avulsa" else a.tipoNome
 
     /** Avulsa não tem vagas da grade: o limite são as pulseiras ativas. */
-    private fun vagasDe(avulsa: Boolean, vagas: Int) = if (avulsa) _pulseiras.value.count { it.ativa }.coerceAtLeast(1) else vagas
+    private fun vagasDe(avulsa: Boolean, vagas: Int) = if (avulsa) _pulseiras.value.count { it.ativa && it.donaId == null }.coerceAtLeast(1) else vagas
 
     // ============================================== retomar / recomeçar (D30)
 
@@ -704,8 +708,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val receptor = config.receptorId ?: return
         val lista = ble.dispositivos.value
             .filter { it.sensor is IdSensor.Ble && agora() - it.ultimoSinalMs < 60_000 }
-            .map { SinalPulseira((it.sensor as IdSensor.Ble).endereco, it.bateriaPct) }
-        naNuvem { it.sinal(receptor, versao, lista) }
+            .map { d ->
+                val nova = numeroDe(d.sensor) == null
+                SinalPulseira((d.sensor as IdSensor.Ble).endereco, d.bateriaPct, if (nova) d.nome ?: "Sensor sem nome" else null, if (nova) d.rssiDbm else null)
+            }
+        naNuvem { it.sinal(receptor, versao, lista) } ?: return
+        val novos = lista.filter { it.nome != null }.map { it.bleId }.toSet()
+        sensoresAvisados = novos
+        // A aluna pode ter acabado de cadastrar um deles pelo celular.
+        if (novos.isNotEmpty()) atualizarPulseiras()
+    }
+
+    /** Sensores sem número já mandados no último sinal. */
+    private var sensoresAvisados = emptySet<String>()
+
+    /** Espera [ms], ou menos se aparecer um sensor sem número: a aluna está olhando a lista no celular (D66). */
+    private suspend fun esperarSensorNovo(ms: Long) {
+        val fim = relogioMs() + ms
+        delay(5_000)
+        while (relogioMs() < fim) {
+            val t = agora()
+            val apareceu = ble.dispositivos.value.any { d ->
+                val id = (d.sensor as? IdSensor.Ble)?.endereco
+                id != null && t - d.ultimoSinalMs < 10_000 && id !in sensoresAvisados && numeroDe(d.sensor) == null
+            }
+            if (apareceu) return
+            delay(1_000)
+        }
+    }
+
+    /** As conexões Bluetooth são poucas: quem está na aula passa na frente (D66). */
+    private fun prioridadeBle(endereco: String): Int {
+        val id = endereco.uppercase()
+        val aula = _dados.value?.takeIf { it.status != StatusAula.FINALIZADA && it.id !in encerradas }
+        return when {
+            aula?.participantes?.any { it.bleId?.uppercase() == id } == true -> ConexoesBle.NA_AULA
+            _pulseiras.value.any { it.bleId?.uppercase() == id } -> ConexoesBle.CADASTRADO
+            else -> ConexoesBle.DESCONHECIDO
+        }
     }
 
     private suspend fun assinarFotos(caminhos: List<String>) {
@@ -773,7 +813,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> "${quandoComeca(d.inicioPrevistoMs)} · vinculação abre às ${vez.abreEmMs?.let(::hhmm) ?: "—"}"
         }
         val semAluna = pulseiras.filter { p ->
-            p.bleId != null && p.numero !in naAula && ligadas.containsKey(chaveBle(p.bleId!!))
+            p.bleId != null && p.donaId == null && p.numero !in naAula && ligadas.containsKey(chaveBle(p.bleId!!))
         }.map { it.numero }
         _preAula.value = PreAulaUi(
             data = hojeTexto(), hora = hhmm(agora()), online = online, aEnviar = fila.leiturasPendentes, dia = montarDia(vez),
@@ -791,7 +831,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             },
             vagas = vagasDe(d.avulsa, d.vagas),
-            pulseirasLivres = pulseiras.filter { it.ativa && it.numero !in naAula }.map { it.numero },
+            pulseirasLivres = pulseiras.filter { it.ativa && it.donaId == null && it.numero !in naAula }.map { it.numero },
             semAluna = semAluna,
             podeAvulsa = podeCriarAvulsa(encerrada || vez.estado == EstadoVez.FECHADA),
             podeIniciar = !_espelho.value && !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
@@ -906,15 +946,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _mensagem.value = null
         _alunas.value = emptyList()
         _tela.value = Tela.EscolherAluna
+        val ja = d.participantes.map { it.usuarioId }.toSet()
+        carregarAlunas("Sem internet: não dá para adicionar aluna agora.") { it.id !in ja }
+    }
+
+    private fun carregarAlunas(semInternet: String, filtro: (AlunaNuvem) -> Boolean) {
         viewModelScope.launch {
             val lista = naNuvem { it.alunasAtivas() }
             if (lista == null) {
-                _mensagem.value = if (!online) "Sem internet: não dá para adicionar aluna agora." else "Não foi possível carregar as alunas."
+                _mensagem.value = if (!online) semInternet else "Não foi possível carregar as alunas."
                 return@launch
             }
             assinarFotos(lista.mapNotNull { it.fotoCaminho })
-            val ja = d.participantes.map { it.usuarioId }.toSet()
-            _alunas.value = lista.filter { it.id !in ja }.map { OpcaoAluna(it.id, it.nome, urlDe(it.fotoCaminho)) }
+            _alunas.value = lista.filter(filtro).map { OpcaoAluna(it.id, it.nome, urlDe(it.fotoCaminho)) }
         }
     }
 
@@ -924,16 +968,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { atualizarPulseiras() }
     }
 
-    /** Pulseiras livres, as ligadas perto da TV primeiro (a de sinal mais forte no topo). */
-    fun opcoesPulseira(): List<OpcaoPulseira> {
+    /** O sensor próprio dela, se tiver, e as pulseiras livres do studio: as ligadas perto da TV primeiro (a de sinal mais forte no topo). */
+    fun opcoesPulseira(alunaId: String): List<OpcaoPulseira> {
         val d = _dados.value
         val ocupadas = d?.participantes?.map { it.pulseiraId }?.toSet() ?: emptySet()
         val ligadas = ligadasAgora()
-        return _pulseiras.value.filter { it.ativa && it.id !in ocupadas }.map { p ->
+        return _pulseiras.value.filter { it.ativa && it.id !in ocupadas && (it.donaId == null || it.donaId == alunaId) }.map { p ->
             val disp = p.bleId?.let { ligadas[chaveBle(it)] }
             Triple(p, disp != null, disp?.rssiDbm ?: Int.MIN_VALUE)
-        }.sortedWith(compareByDescending<Triple<PulseiraNuvem, Boolean, Int>> { it.second }.thenByDescending { it.third }.thenBy { it.first.numero })
-            .map { (p, ligada, _) -> OpcaoPulseira(p.id, p.numero, ligada, semId = p.bleId == null) }
+        }.sortedWith(compareByDescending<Triple<PulseiraNuvem, Boolean, Int>> { it.first.donaId != null }.thenByDescending { it.second }.thenByDescending { it.third }.thenBy { it.first.numero })
+            .map { (p, ligada, _) -> OpcaoPulseira(p.id, p.numero, ligada, semId = p.bleId == null, propria = p.donaId != null) }
     }
 
     fun escolherPulseira(aluna: OpcaoAluna, p: OpcaoPulseira) {
@@ -1069,7 +1113,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun opcoesVincularBle(sensor: IdSensor.Ble): List<OpcaoPulseira> =
-        _pulseiras.value.map { p ->
+        _pulseiras.value.filter { it.donaId == null }.map { p ->
             OpcaoPulseira(p.id, p.numero, ligada = p.bleId?.uppercase() == sensor.endereco.uppercase(), semId = p.bleId == null, idAtual = p.bleId)
         }
 
@@ -1091,6 +1135,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun abrirDonaDoSensor(sensor: IdSensor.Ble) {
+        _mensagem.value = null
+        _alunas.value = emptyList()
+        _tela.value = Tela.DonaDoSensor(sensor)
+        carregarAlunas("Sem internet: não dá para cadastrar o sensor agora.") { true }
+    }
+
+    /** O sensor passa a ser da aluna, com o número dela (D66). */
+    fun darSensor(sensor: IdSensor.Ble, a: OpcaoAluna) {
+        val r = repo ?: return
+        if (_ocupado.value) return
+        _ocupado.value = true
+        val nome = ble.dispositivos.value.firstOrNull { it.sensor == sensor }?.nome
+        viewModelScope.launch {
+            try {
+                val numero = r.darSensor(a.id, sensor.endereco, nome)
+                online = true
+                atualizarPulseiras()
+                _cartaoPulseira.value = numero?.let { "n:$it" }
+                _tela.value = Tela.Pulseiras
+                _mensagem.value = "Pronto: este sensor é de ${a.nome.substringBefore(' ')}, número $numero."
+            } catch (e: Exception) {
+                if (e is SemConexao) online = false
+                _mensagem.value = mensagemDe(e)
+            } finally {
+                _ocupado.value = false
+            }
+        }
+    }
+
     /** Tira o ID Bluetooth do número (D62): a pulseira volta a "sem ID" e o sensor pode ir para outro. */
     fun desvincularBle(sensor: IdSensor) {
         val r = repo ?: return
@@ -1105,7 +1179,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 r.gravarBleId(p.id, null)
                 atualizarPulseiras()
-                _mensagem.value = "Pronto: a pulseira ${p.numero} está sem sensor. O sensor aparece em Novas."
+                _mensagem.value = if (p.donaId != null) "Pronto: o sensor ${p.numero} não é mais de ${p.donaNome?.substringBefore(' ')}. Ele aparece em Novas."
+                    else "Pronto: a pulseira ${p.numero} está sem sensor. O sensor aparece em Novas."
             } catch (e: Exception) {
                 _mensagem.value = mensagemDe(e)
             }
@@ -1162,6 +1237,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Tela.Pulseiras -> { _mensagem.value = null; _tela.value = inicio() }
             Tela.Configuracao -> if (pronta()) _tela.value = Tela.PreAula
             is Tela.VincularBle -> { _mensagem.value = null; _tela.value = Tela.Pulseiras }
+            is Tela.DonaDoSensor -> { _mensagem.value = null; _tela.value = Tela.VincularBle(t.sensor) }
             Tela.EscolherAluna -> voltarDaEscolha()
             is Tela.EscolherPulseira -> {
                 _mensagem.value = null
@@ -1198,6 +1274,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // Fica no fim da classe de propósito: o laço da tela roda já na criação, e todas as
     // propriedades acima (formatos de hora e data, mapas) precisam estar prontas antes.
     init {
+        ble.prioridade = ::prioridadeBle
         ligarBuscaBle()
         _tela.value = inicio()
         viewModelScope.launch {

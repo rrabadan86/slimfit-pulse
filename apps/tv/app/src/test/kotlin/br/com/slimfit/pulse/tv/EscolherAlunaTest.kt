@@ -45,6 +45,19 @@ class EscolherAlunaTest : ControleRemoto() {
     }
 
     @Test
+    fun `sensor novo - de cima se chega em E de uma aluna`() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        var deAluna = 0
+        tela = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        val opcoes = (40..52).map { OpcaoPulseira("$it", it, ligada = false, semId = true) }
+        tela.setContent { TelaEscolherPulseira("Vincular", "", opcoes, null, {}, {}, aoSerDeAluna = { deAluna++ }) }
+        esperar()
+        teclar(*IntArray(5) { DIREITA }, CIMA)
+        teclar(ESQUERDA, OK)
+        assertEquals(1, deAluna)
+    }
+
+    @Test
     fun `muitas alunas - digita a letra e vai ate o nome`() {
         abrir(('A'..'T').map { "${it}na Souza" })
         // Começa no A; desce para G e M, que tem a Mna; OK digita.

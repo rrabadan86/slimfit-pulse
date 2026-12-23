@@ -39,6 +39,9 @@ data class PulseiraNuvem(
     val ativa: Boolean,
     val bateria: Int?,
     val ultimoSinalMs: Long? = null,
+    /** Sensor próprio (D66): só a dona usa. */
+    val donaId: String? = null,
+    val donaNome: String? = null,
 )
 
 data class ParticipanteNuvem(
@@ -91,7 +94,8 @@ data class ResultadoAluna(
 )
 
 /** Bateria de uma pulseira ouvida pela TV, para o sinal de vida. */
-data class SinalPulseira(val bleId: String, val bateria: Int?)
+/** [nome] só nos sensores sem cadastro: é a lista que a aluna vê em "Meu sensor" (D66). */
+data class SinalPulseira(val bleId: String, val bateria: Int?, val nome: String? = null, val rssi: Int? = null)
 
 /** Aula do dia para a faixa lateral da TV. */
 data class AulaResumo(
@@ -211,7 +215,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
         }
 
     suspend fun pulseiras(): List<PulseiraNuvem> =
-        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria,ultimo_sinal&arquivada_em=is.null&order=numero").map {
+        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria,ultimo_sinal,dona_id,dona:usuarios!pulseiras_dona_id_fkey(nome)&arquivada_em=is.null&or=(dona_id.is.null,ble_id.not.is.null)&order=numero").map {
             val o = it.obj
             PulseiraNuvem(
                 id = o.texto("id")!!,
@@ -221,6 +225,8 @@ class RepositorioTv(private val c: ClienteSupabase) {
                 ativa = o.texto("status") == "ativa",
                 bateria = o.inteiro("bateria"),
                 ultimoSinalMs = o.instante("ultimo_sinal"),
+                donaId = o.texto("dona_id"),
+                donaNome = o.objeto("dona")?.texto("nome"),
             )
         }
 
@@ -241,10 +247,16 @@ class RepositorioTv(private val c: ClienteSupabase) {
         })
     }
 
+    /** Cadastra o sensor como próprio da aluna; devolve o número dela (D66). */
+    suspend fun darSensor(usuarioId: String, bleId: String, nome: String?): Int? =
+        (c.rpc("equipe_dar_sensor", buildJsonObject {
+            put("p_usuario", usuarioId); put("p_ble_id", bleId.uppercase()); nome?.let { put("p_nome", it) }
+        }) as? JsonPrimitive)?.content?.toIntOrNull()
+
     suspend fun sinal(receptorId: String, versao: String, pulseiras: List<SinalPulseira>): Int {
         val lista = buildJsonArray {
             pulseiras.forEach { p ->
-                add(buildJsonObject { put("ble_id", p.bleId.uppercase()); p.bateria?.let { put("bateria", it) } })
+                add(buildJsonObject { put("ble_id", p.bleId.uppercase()); p.bateria?.let { put("bateria", it) }; p.nome?.let { put("nome", it) }; p.rssi?.let { put("rssi", it) } })
             }
         }
         val r = c.rpc("tv_sinal", buildJsonObject {

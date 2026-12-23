@@ -294,6 +294,16 @@ fun main(args: Array<String>) {
         }
         pulseirasTv("31-pulseiras", "n:42", EstadoReceptor.Ativo(6))
         pulseirasTv("31b-pulseiras-nova", "ble:${mac(90)}", EstadoReceptor.Ativo(6), total = 4, msg = "Pronto: a pulseira 44 está sem sensor. Ele aparece agora em Novas.")
+        salvarTela("31f-pulseiras-sensor-proprio") {
+            val com = cadastro.take(6) + br.com.slimfit.pulse.nuvem.PulseiraNuvem("104", 104, "Polar H10", mac(104), true, 88, 50_000L, "u", "Fernanda Alves")
+            br.com.slimfit.pulse.tv.ui.TelaPulseiras(EstadoReceptor.Ativo(6), br.com.slimfit.pulse.tela.PainelPulseiras.montar(com, ligadas + d(104, 132, -58, 88), usos, agora), agora, null, {}, {}, {}, {}, "n:104", {})
+        }
+        salvarTela("31g-dar-numero") {
+            TelaEscolherPulseira("Vincular sensor à pulseira nº…", "Sensor ${mac(90)}. Escolha o número da etiqueta. Se o sensor não é do studio, use “É de uma aluna”.", (40..52).map { OpcaoPulseira("$it", it, false, it > 47, if (it > 47) null else mac(it)) }, null, {}, {}, aoSerDeAluna = {})
+        }
+        salvarTela("31h-pulseira-para-dona") {
+            TelaEscolherPulseira("Pulseira para Fernanda", "A pulseira ligada mais perto da TV aparece primeiro.", listOf(OpcaoPulseira("104", 104, true, false, propria = true)) + (45..52).map { OpcaoPulseira("$it", it, it < 47, it == 48) }, null, {}, {})
+        }
         pulseirasTv("31c-pulseiras-sem-bluetooth", "n:48", EstadoReceptor.Indisponivel("O Bluetooth está desligado."), vistas = emptyList())
         pulseirasTv("31d-pulseiras-sem-banco", null, EstadoReceptor.Ativo(1), total = 0, vistas = ligadas.take(1), comBanco = false)
         pulseirasTv("31e-pulseiras-vazia", null, EstadoReceptor.Procurando, total = 0, vistas = emptyList())

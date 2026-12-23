@@ -1,0 +1,25 @@
+package br.com.slimfit.pulse.receiver
+
+/**
+ * Quem fica com as conexões Bluetooth, que são poucas (D66): primeiro quem está na aula, depois os
+ * sensores cadastrados, por último os desconhecidos (o relógio de alguém que passa na porta).
+ */
+object ConexoesBle {
+    const val DESCONHECIDO = 0
+    const val CADASTRADO = 1
+    const val NA_AULA = 2
+
+    sealed interface Decisao {
+        data object Conectar : Decisao
+        /** Fecha [sai] para dar lugar. */
+        data class Trocar(val sai: String) : Decisao
+        data object Esperar : Decisao
+    }
+
+    /** Só tira quem tem prioridade menor: entre iguais fica quem já está, para não ficar trocando. */
+    fun decidir(conectados: Collection<String>, novo: String, max: Int, prioridade: (String) -> Int): Decisao {
+        if (conectados.size < max) return Decisao.Conectar
+        val sai = conectados.minByOrNull(prioridade) ?: return Decisao.Esperar
+        return if (prioridade(sai) < prioridade(novo)) Decisao.Trocar(sai) else Decisao.Esperar
+    }
+}

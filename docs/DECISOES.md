@@ -591,3 +591,16 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - Uma aluna: card único grande. Duas ou três: lado a lado, em pé, com foto grande. Quatro ou mais: filas com menos alunas em cima
   (5 = 2 + 3, 10 = 3 + 3 + 4), então não sobra buraco e as primeiras colocadas nunca ficam menores que as outras.
 - O desenho do card (em pé, com cabeçalho ou deitado) sai da forma do espaço, não do número de alunas. Vale também na espelho e nas aulas já feitas.
+
+### D66. Sensor próprio da aluna
+- Pedido do Rodrigo: algumas alunas já têm cinta ou braçadeira. O sensor é uma pulseira com dona (`pulseiras.dona_id`), de número fixo, o menor
+  livre de 100 a 999. Só ela usa (gatilho no banco) e as outras alunas não veem. Sai junto quando os dados dela são apagados.
+- **Cadastro uma vez, no celular:** Perfil → Meu sensor, no studio, com a TV ligada. Quem ouve é a TV: o navegador do iPhone não tem Bluetooth e o
+  Android esconde o ID. A TV manda os sensores sem cadastro no sinal de vida (`sensores_vistos`, fechada, some em minutos) e a aluna escolhe.
+- Se ela não conseguir, a professora faz pela TV: Pulseiras → Nova → Dar um número → É de uma aluna.
+- Escolher o sensor errado é possível: a lista só tem o nome e, nos repetidos, o fim do ID. A tela avisa, e dá para trocar ou tirar.
+- Na aula, "Meu sensor" vem antes das pulseiras do studio, que continuam disponíveis para o dia em que ela esquecer o dela.
+- **Prioridade nas conexões da TV** (`ConexoesBle`): são 9, e antes valia a ordem de chegada. Agora aluna da aula > cadastrado > desconhecido;
+  cheio, só sai quem tem prioridade menor. O limite continua 9 até testar mais na TV box.
+- Sensor que troca de endereço Bluetooth sozinho precisa ser escolhido de novo. Só Bluetooth: ANT+ não está implementado.
+- As vagas da aula avulsa contam só as pulseiras do studio. TV 0.12.0, migração `20261221000028`.

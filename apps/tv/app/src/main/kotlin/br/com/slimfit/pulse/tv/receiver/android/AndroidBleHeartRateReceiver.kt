@@ -21,6 +21,7 @@ import android.os.ParcelUuid
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import br.com.slimfit.pulse.receiver.BleHeartRateReceiver
+import br.com.slimfit.pulse.receiver.ConexoesBle
 import br.com.slimfit.pulse.receiver.DescobertaBle
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
@@ -70,6 +71,9 @@ class AndroidBleHeartRateReceiver(
     private val relogio: () -> Long = System::currentTimeMillis,
 ) : HeartRateReceiver {
     private val ctx = context.applicationContext
+
+    /** Nível de cada endereço em [ConexoesBle]; quem está na aula tira lugar dos outros quando enche. */
+    @Volatile var prioridade: (String) -> Int = { ConexoesBle.DESCONHECIDO }
 
     override val tipo = TipoReceptor.BLE
     override val nome = "Bluetooth (0x180D)"
@@ -292,8 +296,12 @@ class AndroidBleHeartRateReceiver(
         fun conectar(device: BluetoothDevice, info: Info) {
             val agora = relogio()
             if (info.ignorar || gatts.containsKey(info.endereco)) return
-            if (gatts.size >= maxConexoes) return
             if (agora - info.ultimaTentativaMs < INTERVALO_RECONEXAO_MS) return
+            when (val d = ConexoesBle.decidir(gatts.keys, info.endereco, maxConexoes, prioridade)) {
+                ConexoesBle.Decisao.Conectar -> Unit
+                is ConexoesBle.Decisao.Trocar -> fechar(d.sai)
+                ConexoesBle.Decisao.Esperar -> return
+            }
             info.ultimaTentativaMs = agora
             val gatt = device.connectGatt(ctx, false, callbackGatt, BluetoothDevice.TRANSPORT_LE) ?: return
             gatts[info.endereco] = gatt

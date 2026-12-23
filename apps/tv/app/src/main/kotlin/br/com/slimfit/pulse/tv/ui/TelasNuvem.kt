@@ -124,6 +124,8 @@ data class OpcaoPulseira(
     val semId: Boolean,
     /** Para o vínculo de ID: o ID Bluetooth que ela já tem. */
     val idAtual: String? = null,
+    /** É o sensor da própria aluna (D66). */
+    val propria: Boolean = false,
 )
 
 // ----------------------------------------------------------------------- telas
@@ -351,6 +353,8 @@ fun TelaEscolherAluna(
     aoEscolher: (OpcaoAluna) -> Unit,
     aoVoltar: () -> Unit,
     buscaInicial: String = "",
+    titulo: String = "Adicionar aluna · quem é?",
+    vazio: String = "Todas as alunas ativas já estão nesta aula.",
 ) {
     var texto by rememberSaveable { mutableStateOf(buscaInicial) }
     val lista = remember(alunas, texto) { BuscaNome.filtrar(alunas, texto) { it.nome } }
@@ -359,11 +363,11 @@ fun TelaEscolherAluna(
     val noTeclado = alunas.size > POUCAS_ALUNAS
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Topo("Adicionar aluna · quem é?", aoVoltar)
+            Topo(titulo, aoVoltar)
             if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
             if (alunas.isEmpty()) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("Todas as alunas ativas já estão nesta aula.", color = Cores.TextoSuave, fontSize = 20.sp)
+                    Text(vazio, color = Cores.TextoSuave, fontSize = 20.sp)
                 }
             } else {
                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -450,11 +454,13 @@ fun TelaEscolherPulseira(
     mensagem: String?,
     aoEscolher: (OpcaoPulseira) -> Unit,
     aoVoltar: () -> Unit,
+    /** "É de uma aluna": o sensor não é do studio (D66). */
+    aoSerDeAluna: (() -> Unit)? = null,
 ) {
     val foco = remember { PrimeiroFoco() }
     PranchetaTv {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Topo(titulo, aoVoltar)
+            Topo(titulo, aoVoltar) { if (aoSerDeAluna != null) BotaoTv("É de uma aluna", aoSerDeAluna) }
             Text(dica, color = Cores.TextoSuave, fontSize = 17.sp)
             if (mensagem != null) FaixaMensagem(mensagem, Cores.Problema)
             if (opcoes.isEmpty()) {
@@ -478,6 +484,7 @@ fun TelaEscolherPulseira(
                                 Text("${p.numero}", color = Cores.Texto, fontSize = (42 * f).sp, fontWeight = FontWeight.ExtraBold)
                                 Text(
                                     when {
+                                        p.propria -> if (p.ligada) "sensor dela" else "dela · desligado"
                                         p.ligada && i == 0 -> "mais perto"
                                         p.ligada -> "ligada"
                                         p.idAtual != null -> p.idAtual.takeLast(8)

@@ -37,6 +37,12 @@ class PainelPulseirasTest {
     }
 
     @Test
+    fun `sensor proprio mostra de quem e`() {
+        val r = PainelPulseiras.montar(listOf(p(40, "AA:00"), p(104, "AA:01").copy(donaId = "u1", donaNome = "Fernanda Alves")), emptyList(), emptyMap(), agora)
+        assertEquals(listOf(null, "Fernanda"), r.map { it.dona })
+    }
+
+    @Test
     fun `ultima vez vista`() {
         val fuso = ZoneId.of("America/Sao_Paulo")
         fun ms(t: String) = Instant.parse(t).toEpochMilli()
