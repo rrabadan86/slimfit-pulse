@@ -3,6 +3,7 @@ package br.com.slimfit.pulse.nuvem
 import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.EstadoCard
 import br.com.slimfit.pulse.aula.FaseAula
+import br.com.slimfit.pulse.aula.FichaCard
 import br.com.slimfit.pulse.aula.Tendencia
 import br.com.slimfit.pulse.dominio.TipoAula
 import br.com.slimfit.pulse.dominio.Zona
@@ -17,27 +18,62 @@ import kotlinx.serialization.json.put
 import kotlin.math.round
 
 /**
- * Retrato da aula que a TV principal publica e a espelho desenha (D64). Leva só o que aparece na tela: nada do verso do
- * card (idade, recorde, dados da pulseira), que a espelho não abre.
+ * Retrato da aula que a TV principal publica e a espelho desenha (D64). Leva só o que aparece na tela: os dados
+ * do verso (idade, recorde, dados da pulseira) vão apenas do card que estiver virado, e só enquanto ele estiver (D69).
  */
 data class QuadroEspelho(
     val titulo: String,
     /** Nos cards, fotoUrl é o caminho da foto; cada TV pede a sua URL temporária. */
     val estado: EstadoAula,
+    /** Card virado na principal: nº da pulseira e lado, 1 = aluna, 2 = pulseira (D69). */
+    val virado: Pair<Int, Int>? = null,
 )
 
 /** O que o banco devolve à espelho: o quadro e há quanto tempo ele foi publicado, pelo relógio do servidor. */
 data class RetratoEspelho(val quadro: QuadroEspelho, val idadeMs: Long)
 
 object EspelhoJson {
-    fun escrever(titulo: String, e: EstadoAula): JsonObject = buildJsonObject {
+    fun escrever(titulo: String, e: EstadoAula, virado: Pair<Int, Int>? = null): JsonObject = buildJsonObject {
         put("titulo", titulo)
         put("fase", e.fase.name)
         put("tipo", e.tipo.nome)
         put("alvo", e.tipo.zonaAlvo.numero)
         put("ms", e.decorridoMs)
         put("cards", buildJsonArray { e.cards.forEach { add(card(it)) } })
+        val c = virado?.let { v -> e.cards.firstOrNull { it.numeroPulseira == v.first } }
+        if (c != null) put("virado", verso(c, virado.second))
     }
+
+    /** Só o que o lado mostrado usa. */
+    private fun verso(c: EstadoCard, lado: Int) = buildJsonObject {
+        val f = c.ficha
+        put("n", c.numeroPulseira)
+        put("lado", lado)
+        if (lado == 1) {
+            f.idade?.let { put("idade", it) }
+            put("fcMax", f.fcMax)
+            f.aulasNoMes?.let { put("aulas", it) }
+            f.recordePontos?.let { decimal("recorde", it) }
+            f.posicao?.let { put("pos", it) }
+            f.picoBpm?.let { put("pico", it) }
+            f.mediaBpm?.let { put("media", it) }
+        } else {
+            f.modelo?.let { put("modelo", it) }
+            f.endereco?.let { put("endereco", it) }
+            f.serie?.let { put("serie", it) }
+            f.firmware?.let { put("firmware", it) }
+            f.rssiDbm?.let { put("rssi", it) }
+            f.segundosSemLeitura?.let { put("semLeitura", it) }
+            put("quedas", f.quedas)
+        }
+    }
+
+    private fun lerVerso(v: JsonObject) = FichaCard(
+        idade = v.inteiro("idade"), fcMax = v.inteiro("fcMax") ?: 0, aulasNoMes = v.inteiro("aulas"), recordePontos = v.numero("recorde"),
+        posicao = v.inteiro("pos"), picoBpm = v.inteiro("pico"), mediaBpm = v.inteiro("media"),
+        modelo = v.texto("modelo"), endereco = v.texto("endereco"), serie = v.texto("serie"), firmware = v.texto("firmware"),
+        rssiDbm = v.inteiro("rssi"), segundosSemLeitura = v.inteiro("semLeitura"), quedas = v.inteiro("quedas") ?: 0,
+    )
 
     private fun card(c: EstadoCard) = buildJsonObject {
         put("n", c.numeroPulseira)
@@ -65,16 +101,19 @@ object EspelhoJson {
     /** null se o retrato não for deste formato (versões diferentes nas duas TVs). */
     fun ler(o: JsonObject): QuadroEspelho? = runCatching {
         val alvo = Zona.porNumero(o.inteiro("alvo")!!)
+        val verso = o["virado"] as? JsonObject
+        val virado = verso?.let { v -> v.inteiro("n")?.let { it to (v.inteiro("lado") ?: 1).coerceIn(1, 2) } }
         QuadroEspelho(
             titulo = o.texto("titulo") ?: "",
             estado = EstadoAula(
                 fase = FaseAula.valueOf(o.texto("fase")!!),
                 tipo = TipoAula(o.texto("tipo") ?: "", alvo, emptyMap()),
                 decorridoMs = o.numero("ms")!!.toLong(),
-                cards = o.lista("cards").map { lerCard(it.obj) },
+                cards = o.lista("cards").map { lerCard(it.obj) }.map { if (verso != null && it.numeroPulseira == virado?.first) it.copy(ficha = lerVerso(verso)) else it },
                 pulseirasSemAluna = emptyList(),
                 perguntarFinalizar = false,
             ),
+            virado = virado,
         )
     }.getOrNull()
 
@@ -132,7 +171,7 @@ class AcompanhaEspelho {
         // Batimento velho parado na tela pareceria de agora.
         val parados = e.cards.map { it.copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0, alerta = false, tendencia = Tendencia.ESTAVEL) }
         val aviso = if (semInternet) "Esta TV está sem internet. A aula continua na TV principal." else "Sem contato com a TV principal. A aula continua lá; esta tela volta sozinha."
-        return Exibicao(q.copy(estado = e.copy(decorridoMs = ms, cards = parados)), aviso)
+        return Exibicao(q.copy(estado = e.copy(decorridoMs = ms, cards = parados), virado = null), aviso)
     }
 
     companion object {

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import br.com.slimfit.pulse.dominio.Fisiologia
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.receiver.DescobertaBle
+import br.com.slimfit.pulse.receiver.DiagnosticoBle
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.tela.CartaoPulseira
@@ -78,6 +79,9 @@ fun TelaPulseiras(
     escolhida: String?,
     aoEscolher: (String) -> Unit,
     itensMenu: List<ItemMenu> = ItemMenu.entries,
+    /** O que o rádio ouve e em que aparelho, para o suporte por foto (D68). */
+    ouvindo: String? = null,
+    surdo: Boolean = false,
 ) {
     var filtro by rememberSaveable { mutableStateOf(Filtro.TODAS) }
     val lista = when (filtro) {
@@ -107,7 +111,10 @@ fun TelaPulseiras(
     MolduraTv(ItemMenu.PULSEIRAS, aoAbrirMenu, itensMenu) {
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Pulseiras", color = Cores.Texto, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Pulseiras", color = Cores.Texto, fontSize = if (ouvindo == null) 30.sp else 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                    if (ouvindo != null) Text(ouvindo, color = Cores.TextoSuave, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 BotaoTv("Todas · ${cartoes.size}", { filtro = Filtro.TODAS }, desceParaCartao.focusRequester(focoFiltro), destaque = filtro == Filtro.TODAS)
                 BotaoTv("Ligadas · ${cartoes.count { it.ligada }}", { filtro = Filtro.LIGADAS }, desceParaCartao, destaque = filtro == Filtro.LIGADAS)
                 BotaoTv("Novas · $novas", { filtro = Filtro.NOVAS }, desceParaCartao, destaque = filtro == Filtro.NOVAS, aviso = novas > 0)
@@ -116,6 +123,7 @@ fun TelaPulseiras(
                 is EstadoReceptor.Indisponivel -> Faixa(estado.motivo, Cores.Alerta) { BotaoTv("Resolver", aoResolver) }
                 is EstadoReceptor.Erro -> Faixa(estado.mensagem, Cores.Problema)
                 else -> if (mensagem != null) Faixa(mensagem, if (mensagem.startsWith("Pronto")) Cores.Ok else Cores.Alerta)
+                else if (surdo) Faixa(DiagnosticoBle.AVISO_SURDO, Cores.Alerta)
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (lista.isEmpty()) {

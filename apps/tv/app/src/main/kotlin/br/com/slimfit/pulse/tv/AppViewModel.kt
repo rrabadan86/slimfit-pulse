@@ -51,6 +51,7 @@ import br.com.slimfit.pulse.nuvem.Atualizador
 import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
 import br.com.slimfit.pulse.tv.ui.ConfiguracaoUi
 import br.com.slimfit.pulse.tv.ui.OpcaoAluna
+import br.com.slimfit.pulse.tv.ui.SEGUNDOS_VERSO
 import br.com.slimfit.pulse.tv.ui.OpcaoPulseira
 import br.com.slimfit.pulse.tv.ui.OpcaoReceptor
 import br.com.slimfit.pulse.tv.ui.PerfilTeste
@@ -118,6 +119,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val estadoBle: StateFlow<EstadoReceptor> = ble.estado
     val dispositivos: StateFlow<List<DispositivoDetectado>> = ble.dispositivos
+    val diagnosticoBle = ble.diagnostico
+    val aparelho = "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}"
 
     // ------------------------------------------------------------------ nuvem
     val servidorConfigurado = BuildConfig.SUPABASE_URL.isNotBlank() && BuildConfig.SUPABASE_CHAVE.isNotBlank()
@@ -452,13 +455,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 haEspelho = naNuvem { it.publicarEspelho(receptor, null) } == true
                 if (!haEspelho) esperarOuTrocar(s, 15_000)
             } else {
-                val retrato = EspelhoJson.escrever(aulaAberta?.let(::tituloDe) ?: "", e)
+                val virado = cardVirado
+                val retrato = EspelhoJson.escrever(aulaAberta?.let(::tituloDe) ?: "", e, virado)
                 limpar = true
                 // null = falhou (sem internet): continua tentando.
                 if (naNuvem { it.publicarEspelho(receptor, retrato) } == false) haEspelho = false
-                delay(2_000)
+                // Virou um card: manda logo, ele só fica virado 15 s.
+                val fim = relogioMs() + 2_000
+                while (relogioMs() < fim && cardVirado == virado) delay(100)
             }
         }
+    }
+
+    /** Card virado na aula aberta (nº da pulseira, lado), para as espelhos (D69). */
+    private var cardVirado: Pair<Int, Int>? = null
+
+    private var desvirar: Job? = null
+
+    fun virouCard(v: Pair<Int, Int>?) {
+        cardVirado = v
+        desvirar?.cancel()
+        // Com o app fora da tela, a tela não desvira o card sozinha: sem isto a espelho ficaria com ele virado.
+        if (v != null) desvirar = viewModelScope.launch { delay((SEGUNDOS_VERSO + 1) * 1000L); cardVirado = null }
     }
 
     /** Espera [ms], ou menos se a aula aberta mudar. */
@@ -1266,7 +1284,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         else -> true
     }
 
+    /** Com aula real em andamento, o app continua trabalhando fora da tela (D70). */
+    private suspend fun cuidarDoSegundoPlano() {
+        var ligado = false
+        while (true) {
+            val precisa = sessao?.estado?.value?.fase == FaseAula.AO_VIVO
+            if (precisa && !ligado) {
+                ligado = ServicoAula.ligar(getApplication())
+                if (!ligado) delay(10_000)
+            } else if (!precisa && ligado) {
+                ServicoAula.desligar(getApplication())
+                ligado = false
+            }
+            delay(1_000)
+        }
+    }
+
     override fun onCleared() {
+        ServicoAula.desligar(getApplication())
         escopoTela?.cancel()
         escopoAula?.cancel()
     }
@@ -1275,7 +1310,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // propriedades acima (formatos de hora e data, mapas) precisam estar prontas antes.
     init {
         ble.prioridade = ::prioridadeBle
+        ble.cadastradas = { _pulseiras.value.filter { it.ativa }.mapNotNull { it.bleId } }
         ligarBuscaBle()
+        viewModelScope.launch { cuidarDoSegundoPlano() }
         _tela.value = inicio()
         viewModelScope.launch {
             while (isActive) {

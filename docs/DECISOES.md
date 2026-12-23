@@ -579,7 +579,7 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - A principal publica um retrato da aula a cada 2 s (`tv_espelho_publicar`), só com aula real na tela e uma espelho com sinal nos últimos 90 s.
   Sem espelho, só pergunta a cada 15 s. A espelho lê a cada 2 s na aula e a cada 5 s fora dela (`tv_espelho_ler`). São dados, não vídeo: uns 4 KB com 9 alunas.
 - O retrato substitui o anterior e é apagado quando a aula sai da tela da principal, ou na leitura depois de 10 min sem atualização. Não leva idade,
-  recorde nem dados da pulseira. `espelhos` é fechada: só as duas funções leem e gravam, e só para a equipe da mesma academia.
+  recorde nem dados da pulseira (mudou na D69). `espelhos` é fechada: só as duas funções leem e gravam, e só para a equipe da mesma academia.
 - A espelho não usa Bluetooth, não retoma nem inicia aula e não grava batimentos. Sem retrato novo por 12 s, apaga os batimentos (parados
   pareceriam atuais), para o cronômetro e avisa; pontos e calorias ficam. A idade do retrato vem do relógio do servidor.
 - Pulseira ligada sem aluna e verso do card ficam só na principal. O simulador e a aula de teste não são espelhados.
@@ -610,3 +610,23 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   distância, e a seta para cima, a partir de "Adicionar aluna", caía no menu. Sem aula da vez, a seta para baixo tinha o mesmo defeito.
 - O caminho agora é dito na tela: menu → botão principal da aula → (cards das alunas) → botões do topo, e a volta. `TelasNovasTest` percorre
   esses estados só com as setas. TV 0.12.1.
+
+### D68. Busca de pulseiras no Chromecast
+- No Chromecast com Google TV do Rodrigo, com permissão e Bluetooth ligados, nenhuma pulseira aparecia; no celular, as mesmas apareciam. A causa
+  ainda não está confirmada. Várias unidades usam Chromecast, então ele precisa funcionar também como principal.
+- **Duas formas de busca** (`RodizioBusca`): a ampla de sempre e uma dirigida, com filtro de monitor cardíaco e dos IDs cadastrados. Só reveza, a cada
+  20 s, enquanto a ampla não trouxer pulseira; onde ela já funciona, nada muda. Se só a dirigida servir, fica nela.
+- Pulseira já conectada pelo próprio aparelho (pareada nas configurações dele) não anuncia: o app passa a usar essa conexão.
+- Se a leitura dos serviços da pulseira falhar, tenta de novo. Antes ela era descartada como se não medisse batimentos.
+- **Diagnóstico** em Pulseiras: quantos aparelhos Bluetooth o rádio ouve, qual busca, falhas ao conectar e o modelo. Zero por 45 s mostra um aviso.
+
+### D69. Card virado aparece na espelho
+- Pedido do Rodrigo; muda a D64. O retrato leva qual card está virado e só os dados do lado mostrado, só enquanto ele estiver virado, e é publicado
+  na hora. Sem contato com a principal, o card desvira. As duas TVs precisam da 0.12.2.
+
+### D70. A aula continua com outro app na tela
+- Pedido do Rodrigo: tablet que também toca música como principal, espelhando em outra TV. O Android congelava o app fora da tela.
+- Com aula real em andamento, `ServicoAula` (serviço em primeiro plano, com o aviso "Aula em andamento") mantém batimentos, gravação e espelho.
+  Vale só durante a aula e só na principal; iniciar e finalizar continuam pela tela. Fechar o app pela lista de recentes ainda para a medição; ao
+  abrir de novo, ele retoma a aula sozinho.
+- TV 0.12.2.

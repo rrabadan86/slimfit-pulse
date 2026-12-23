@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
@@ -23,12 +24,14 @@ import androidx.core.location.LocationManagerCompat
 import br.com.slimfit.pulse.receiver.BleHeartRateReceiver
 import br.com.slimfit.pulse.receiver.ConexoesBle
 import br.com.slimfit.pulse.receiver.DescobertaBle
+import br.com.slimfit.pulse.receiver.DiagnosticoBle
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.HeartRateReceiver
 import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.receiver.LeituraPulseira
 import br.com.slimfit.pulse.receiver.Protocolos
+import br.com.slimfit.pulse.receiver.RodizioBusca
 import br.com.slimfit.pulse.receiver.TipoReceptor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -74,6 +77,14 @@ class AndroidBleHeartRateReceiver(
 
     /** Nível de cada endereço em [ConexoesBle]; quem está na aula tira lugar dos outros quando enche. */
     @Volatile var prioridade: (String) -> Int = { ConexoesBle.DESCONHECIDO }
+
+    /** Endereços das pulseiras cadastradas, que a busca dirigida também pede pelo ID (D68). */
+    @Volatile var cadastradas: () -> List<String> = { emptyList() }
+
+    private val _diagnostico = MutableStateFlow<DiagnosticoBle?>(null)
+
+    /** O que o rádio ouve agora; null com a busca parada. */
+    val diagnostico: StateFlow<DiagnosticoBle?> = _diagnostico.asStateFlow()
 
     override val tipo = TipoReceptor.BLE
     override val nome = "Bluetooth (0x180D)"
@@ -140,6 +151,11 @@ class AndroidBleHeartRateReceiver(
         var escaneando = false
         var inicioBuscaMs = 0L
         var proximaBuscaMs = 0L
+        val rodizio = RodizioBusca()
+        val vizinhos = ConcurrentHashMap<String, Long>()
+        var ultimoAnuncioMs = relogio()
+        var falhas = 0
+        var ultimaFalha: Int? = null
 
         fun publicar() {
             val agora = relogio()
@@ -181,6 +197,7 @@ class AndroidBleHeartRateReceiver(
                     if (!gatt.discoverServices()) fechar(endereco)
                 } else {
                     // Desconectou ou falhou (o famoso status 133): fecha e espera novo anúncio.
+                    if (infos[endereco]?.conectado == false) { falhas++; ultimaFalha = status }
                     fechar(endereco)
                 }
             }
@@ -189,7 +206,9 @@ class AndroidBleHeartRateReceiver(
                 val endereco = gatt.device.address
                 val hr = gatt.getService(UUID_HR_SERVICE)?.getCharacteristic(UUID_HR_MEASUREMENT)
                 if (status != BluetoothGatt.GATT_SUCCESS || hr == null) {
-                    infos[endereco]?.ignorar = true
+                    // Só descarta quem respondeu e não tem batimentos; se a leitura falhou, tenta de novo.
+                    if (status == BluetoothGatt.GATT_SUCCESS) infos[endereco]?.ignorar = true
+                    else { falhas++; ultimaFalha = status }
                     fechar(endereco)
                     return
                 }
@@ -312,12 +331,16 @@ class AndroidBleHeartRateReceiver(
             override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::tratar)
             override fun onScanFailed(errorCode: Int) {
                 escaneando = false
-                proximaBuscaMs = relogio() + 5_000
+                // O Android recusa quem começa mais de 5 buscas em 30 s.
+                proximaBuscaMs = relogio() + 10_000
                 _estado.value = EstadoReceptor.Erro("Falha ao buscar pulseiras (código $errorCode). Tentando de novo…")
             }
 
             private fun tratar(r: ScanResult) {
                 val anuncio = r.scanRecord
+                ultimoAnuncioMs = relogio()
+                vizinhos[r.device.address] = ultimoAnuncioMs
+                rodizio.ouviu()
                 val nomeAnunciado = anuncio?.deviceName ?: runCatching { r.device.name }.getOrNull()
                 val anunciaHr = anuncio?.serviceUuids?.contains(PARCEL_HR) == true
                 val endereco = r.device.address
@@ -338,7 +361,12 @@ class AndroidBleHeartRateReceiver(
                 .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
                 .setReportDelay(0)
                 .build()
-            runCatching { scanner.startScan(null, config, callbackBusca) }
+            val filtros = if (rodizio.modo == RodizioBusca.Modo.AMPLA) null else buildList<ScanFilter> {
+                add(ScanFilter.Builder().setServiceUuid(PARCEL_HR).build())
+                cadastradas().map { it.uppercase() }.filter { BluetoothAdapter.checkBluetoothAddress(it) }.take(MAX_FILTROS)
+                    .forEach { add(ScanFilter.Builder().setDeviceAddress(it).build()) }
+            }
+            runCatching { scanner.startScan(filtros, config, callbackBusca) }
                 .onSuccess {
                     escaneando = true
                     inicioBuscaMs = relogio()
@@ -352,6 +380,20 @@ class AndroidBleHeartRateReceiver(
             escaneando = false
         }
 
+        /** Pulseira que o próprio aparelho já conectou (pareada nas configurações dele) não anuncia: entra por aqui. */
+        fun aproveitarConectadas() {
+            val gerente = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
+            runCatching { gerente.getConnectedDevices(BluetoothProfile.GATT) }.getOrNull().orEmpty().forEach { d ->
+                val endereco = d.address
+                if (gatts.containsKey(endereco)) return@forEach
+                val nome = runCatching { d.name }.getOrNull()
+                val conhecida = cadastradas().any { it.equals(endereco, ignoreCase = true) }
+                if (!conhecida && !DescobertaBle.pareceMonitorCardiaco(nome, false)) return@forEach
+                val agora = relogio()
+                conectar(d, infos.getOrPut(endereco) { Info(endereco, nome, null, agora) }.also { it.ultimoSinalMs = agora })
+            }
+        }
+
         launch {
             var ultimoRssiMs = 0L
             while (isActive) {
@@ -363,18 +405,28 @@ class AndroidBleHeartRateReceiver(
                     }
                     _estado.value = EstadoReceptor.Indisponivel(motivo.mensagem)
                     _dispositivos.value = emptyList()
+                    _diagnostico.value = null
+                    ultimoAnuncioMs = relogio()
                     delay(2_000)
                     continue
                 }
                 val agora = relogio()
                 // Reinicia a busca de tempos em tempos: o Android corta buscas longas.
                 if (escaneando && agora - inicioBuscaMs > REINICIAR_BUSCA_MS) pararBusca()
+                if (rodizio.passo(agora, infos.values.any { !it.ignorar }) && escaneando) pararBusca()
                 if (!escaneando && agora >= proximaBuscaMs) iniciarBusca(adaptador()!!)
                 if (agora - ultimoRssiMs >= INTERVALO_RSSI_MS) {
                     ultimoRssiMs = agora
                     gatts.values.forEach { runCatching { it.readRemoteRssi() } }
+                    aproveitarConectadas()
                 }
                 publicar()
+                vizinhos.values.removeAll { agora - it > 60_000 }
+                _diagnostico.value = DiagnosticoBle(
+                    vizinhos.size, rodizio.modo,
+                    surdo = infos.values.none { it.conectado } && agora - ultimoAnuncioMs > DiagnosticoBle.SURDO_MS,
+                    falhas = falhas, ultimaFalha = ultimaFalha,
+                )
                 delay(500)
             }
         }
@@ -384,6 +436,7 @@ class AndroidBleHeartRateReceiver(
             gatts.keys.toList().forEach(::fechar)
             infos.clear()
             _dispositivos.value = emptyList()
+            _diagnostico.value = null
             _estado.value = EstadoReceptor.Parado
         }
     }
@@ -403,6 +456,7 @@ class AndroidBleHeartRateReceiver(
             String(v, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }.takeIf { it.isNotEmpty() }?.take(32)
         private val PARCEL_HR = ParcelUuid(UUID_HR_SERVICE)
 
+        private const val MAX_FILTROS = 14
         private const val ESQUECER_APOS_MS = 30_000L
         private const val INTERVALO_RECONEXAO_MS = 3_000L
         private const val INTERVALO_RSSI_MS = 5_000L

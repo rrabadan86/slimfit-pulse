@@ -167,6 +167,11 @@ fun main(args: Array<String>) {
         TelaPreAula(preAula.copy(data = "Segunda, 21 de dezembro", alunas = preAula.alunas.map { it.copy(comSinal = null) }, semAluna = emptyList(), podeIniciar = false, podeAdicionar = false, espelho = true), {}, {}, {})
     }
     salvarTela("31-espelho-ao-vivo") { TelaAulaAoVivo(rodar(8 * 60 + 14, iniciar = true), "SlimFit · 09:30", {}, {}, {}, somenteVer = true) }
+    salvarTela("31j-espelho-card-virado", quadroMs = 600) {
+        val e = rodar(8 * 60 + 14, iniciar = true)
+        val q = br.com.slimfit.pulse.nuvem.EspelhoJson.run { ler(escrever("SlimFit · 09:30", e, e.cards[1].numeroPulseira to 1))!! }
+        TelaAulaAoVivo(q.estado, q.titulo, {}, {}, {}, somenteVer = true, viradoNaPrincipal = q.virado)
+    }
     salvarTela("32-espelho-sem-contato") {
         val parado = br.com.slimfit.pulse.nuvem.AcompanhaEspelho().run {
             val quadro = br.com.slimfit.pulse.nuvem.QuadroEspelho("SlimFit · 09:30", rodar(8 * 60 + 14, iniciar = true))
@@ -286,10 +291,10 @@ fun main(args: Array<String>) {
         val cadastro = (40..52).map { n -> br.com.slimfit.pulse.nuvem.PulseiraNuvem("$n", n, "HW9", if (n in listOf(48, 49)) null else mac(n), n != 51, 70, if (n == 47) null else 50_000L) }
         val ligadas = listOf(d(40, 121, -52, 80), d(41, 148, -66, 64), d(42, 162, -75, 12), d(43, 96, -88, 55), d(44, null, -60, 90, semContato = true), d(90, 88, -48, 77), d(91, 74, -71, 60))
         val usos = nomes.mapIndexed { i, n -> 40 + i to br.com.slimfit.pulse.tela.UsoPulseira(n.substringBefore(' '), 182) }.toMap()
-        fun pulseirasTv(nome: String, escolhida: String?, estado: EstadoReceptor, total: Int = 13, msg: String? = null, vistas: List<DispositivoDetectado> = ligadas, comBanco: Boolean = true) = salvarTela(nome) {
+        fun pulseirasTv(nome: String, escolhida: String?, estado: EstadoReceptor, total: Int = 13, msg: String? = null, vistas: List<DispositivoDetectado> = ligadas, comBanco: Boolean = true, ouvindo: String? = "Ouvindo 14 aparelhos Bluetooth · busca 1 · Chromecast, Android 14", surdo: Boolean = false) = salvarTela(nome) {
             br.com.slimfit.pulse.tv.ui.TelaPulseiras(
                 estado, br.com.slimfit.pulse.tela.PainelPulseiras.montar(cadastro.take(total), vistas, usos, agora), agora, msg,
-                {}, {}, if (comBanco) ({}) else null, if (comBanco) ({}) else null, escolhida, {},
+                {}, {}, if (comBanco) ({}) else null, if (comBanco) ({}) else null, escolhida, {}, ouvindo = ouvindo, surdo = surdo,
             )
         }
         pulseirasTv("31-pulseiras", "n:42", EstadoReceptor.Ativo(6))
@@ -304,6 +309,7 @@ fun main(args: Array<String>) {
         salvarTela("31h-pulseira-para-dona") {
             TelaEscolherPulseira("Pulseira para Fernanda", "A pulseira ligada mais perto da TV aparece primeiro.", listOf(OpcaoPulseira("104", 104, true, false, propria = true)) + (45..52).map { OpcaoPulseira("$it", it, it < 47, it == 48) }, null, {}, {})
         }
+        pulseirasTv("31i-pulseiras-surdo", "n:50", EstadoReceptor.Ativo(0), vistas = emptyList(), ouvindo = "Nenhum Bluetooth por perto · busca 2 · falhas ao conectar: 3 (código 133) · Chromecast HD, Android 14", surdo = true)
         pulseirasTv("31c-pulseiras-sem-bluetooth", "n:48", EstadoReceptor.Indisponivel("O Bluetooth está desligado."), vistas = emptyList())
         pulseirasTv("31d-pulseiras-sem-banco", null, EstadoReceptor.Ativo(1), total = 0, vistas = ligadas.take(1), comBanco = false)
         pulseirasTv("31e-pulseiras-vazia", null, EstadoReceptor.Procurando, total = 0, vistas = emptyList())

@@ -47,6 +47,26 @@ class EspelhoTest {
     }
 
     @Test
+    fun `card virado na principal leva so os dados dele, e do lado mostrado`() {
+        val n = estado.cards[1].numeroPulseira
+        val e = estado.copy(cards = estado.cards.map { it.copy(ficha = it.ficha.copy(idade = 33, recordePontos = 88.0, endereco = "AA:01", modelo = "HW9")) })
+        fun ida(lado: Int) = EspelhoJson.escrever("SlimFit", e, n to lado).toString()
+        fun volta(s: String) = EspelhoJson.ler(ClienteSupabase.JSON_LEITOR.parseToJsonElement(s).obj)!!
+        val aluna = volta(ida(1))
+        assertEquals(n to 1, aluna.virado)
+        assertEquals(listOf(null, 33, null), aluna.estado.cards.take(3).map { it.ficha.idade })
+        assertEquals(e.cards[1].ficha.let { listOf(it.fcMax, it.posicao, it.picoBpm, it.mediaBpm) }, aluna.estado.cards[1].ficha.let { listOf(it.fcMax, it.posicao, it.picoBpm, it.mediaBpm) })
+        assertTrue("AA:01" !in ida(1))
+        val pulseira = volta(ida(2))
+        assertEquals(n to 2, pulseira.virado)
+        assertEquals("AA:01", pulseira.estado.cards[1].ficha.endereco)
+        assertTrue("idade" !in ida(2))
+        assertNull(volta(EspelhoJson.escrever("SlimFit", e, 999 to 1).toString()).virado, "aluna que saiu da aula")
+        // Sem contato, o card desvira.
+        assertNull(AcompanhaEspelho().run { recebeu(RetratoEspelho(aluna, 0), 0); exibir(20_000)!!.quadro.virado })
+    }
+
+    @Test
     fun `formato desconhecido nao derruba a tela`() = assertNull(EspelhoJson.ler(ClienteSupabase.JSON_LEITOR.parseToJsonElement("""{"fase":"NOVA"}""").obj))
 
     @Test

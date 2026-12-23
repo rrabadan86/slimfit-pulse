@@ -1,8 +1,10 @@
 package br.com.slimfit.pulse.tv
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -54,9 +56,15 @@ class MainActivity : ComponentActivity() {
     /** Depois de uma recusa, o próximo "Resolver" abre as configurações do app. */
     private var permissaoJaRecusada = false
 
-    private val pedirPermissoes = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { resultado ->
-        if (resultado.values.all { it }) pedirParaLigarBluetooth() else permissaoJaRecusada = true
+    private val pedirPermissoes = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (vm.ble.temPermissoes()) pedirParaLigarBluetooth() else permissaoJaRecusada = true
     }
+
+    /** Para o aviso "Aula em andamento" (D70); sem ela a aula continua do mesmo jeito, só não aparece o aviso. */
+    private fun permissaoDeAviso(): Array<String> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,7 +84,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         // A TV procura as pulseiras desde o começo: pede permissão e Bluetooth ligado.
-        if (!vm.espelho.value) resolverBluetooth()
+        val aviso = permissaoDeAviso()
+        if (!vm.espelho.value) {
+            if (vm.ble.temPermissoes() && aviso.isNotEmpty() && savedInstanceState == null) pedirPermissoes.launch(aviso) else resolverBluetooth()
+        }
     }
 
     @Composable
@@ -144,6 +155,7 @@ class MainActivity : ComponentActivity() {
             }
             Tela.Pulseiras -> {
                 val estado by vm.estadoBle.collectAsStateWithLifecycle()
+                val diagnostico by vm.diagnosticoBle.collectAsStateWithLifecycle()
                 val escolhida by vm.cartaoPulseira.collectAsStateWithLifecycle()
                 // Recalcula a cada segundo: batimento, sinal e quem está usando mudam.
                 var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -161,6 +173,8 @@ class MainActivity : ComponentActivity() {
                     escolhida = escolhida,
                     aoEscolher = vm::marcarPulseira,
                     itensMenu = if (vm.pronta()) ItemMenu.entries else ItemMenu.entries - ItemMenu.INICIO,
+                    ouvindo = diagnostico?.texto(vm.aparelho),
+                    surdo = diagnostico?.surdo == true,
                 )
             }
             is Tela.VincularBle -> {
@@ -266,6 +280,7 @@ class MainActivity : ComponentActivity() {
                     aviso = mensagem ?: aviso,
                     aoTrocarPulseira = vm::trocarPulseiraDoCard,
                     aoTirarDaAula = vm::tirarDoCard,
+                    aoVirar = vm::virouCard,
                     dicaSemAluna = "adicione a aluna",
                     aoReabrir = if (estado.fase == FaseAula.FINALIZADA && vm.podeReabrirAulaAberta()) vm::abrirReabrirAulaAberta else null,
                 )
@@ -273,7 +288,7 @@ class MainActivity : ComponentActivity() {
             Tela.Espelho -> {
                 val aula by vm.aulaEspelhada.collectAsStateWithLifecycle()
                 aula?.let {
-                    TelaAulaAoVivo(it.quadro.estado, it.quadro.titulo, {}, {}, {}, aviso = it.aviso, somenteVer = true)
+                    TelaAulaAoVivo(it.quadro.estado, it.quadro.titulo, {}, {}, {}, aviso = it.aviso, somenteVer = true, viradoNaPrincipal = it.quadro.virado)
                 }
             }
             is Tela.Aula -> {
@@ -316,7 +331,7 @@ class MainActivity : ComponentActivity() {
             if (permissaoJaRecusada) {
                 abrirConfiguracoesDoApp()
             } else {
-                pedirPermissoes.launch(AndroidBleHeartRateReceiver.permissoesNecessarias())
+                pedirPermissoes.launch(AndroidBleHeartRateReceiver.permissoesNecessarias() + permissaoDeAviso())
             }
             return
         }

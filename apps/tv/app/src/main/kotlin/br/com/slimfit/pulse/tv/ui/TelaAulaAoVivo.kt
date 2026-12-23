@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +66,10 @@ fun TelaAulaAoVivo(
     aoTirarDaAula: ((Int) -> Unit)? = null,
     /** TV espelho (D64): a mesma aula, sem nenhum botão. */
     somenteVer: Boolean = false,
+    /** Principal: avisa qual card está virado (nº, lado), para a espelho virar junto (D69). */
+    aoVirar: (Pair<Int, Int>?) -> Unit = {},
+    /** Espelho: o card virado na principal. */
+    viradoNaPrincipal: Pair<Int, Int>? = null,
 ) {
     var confirmando by remember { mutableStateOf(false) }
     // "Finalizar aula?" automático 10 min após o previsto; "Continuar" adia até a próxima aula.
@@ -78,7 +84,7 @@ fun TelaAulaAoVivo(
             Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar, aoAdicionar = aoAdicionar, somenteVer = somenteVer)
             if (estado.pulseirasSemAluna.isNotEmpty()) AvisoPulseirasSemAluna(estado.pulseirasSemAluna, dicaSemAluna)
             if (somenteVer && aviso != null) FaixaMensagem(aviso)
-            GradeCards(estado, Modifier.weight(1f), aoTrocarPulseira, aoTirarDaAula, somenteVer, if (!somenteVer) "Aproxime-se da TV" else if (aviso != null) "Aguardando a principal" else "Chegue perto da principal")
+            GradeCards(estado, Modifier.weight(1f), aoTrocarPulseira, aoTirarDaAula, somenteVer, if (!somenteVer) "Aproxime-se da TV" else if (aviso != null) "Aguardando a principal" else "Chegue perto da principal", aoVirar, viradoNaPrincipal)
             Legenda(estado.tipo.zonaAlvo)
             if (aviso != null && !somenteVer) Text(aviso, color = Cores.Alerta, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
@@ -159,12 +165,18 @@ private fun GradeCards(
     aoTirarDaAula: ((Int) -> Unit)?,
     somenteVer: Boolean,
     dicaSemSinal: String,
+    aoVirar: (Pair<Int, Int>?) -> Unit,
+    viradoNaPrincipal: Pair<Int, Int>?,
 ) {
     val cards = estado.cards
     // Um card virado por vez: (nº da pulseira, lado 1 ou 2). Volta para a frente sozinho em 15 s (D38).
-    var virado by remember { mutableStateOf<Pair<Int, Int>?>(null) }
-    LaunchedEffect(virado) {
-        if (virado != null) { delay(SEGUNDOS_VERSO * 1000L); virado = null }
+    var viradoAqui by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val virado = if (somenteVer) viradoNaPrincipal else viradoAqui
+    val avisar by rememberUpdatedState(aoVirar)
+    DisposableEffect(Unit) { onDispose { avisar(null) } }
+    LaunchedEffect(viradoAqui) {
+        avisar(viradoAqui)
+        if (viradoAqui != null) { delay(SEGUNDOS_VERSO * 1000L); viradoAqui = null }
     }
     if (cards.isEmpty()) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -187,9 +199,9 @@ private fun GradeCards(
                             lado = lado,
                             compacto = colunas >= 4,
                             dicaSemSinal = dicaSemSinal,
-                            aoTocar = if (somenteVer) null else ({ virado = proximoLado(lado).takeIf { it != 0 }?.let { n to it } }),
-                            aoTrocarPulseira = aoTrocarPulseira?.let { f -> { virado = null; f(n) } },
-                            aoTirarDaAula = aoTirarDaAula?.let { f -> { virado = null; f(n) } },
+                            aoTocar = if (somenteVer) null else ({ viradoAqui = proximoLado(lado).takeIf { it != 0 }?.let { n to it } }),
+                            aoTrocarPulseira = aoTrocarPulseira?.let { f -> { viradoAqui = null; f(n) } },
+                            aoTirarDaAula = aoTirarDaAula?.let { f -> { viradoAqui = null; f(n) } },
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
