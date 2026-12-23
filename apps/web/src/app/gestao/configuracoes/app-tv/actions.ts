@@ -26,7 +26,8 @@ export async function registrarVersao(dados: DadosVersao): Promise<{ erro?: stri
     notas: r.data.notas || null,
   });
   if (error) {
-    await sb.storage.from('apps-tv').remove([r.data.caminho]);
+    // Número já publicado: o arquivo pode ser o da versão no ar, que as TVs baixam.
+    if (error.code !== '23505') await sb.storage.from('apps-tv').remove([r.data.caminho]);
     return { erro: error.code === '23505' ? `A versão número ${r.data.versionCode} já foi publicada.` : mensagemErroBanco(error) };
   }
   revalidatePath(PAGINA);

@@ -30,3 +30,28 @@ export const esquemaVersao = z.object({
   notas: z.string().trim().max(500, 'Notas com no máximo 500 caracteres').optional(),
 });
 export type DadosVersao = z.infer<typeof esquemaVersao>;
+
+/** O que o envio precisa do Supabase; separado para testar sem rede. */
+export type LojaApk = {
+  enviar(): Promise<{ message: string } | null>;
+  /** true = a versão já está publicada; null = não deu para conferir. */
+  registrada(): Promise<boolean | null>;
+  apagar(): Promise<{ message: string } | null>;
+};
+
+/**
+ * Envia o APK. Se o arquivo já está lá mas a versão não foi publicada, é sobra de uma tentativa interrompida: troca pelo novo.
+ * Arquivo de versão publicada nunca é mexido, porque as TVs podem estar baixando.
+ */
+export async function enviarApk(loja: LojaApk): Promise<string | null> {
+  const erro = await loja.enviar();
+  if (!erro) return null;
+  if (!/already exists|duplicate/i.test(erro.message)) return `Falha ao enviar: ${erro.message}`;
+  const registrada = await loja.registrada();
+  if (registrada === null) return 'Não foi possível conferir se esta versão já foi publicada. Tente de novo.';
+  if (registrada) return 'Esta versão já está publicada. Recarregue a página para ver.';
+  const aoApagar = await loja.apagar();
+  if (aoApagar) return `Falha ao enviar: ${aoApagar.message}`;
+  const denovo = await loja.enviar();
+  return denovo && `Falha ao enviar: ${denovo.message}`;
+}

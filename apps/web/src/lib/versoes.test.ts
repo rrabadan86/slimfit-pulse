@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { caminhoApk, esquemaVersao, formatarTamanho, lerNomeApk } from './versoes';
+import { caminhoApk, enviarApk, esquemaVersao, formatarTamanho, lerNomeApk } from './versoes';
 
 describe('versões do app da TV', () => {
   it('lê versão e número do nome do APK', () => {
@@ -19,5 +19,38 @@ describe('versões do app da TV', () => {
     expect(esquemaVersao.safeParse(ok).success).toBe(true);
     expect(esquemaVersao.safeParse({ ...ok, versao: 'nova' }).success).toBe(false);
     expect(esquemaVersao.safeParse({ ...ok, sha256: 'xyz' }).success).toBe(false);
+  });
+});
+
+describe('envio do APK', () => {
+  const jaExiste = { message: 'The resource already exists' };
+  function loja(envios: ({ message: string } | null)[], registrada: boolean | null = false) {
+    const passos: string[] = [];
+    return {
+      passos,
+      enviar: async () => (passos.push('enviar'), envios.shift() ?? null),
+      registrada: async () => (passos.push('conferir'), registrada),
+      apagar: async () => (passos.push('apagar'), null),
+    };
+  }
+  it('sem sobra, envia uma vez', async () => {
+    const l = loja([null]);
+    expect(await enviarApk(l)).toBeNull();
+    expect(l.passos).toEqual(['enviar']);
+  });
+  it('troca a sobra de uma tentativa que não publicou', async () => {
+    const l = loja([jaExiste, null]);
+    expect(await enviarApk(l)).toBeNull();
+    expect(l.passos).toEqual(['enviar', 'conferir', 'apagar', 'enviar']);
+  });
+  it('não apaga o arquivo de versão publicada, nem quando não dá para conferir', async () => {
+    for (const r of [true, null]) {
+      const l = loja([jaExiste], r);
+      expect(await enviarApk(l)).toMatch(/publicada/);
+      expect(l.passos).toEqual(['enviar', 'conferir']);
+    }
+  });
+  it('outro erro aparece como veio', async () => {
+    expect(await enviarApk(loja([{ message: 'Failed to fetch' }]))).toBe('Falha ao enviar: Failed to fetch');
   });
 });

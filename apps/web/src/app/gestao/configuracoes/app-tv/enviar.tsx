@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Campo, classeArquivo, classeCampo } from '@/components/ui';
 import { supabaseNavegador } from '@/lib/supabase/client';
-import { caminhoApk, formatarTamanho, lerNomeApk } from '@/lib/versoes';
+import { caminhoApk, enviarApk, formatarTamanho, lerNomeApk } from '@/lib/versoes';
 import { registrarVersao } from './actions';
 
 async function resumoSha256(arquivo: File): Promise<string> {
@@ -48,12 +48,21 @@ export function EnviarVersao({ academiaId, ultimoCodigo }: { academiaId: string;
       const sha256 = await resumoSha256(arquivo);
       setEtapa(`Enviando ${formatarTamanho(arquivo.size)}…`);
       const caminho = caminhoApk(academiaId, versionCode, versao);
-      const { error } = await supabaseNavegador()
-        .storage.from('apps-tv')
-        .upload(caminho, arquivo, { contentType: 'application/vnd.android.package-archive', upsert: false });
-      if (error) return setErro(`Falha ao enviar: ${error.message}`);
+      const sb = supabaseNavegador();
+      const pasta = sb.storage.from('apps-tv');
+      const falha = await enviarApk({
+        enviar: async () => (await pasta.upload(caminho, arquivo, { contentType: 'application/vnd.android.package-archive', upsert: false })).error,
+        registrada: async () => {
+          const { data, error } = await sb.from('versoes_tv').select('id').eq('version_code', versionCode).limit(1);
+          return error ? null : data.length > 0;
+        },
+        apagar: async () => (await pasta.remove([caminho])).error,
+      });
+      if (falha) return setErro(falha);
       setEtapa('Publicando…');
-      const r = await registrarVersao({ versao, versionCode, caminho, tamanhoBytes: arquivo.size, sha256, notas: notas || undefined });
+      // Com a página aberta desde antes de uma atualização da gestão, este passo não existe mais no servidor.
+      const r = await registrarVersao({ versao, versionCode, caminho, tamanhoBytes: arquivo.size, sha256, notas: notas || undefined }).catch(() => null);
+      if (!r) return setErro('O arquivo foi enviado, mas a versão não foi publicada. Recarregue a página (F5) e publique de novo.');
       if (r.erro) return setErro(r.erro);
       setOk(r.ok ?? 'Publicada.');
       setArquivo(null);
