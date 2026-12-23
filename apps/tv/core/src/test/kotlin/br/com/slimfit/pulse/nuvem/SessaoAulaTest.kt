@@ -187,4 +187,92 @@ class SessaoAulaTest {
         assertEquals(810, t.segundosAtivos)
         assertEquals(null, d.participantes[1].totais)
     }
+
+    // ------------------------------------------------ rodada de testes (D75)
+
+    private fun sessao(e: TestScope, relogio: () -> Long = { inicio + e.testScheduler.currentTime }, fila: FilaOffline = FilaOffline(FilaEmMemoria()),
+                       guardado: ArmazenamentoFila? = null, d: DadosAula = dados(), leituras: Flow<LeituraPulseira> = leituras(e)) =
+        SessaoAula(e, d, { leituras }, emptyMap(), fila, null, relogio = relogio, hoje = LocalDate.of(2026, 12, 22),
+            trilho = StandardTestDispatcher(e.testScheduler), totais = guardado).also { e.runCurrent() }
+
+    @Test fun `a TV acerta o relogio no meio da aula e nada para`() {
+        val e = TestScope(StandardTestDispatcher())
+        var salto = 0L
+        val r = br.com.slimfit.pulse.aula.RelogioAula({ inicio + e.testScheduler.currentTime + salto }, { e.testScheduler.currentTime })
+        r.prender()
+        val s = sessao(e, r::agora, leituras = flow { while (true) { emit(LeituraPulseira(IdSensor.Ble("AA:00:00:00:00:43"), if (salto == 0L) 150 else 140, r.agora())); delay(1000) } })
+        s.iniciar()
+        e.advanceTimeBy(600_500)
+        val antes = s.estado.value.cards.first { it.numeroPulseira == 43 }
+        salto = -40 * 60_000L
+        e.advanceTimeBy(600_000)
+        val c = s.estado.value.cards.first { it.numeroPulseira == 43 }
+        e.cancel()
+        assertEquals(140, c.bpm)
+        assertTrue(c.segundosAtivos >= antes.segundosAtivos + 590, "ativos ${antes.segundosAtivos} -> ${c.segundosAtivos}")
+        assertEquals(1_200, s.estado.value.decorridoMs / 1000)
+        r.soltar()
+        assertEquals(inicio + e.testScheduler.currentTime + salto, r.agora())
+    }
+
+    @Test fun `mesmo numero com outro sensor mantem os totais`() {
+        val e = TestScope(StandardTestDispatcher())
+        val s = sessao(e)
+        s.iniciar()
+        e.advanceTimeBy(600_500)
+        val antes = s.estado.value.cards.first { it.numeroPulseira == 43 }.pontos
+        s.trocarPulseiras(listOf(43 to part(43, "BB:00:00:00:00:43", "Ana Teste")))
+        e.advanceTimeBy(1_000)
+        val depois = s.estado.value.cards.first { it.numeroPulseira == 43 }.pontos
+        e.cancel()
+        assertTrue(antes > 20)
+        assertEquals(antes, depois, 0.2)
+    }
+
+    @Test fun `duas alunas trocam de pulseira entre si e cada uma fica com o que fez`() {
+        val e = TestScope(StandardTestDispatcher())
+        val fila = FilaOffline(FilaEmMemoria())
+        val s = sessao(e, fila = fila)
+        s.iniciar()
+        e.advanceTimeBy(600_500)
+        s.trocarPulseiras(listOf(43 to part(44, null, "Ana Teste").copy(participacaoId = "part-43"), 44 to part(43, "AA:00:00:00:00:43", "Bia Teste").copy(participacaoId = "part-44")))
+        e.advanceTimeBy(300_000)
+        s.finalizar()
+        e.advanceTimeBy(3_000)
+        e.cancel()
+        val fim = mutableListOf<Operacao>()
+        kotlinx.coroutines.runBlocking { fila.enviar { fim += it } }
+        val r = (fim.last() as Operacao.Finalizar).resultados.associateBy { it.participacaoId }
+        assertEquals(10.0, r.getValue("part-43").minAtivos, 0.3)
+        assertEquals(5.0, r.getValue("part-44").minAtivos, 0.3)
+        assertEquals("u-43", r.getValue("part-43").usuarioId)
+    }
+
+    @Test fun `os totais ficam no aparelho depois do fim, para a aula voltar se o banco recusar`() {
+        val guardado = FilaEmMemoria()
+        val e = TestScope(StandardTestDispatcher())
+        val fila = FilaOffline(FilaEmMemoria())
+        var noAviso = false
+        val s = sessao(e, guardado = guardado, fila = fila)
+        s.iniciar()
+        e.advanceTimeBy(600_500)
+        s.finalizar(aoGuardar = { noAviso = fila.temFinalizar("aula-1") })
+        e.advanceTimeBy(3_000)
+        val pontos = s.estado.value.cards.first { it.numeroPulseira == 43 }.pontos
+        e.cancel()
+        assertTrue(noAviso)
+
+        val e2 = TestScope(StandardTestDispatcher())
+        val volta = sessao(e2, { inicio + 660_000 + e2.testScheduler.currentTime }, guardado = guardado, d = dados(StatusAula.EM_ANDAMENTO, iniciada = inicio), leituras = kotlinx.coroutines.flow.emptyFlow())
+        e2.advanceTimeBy(1_000)
+        assertEquals(pontos, volta.estado.value.cards.first { it.numeroPulseira == 43 }.pontos, 0.01)
+        e2.cancel()
+
+        // Recomeçada do zero depois disso: o que ficou guardado não vale mais.
+        val e3 = TestScope(StandardTestDispatcher())
+        val zero = sessao(e3, { inicio + 720_000 + e3.testScheduler.currentTime }, guardado = guardado, d = dados(StatusAula.EM_ANDAMENTO, iniciada = inicio + 700_000), leituras = kotlinx.coroutines.flow.emptyFlow())
+        e3.advanceTimeBy(1_000)
+        assertEquals(0.0, zero.estado.value.cards.first { it.numeroPulseira == 43 }.pontos)
+        e3.cancel()
+    }
 }

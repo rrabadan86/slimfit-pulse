@@ -77,7 +77,7 @@ class ClienteSupabaseTest {
         srv.enqueue(MockResponse().setBody(login("t1", "r1", expira = 10)))
         srv.enqueue(MockResponse().setResponseCode(400).setBody("""{"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}"""))
         c.entrar("tv@exemplo.com", "x")
-        assertFailsWith<ErroSupabase> { c.selecionar("pulseiras") }
+        assertFailsWith<NaoConectada> { c.selecionar("pulseiras") }
         assertNull(sessoes.ler())
         assertFailsWith<NaoConectada> { c.selecionar("pulseiras") }
     }

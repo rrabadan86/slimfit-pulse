@@ -103,4 +103,98 @@ class FilaOfflineTest {
         assertEquals(listOf(1000L, 6000L), ok.map { it.tsMs })
         assertEquals("Bia ficou fora da aula: termo pendente", fila.vinculoRecusado)
     }
+
+    // ------------------------------------------------ rodada de testes (D75)
+
+    @Test fun `login da TV recusado nao perde o que estava na fila`() = runTest {
+        val srv = okhttp3.mockwebserver.MockWebServer().also { it.start() }
+        srv.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) = okhttp3.mockwebserver.MockResponse().apply {
+                when {
+                    request.path!!.contains("refresh_token") -> setResponseCode(400).setBody("""{"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}""")
+                    request.path!!.contains("password") -> setBody("""{"access_token":"t2","refresh_token":"r2","expires_in":3600,"user":{"id":"u"}}""")
+                    else -> setBody("{}")
+                }
+            }
+        }
+        val c = ClienteSupabase(srv.url("/").toString(), "k", SessaoEmMemoria(Sessao("t", "r", 0, "u", "tv@exemplo.test")))
+        val fila = FilaOffline(FilaEmMemoria())
+        fila.adicionar(Operacao.Iniciar("a1", 1))
+        fila.adicionar(Operacao.Finalizar("a1", 2, emptyList()))
+        assertFalse(fila.enviar(RepositorioTv(c)))
+        assertEquals(2, fila.pendentes)
+        c.entrar("tv@exemplo.test", "nova")
+        assertTrue(fila.enviar(RepositorioTv(c)))
+        srv.shutdown()
+    }
+
+    /** Guarda quantas vezes o arquivo inteiro foi reescrito. */
+    private class Contado : ArmazenamentoFila {
+        val texto = StringBuilder()
+        var inteiras = 0
+        override fun ler() = texto.toString()
+        override fun gravar(conteudo: String) { inteiras++; texto.setLength(0); texto.append(conteudo) }
+        override fun acrescentar(texto: String) { this.texto.append(texto) }
+    }
+
+    @Test fun `um dia sem internet sai da fila em lotes, sem reescrever o arquivo a cada envio`() = runTest {
+        val arq = Contado()
+        val fila = FilaOffline(arq)
+        repeat(2_000) { n -> fila.adicionar(Operacao.Leituras((0 until 27).map { LeituraNuvem("p${it % 9}", n * 15_000L + it / 9 * 5_000, 140) }, "r1")) }
+        var pedidos = 0
+        var leituras = 0
+        assertTrue(fila.enviar { pedidos++; leituras += (it as Operacao.Leituras).leituras.size })
+        assertEquals(54_000, leituras)
+        assertTrue(pedidos <= 112, "pedidos: $pedidos")
+        assertTrue(arq.inteiras <= 12, "reescritas: ${arq.inteiras}")
+        assertEquals("", arq.texto.toString())
+    }
+
+    @Test fun `le a fila da versao anterior e aguenta uma linha pela metade`() = runTest {
+        val velha = FilaEmMemoria("""[{"op":"iniciar","aula":"a1","ms":1},{"op":"desvincular","aula":"a1","usuario":"u1"}]""")
+        FilaOffline(velha).adicionar(Operacao.Iniciar("a2", 2))
+        velha.conteudo += "\n{\"op\":\"inic" // faltou luz aqui
+        FilaOffline(velha).adicionar(Operacao.Iniciar("a3", 3))
+        val lidas = mutableListOf<Operacao>()
+        FilaOffline(velha).enviar { lidas += it }
+        assertEquals(listOf(Operacao.Iniciar("a1", 1), Operacao.Desvincular("a1", "u1"), Operacao.Iniciar("a2", 2), Operacao.Iniciar("a3", 3)), lidas)
+    }
+
+    @Test fun `parou no meio do envio, religou, e nao manda de novo o que ja foi`() = runTest {
+        val arq = FilaEmMemoria()
+        val fila = FilaOffline(arq)
+        (1..5).forEach { fila.adicionar(Operacao.Iniciar("a$it", it.toLong())) }
+        var n = 0
+        assertFalse(fila.enviar { if (++n > 2) throw SemConexao(java.io.IOException("caiu")) })
+        val lidas = mutableListOf<String>()
+        FilaOffline(arq).enviar { lidas += (it as Operacao.Iniciar).aulaId }
+        assertEquals(listOf("a3", "a4", "a5"), lidas)
+    }
+
+    @Test fun `aula apagada na gestao e criada de novo antes de mandar o resto`() = runTest {
+        val fila = FilaOffline(FilaEmMemoria())
+        fila.adicionar(Operacao.Vincular("p1", "a1", "u1", "pu1", "Ana Teste"))
+        fila.adicionar(Operacao.Iniciar("a1", 1))
+        val nova = Operacao.CriarAvulsa("a1", "s1", "t1", 50, 1)
+        val ok = mutableListOf<Operacao>()
+        var existe = false
+        assertTrue(fila.mandar({ nova }) {
+            if (it is Operacao.CriarAvulsa) existe = true
+            else if (!existe) throw ErroSupabase(500, "P0002", "aula não encontrada")
+            ok += it
+        })
+        assertEquals(listOf(nova, Operacao.Vincular("p1", "a1", "u1", "pu1", "Ana Teste"), Operacao.Iniciar("a1", 1)), ok)
+        assertEquals(null, fila.vinculoRecusado)
+    }
+
+    @Test fun `aula que nao da para recriar nao trava a fila`() = runTest {
+        val fila = FilaOffline(FilaEmMemoria())
+        fila.adicionar(Operacao.Finalizar("sumiu", 1, emptyList()))
+        fila.adicionar(Operacao.Iniciar("a2", 2))
+        val ok = mutableListOf<Operacao>()
+        assertTrue(fila.enviar { if ((it as? Operacao.Finalizar) != null) throw ErroSupabase(500, "P0002", "aula não encontrada"); ok += it })
+        assertEquals(listOf<Operacao>(Operacao.Iniciar("a2", 2)), ok)
+        assertEquals("sumiu", fila.tirarFimRecusado())
+        assertEquals(null, fila.tirarFimRecusado())
+    }
 }

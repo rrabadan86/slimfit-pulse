@@ -101,6 +101,7 @@ class SessaoAula(
 ) {
     val aulaId: String = dados.id
     private val participacaoPorNumero = dados.participantes.associate { it.pulseiraNumero to it.participacaoId }.toMutableMap()
+    private val usuarios = dados.participantes.associate { it.participacaoId to it.usuarioId }.toMutableMap()
     private val hoje = hoje
 
     val controlador = ControladorAula(
@@ -136,7 +137,7 @@ class SessaoAula(
                     descarregar()
                     ultimoEnvio = relogio()
                 }
-                if (relogio() - ultimosTotais >= intervaloTotaisMs) {
+                if (relogio() - ultimosTotais >= intervaloTotaisMs && estado.value.fase == FaseAula.AO_VIVO) {
                     guardarTotais()
                     ultimosTotais = relogio()
                 }
@@ -150,8 +151,11 @@ class SessaoAula(
         fila.adicionar(Operacao.Iniciar(aulaId, agora))
     }
 
-    /** Finaliza: guarda as últimas leituras e o resultado de cada aluna. */
-    fun finalizar() {
+    /**
+     * Finaliza: guarda as últimas leituras e o resultado de cada aluna. [aoGuardar] roda quando o fim já está na fila.
+     * Os totais continuam no aparelho (D75): se o banco recusar o fim, a aula volta com eles.
+     */
+    fun finalizar(aoGuardar: () -> Unit = {}) {
         val agora = relogio()
         controlador.finalizar()
         escopo.launch {
@@ -163,27 +167,31 @@ class SessaoAula(
                 e = controlador.estado.value
             }
             descarregar()
-            totais?.gravar("")
-            fila.adicionar(Operacao.Finalizar(aulaId, agora, e.resultados(synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() })))
+            guardarTotais(e)
+            val (mapa, quem) = synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() to usuarios.toMap() }
+            fila.adicionar(Operacao.Finalizar(aulaId, agora, e.resultados(mapa).map { it.copy(usuarioId = quem[it.participacaoId]) }))
+            aoGuardar()
         }
     }
 
     /** Aluna que entrou com a aula aberta (a professora adicionou pela TV). */
     fun adicionar(p: ParticipanteNuvem, fotoUrl: String? = null) {
         synchronized(participacaoPorNumero) {
+            usuarios[p.participacaoId] = p.usuarioId
             participacaoPorNumero.entries.removeAll { it.value == p.participacaoId }
             participacaoPorNumero[p.pulseiraNumero] = p.participacaoId
         }
         controlador.adicionar(p.paraParticipante(hoje, fotoUrl))
     }
 
-    /** Mesma aluna, outra pulseira: mantém os totais dela na tela. */
-    fun trocarPulseira(numeroAntigo: Int, p: ParticipanteNuvem, fotoUrl: String? = null) {
+    /** Mesma aluna, outra pulseira ou outro sensor no mesmo número: mantém os totais dela na tela. */
+    fun trocarPulseiras(trocas: List<Pair<Int, ParticipanteNuvem>>, fotoUrl: (ParticipanteNuvem) -> String? = { null }) {
         synchronized(participacaoPorNumero) {
-            participacaoPorNumero.entries.removeAll { it.value == p.participacaoId }
-            participacaoPorNumero[p.pulseiraNumero] = p.participacaoId
+            val ids = trocas.map { it.second.participacaoId }.toSet()
+            participacaoPorNumero.entries.removeAll { it.value in ids }
+            trocas.forEach { (_, p) -> participacaoPorNumero[p.pulseiraNumero] = p.participacaoId }
         }
-        controlador.trocarPulseira(numeroAntigo, p.paraParticipante(hoje, fotoUrl))
+        controlador.trocarPulseiras(trocas.map { (antigo, p) -> antigo to p.paraParticipante(hoje, fotoUrl(p)) })
     }
 
     fun remover(numeroPulseira: Int) {
@@ -192,10 +200,9 @@ class SessaoAula(
     }
 
     /** Grava os totais de cada aluna (por participação) enquanto a aula está ao vivo. */
-    private fun guardarTotais() {
+    private fun guardarTotais(e: EstadoAula = controlador.estado.value) {
         val arq = totais ?: return
-        val e = controlador.estado.value
-        if (e.fase != FaseAula.AO_VIVO) return
+        if (e.fase == FaseAula.AGUARDANDO) return
         val mapa = synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() }
         val json = buildJsonObject {
             put("aula", aulaId)
@@ -223,15 +230,17 @@ class SessaoAula(
      * finalizada, D30; numa aula comum eles ainda são zero).
      */
     private fun retomarTotais(dados: DadosAula) {
-        if (retomarTotaisLocais()) return
+        if (retomarTotaisLocais(dados.iniciadaEmMs)) return
         val doBanco = dados.participantes.mapNotNull { p -> p.totais?.let { p.pulseiraNumero to it } }.toMap()
         if (doBanco.isNotEmpty()) controlador.restaurar(doBanco)
     }
 
-    private fun retomarTotaisLocais(): Boolean {
+    private fun retomarTotaisLocais(iniciadaEmMs: Long?): Boolean {
         val texto = totais?.ler()?.takeIf { it.isNotBlank() } ?: return false
         val raiz = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(texto).obj }.getOrNull() ?: return false
         if (raiz.texto("aula") != aulaId) return false
+        // De antes do início: a aula recomeçou do zero (D30), talvez por outra TV.
+        if ((raiz.numero("ms") ?: 0.0) < (iniciadaEmMs ?: 0)) return false
         val numeroPorParticipacao = synchronized(participacaoPorNumero) { participacaoPorNumero.entries.associate { it.value to it.key } }
         val alunas = raiz.objeto("alunas") ?: return false
         val restaurar = alunas.mapNotNull { (id, v) ->

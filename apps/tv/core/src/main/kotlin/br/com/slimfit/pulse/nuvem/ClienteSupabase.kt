@@ -44,8 +44,13 @@ class SessaoEmMemoria(private var s: Sessao? = null) : ArmazenamentoSessao {
 /** Erro devolvido pelo Supabase (HTTP 4xx/5xx). [mensagem] já vem em português quando é do nosso banco. */
 class ErroSupabase(val status: Int, val codigo: String?, val mensagem: String) : Exception(mensagem) {
     /** Erro de regra/permissão: repetir não adianta (a fila offline descarta). */
-    val definitivo: Boolean get() = status in 400..499 && status != 401 && status != 408 && status != 429
+    val definitivo: Boolean get() = status in 400..499 && status != 401 && status != 408 && status != 429 || naoEncontrado
+    /** "não encontrada" do nosso banco: o PostgREST devolve como 500. */
+    val naoEncontrado: Boolean get() = codigo == "P0002"
 }
+
+/** O servidor não atendeu (rede, 5xx, limite): não é uma recusa, e repetir depois resolve. */
+val Throwable.semServidor: Boolean get() = this is SemConexao || this is ErroSupabase && !definitivo
 
 /** Sem internet, DNS ou servidor fora: a TV continua e tenta de novo depois. */
 class SemConexao(causa: Throwable) : Exception("sem conexão com o servidor", causa)
@@ -170,8 +175,9 @@ class ClienteSupabase(
         val r = try {
             enviar("POST", "/auth/v1/token?grant_type=refresh_token", corpo, autenticar = false)
         } catch (e: ErroSupabase) {
-            if (e.status in 400..401) armazenamento.gravar(null) // refresh revogado: precisa logar de novo
-            throw e
+            if (e.status !in 400..401) throw e
+            armazenamento.gravar(null) // refresh revogado: precisa logar de novo
+            throw NaoConectada() // e não uma recusa: a fila descartaria o que ia mandar
         }
         guardar(r.jsonObject, atual.email)
     }

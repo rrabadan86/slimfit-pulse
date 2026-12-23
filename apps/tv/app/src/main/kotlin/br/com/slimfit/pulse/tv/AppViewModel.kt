@@ -1,15 +1,18 @@
 package br.com.slimfit.pulse.tv
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.slimfit.pulse.aula.AulaAoVivo
 import br.com.slimfit.pulse.aula.ControladorAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.aula.Participante
+import br.com.slimfit.pulse.aula.RelogioAula
 import br.com.slimfit.pulse.dominio.PerfilFisiologico
 import br.com.slimfit.pulse.nuvem.AcompanhaEspelho
 import br.com.slimfit.pulse.nuvem.AulaDaVez
+import br.com.slimfit.pulse.nuvem.semServidor
 import br.com.slimfit.pulse.nuvem.ClienteSupabase
 import br.com.slimfit.pulse.nuvem.Copia
 import br.com.slimfit.pulse.nuvem.CopiaTv
@@ -71,6 +74,7 @@ import java.util.Locale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -84,6 +88,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface Tela {
     /** Tela normal da TV: a aula da vez da sala (SPEC → TV da sala → antes da aula). */
@@ -120,7 +125,9 @@ sealed interface Tela {
  * bateria a cada 30 s, cadastro das pulseiras a cada 2 min.
  */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    val ble = AndroidBleHeartRateReceiver(app)
+    /** Preso enquanto há aula aberta: vale para a aula, as leituras e a tela. */
+    private val relogio = RelogioAula(System::currentTimeMillis, SystemClock::elapsedRealtime)
+    val ble = AndroidBleHeartRateReceiver(app, relogio = relogio::agora)
 
     /** Uma única busca Bluetooth, sempre ligada: a TV precisa ver as pulseiras antes da aula. */
     private val leiturasBle: Flow<LeituraPulseira> =
@@ -282,7 +289,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 atualizarAula()
                 _tela.value = Tela.PreAula
             } catch (e: Exception) {
-                if (e is SemConexao) online = false
+                if (e.semServidor) online = false
                 _mensagem.value = mensagemDe(e)
             } finally {
                 _ocupado.value = false
@@ -545,7 +552,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Não muda quando o relógio da TV é acertado. */
     private fun relogioMs() = System.nanoTime() / 1_000_000
 
-    private fun agora() = System.currentTimeMillis()
+    fun agora() = relogio.agora()
 
     private suspend fun <T> naNuvem(bloco: suspend (RepositorioTv) -> T): T? {
         val r = repo ?: return null
@@ -557,7 +564,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: NaoConectada) {
             null
         } catch (e: ErroSupabase) {
-            online = true
+            online = e.definitivo // 5xx: o servidor está fora, vale a cópia
             null
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
@@ -612,7 +619,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 noBanco(r)
                 online = true
                 return
-            } catch (e: SemConexao) {
+            } catch (e: Exception) {
+                if (!e.semServidor) throw e
                 online = false
                 if (local() == null) throw e
             }
@@ -632,9 +640,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val sala = config.salaId ?: return
         if (fila.temMudancas && local() != null) { mostrarCopia(abrir = true); return }
         val antes = copia.mudancas
-        val vez = naNuvem { it.aulaDaVez(sala) } ?: run {
+        val r = naNuvem { Result.success(it.aulaDaVez(sala)) }
+        if (r == null) {
             if (!online) mostrarCopia(abrir = true)
-            else if (copia.mudancas == antes) { _vez.value = null; _dados.value = null; jaSincronizou = true }
+            return // resposta estranha: fica o que está na tela
+        }
+        val vez = r.getOrNull()
+        // Com aula ao vivo nesta TV, ela é a da vez: a gestão pode tê-la encerrado, e "+ Aluna" cairia na seguinte.
+        val viva = sessao?.takeIf { it.estado.value.fase != FaseAula.FINALIZADA }
+        if (viva != null && vez?.aulaId != viva.aulaId) return
+        if (vez == null) {
+            if (copia.mudancas == antes) { _vez.value = null; _dados.value = null; jaSincronizou = true }
             return
         }
         val d = naNuvem { it.aula(vez.aulaId) } ?: run { if (!online) mostrarCopia(abrir = true); return }
@@ -784,7 +800,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 atualizarDia()
                 atualizarAula()
             } catch (e: Exception) {
-                if (e is SemConexao) online = false
+                if (e.semServidor) online = false
                 _mensagem.value = mensagemDe(e)
             } finally {
                 _ocupado.value = false
@@ -800,10 +816,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (fila.pendentes == 0) return
         val tinhaMudancas = fila.temMudancas
         try {
-            online = fila.enviar(r) || online
+            val tudo = withContext(Dispatchers.IO) { fila.enviar(r, ::recriarAula) }
+            online = tudo || online
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
         } catch (_: Exception) { }
+        fila.tirarFimRecusado()?.let(encerradas::remove)
         // O banco já sabe de tudo: volta a valer o que ele diz.
         if (tinhaMudancas && !fila.temMudancas) { atualizarAula(); atualizarDia(); atualizarCopia() }
+    }
+
+    /** A gestão tirou da grade a aula que esta TV deu sem internet: vira avulsa, com o mesmo id, para os resultados terem onde entrar. */
+    private fun recriarAula(id: String): Operacao.CriarAvulsa? {
+        val c = local() ?: return null
+        val d = c.aula(id) ?: return null
+        val tipo = c.tipos.firstOrNull { it.tipo.nome == d.tipo.nome } ?: return null
+        return Operacao.CriarAvulsa(d.id, d.salaId, tipo.id, d.duracaoMin, minOf(d.inicioPrevistoMs, agora()))
     }
 
     private suspend fun enviarSinal() {
@@ -975,8 +1003,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val nova = abrirAulaReal(d)
         if (d.status != StatusAula.EM_ANDAMENTO) {
             fila.esquecerRecusa()
+            nova.iniciar() // a fila antes da cópia: se faltar luz entre as duas, o início não se perde
             copia.iniciar(d.id, agora())
-            nova.iniciar()
             viewModelScope.launch { enviarFila() }
         }
     }
@@ -985,6 +1013,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun abrirAulaReal(d: DadosAula): SessaoAula {
         fecharEscopoTela()
+        relogio.prender()
         escopoAula?.cancel()
         val escopo = filho().also { escopoAula = it }
         val numeroPorSensor: Map<IdSensor, Int> = _pulseiras.value.mapNotNull { p -> p.bleId?.let { IdSensor.Ble(it.uppercase()) as IdSensor to p.numero } }.toMap() +
@@ -998,6 +1027,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             receptorId = config.receptorId,
             fotos = urls.toMap(),
             totais = totais,
+            relogio = relogio::agora,
         )
         noMotor.clear()
         d.participantes.forEach { noMotor[it.participacaoId] = it.pulseiraNumero to it.bleId }
@@ -1011,27 +1041,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun sincronizarMotor(s: SessaoAula, d: DadosAula) {
         val atuais = d.participantes.associateBy { it.participacaoId }
         noMotor.keys.filter { it !in atuais }.forEach { id -> noMotor.remove(id)?.let { s.remover(it.first) } }
-        atuais.values.forEach { p -> colocarNoMotor(s, p) }
+        colocarNoMotor(s, atuais.values)
     }
 
-    private fun colocarNoMotor(s: SessaoAula, p: ParticipanteNuvem) {
-        val atual = p.pulseiraNumero to p.bleId
-        val antes = noMotor[p.participacaoId]
-        if (antes == atual) return
-        if (antes != null && antes.first != p.pulseiraNumero) s.trocarPulseira(antes.first, p, urlDe(p.fotoCaminho))
-        else s.adicionar(p, urlDe(p.fotoCaminho))
-        noMotor[p.participacaoId] = atual
+    private fun colocarNoMotor(s: SessaoAula, participantes: Collection<ParticipanteNuvem>) {
+        val (jaEstao, novas) = participantes.filter { noMotor[it.participacaoId] != it.pulseiraNumero to it.bleId }.partition { it.participacaoId in noMotor }
+        // Primeiro quem trocou, tudo junto: a pulseira que uma larga pode ser a que outra pegou.
+        if (jaEstao.isNotEmpty()) s.trocarPulseiras(jaEstao.map { noMotor.getValue(it.participacaoId).first to it }) { urlDe(it.fotoCaminho) }
+        novas.forEach { s.adicionar(it, urlDe(it.fotoCaminho)) }
+        (jaEstao + novas).forEach { noMotor[it.participacaoId] = it.pulseiraNumero to it.bleId }
     }
 
     fun finalizarAula() {
         val s = sessao ?: return
         encerradas.add(s.aulaId)
-        copia.finalizar(s.aulaId)
-        s.finalizar()
-        viewModelScope.launch {
-            delay(3_000) // o fim entra na fila depois que o motor fecha os totais
-            enviarFila()
-        }
+        s.finalizar(aoGuardar = {
+            copia.finalizar(s.aulaId)
+            viewModelScope.launch { enviarFila() }
+        })
     }
 
     /** "Próxima aula": fecha a aula finalizada e volta para a aula da vez. */
@@ -1046,6 +1073,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val escopo = escopoAula
         sessao = null
         aulaAberta = null
+        relogio.soltar()
         noMotor.clear()
         escopoAula = null
         // Dá tempo de o fim da aula entrar na fila antes de desligar o motor.
@@ -1106,13 +1134,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val nova = _dados.value ?: return@launch
                 val s = sessao
                 if (s != null && s.aulaId == nova.id) {
-                    nova.participantes.firstOrNull { it.usuarioId == aluna.id }?.let { colocarNoMotor(s, it) }
+                    colocarNoMotor(s, nova.participantes.filter { it.usuarioId == aluna.id })
                     _tela.value = Tela.AulaReal(s, tituloDe(nova))
                 } else {
                     _tela.value = Tela.PreAula
                 }
             } catch (e: Exception) {
-                if (e is SemConexao) online = false
+                if (e.semServidor) online = false
                 _mensagem.value = mensagemDe(e)
             }
         }
@@ -1162,7 +1190,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 noBancoOuNaTv(r, { it.desvincular(d.id, a.usuarioId); mostrarDoBanco(it.aula(d.id)) }) {
                     // A mesma regra do banco: com batimentos, ela fica.
-                    val treinou = sessao?.takeIf { it.aulaId == d.id }?.estado?.value?.cards?.any { it.numeroPulseira == a.numero && it.qualidade.com > 0 } == true
+                    val treinou = sessao?.takeIf { it.aulaId == d.id }?.estado?.value?.cards
+                        ?.any { it.numeroPulseira == a.numero && (it.qualidade.com > 0 || it.segundosAtivos > 0 || it.calorias > 0 || it.pontos > 0) } == true
                     if (treinou) throw RecusaLocal("A aluna já tem batimentos nesta aula; ela fica na aula.")
                     copia.desvincular(d.id, a.usuarioId)
                     fila.adicionar(Operacao.Desvincular(d.id, a.usuarioId))
@@ -1172,7 +1201,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (s != null && s.aulaId == nova.id) sincronizarMotor(s, nova)
                 voltarDaEscolha()
             } catch (e: Exception) {
-                if (e is SemConexao) online = false
+                if (e.semServidor) online = false
                 _mensagem.value = mensagemDe(e)
             } finally {
                 _ocupado.value = false
@@ -1281,7 +1310,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _tela.value = Tela.Pulseiras
                 _mensagem.value = "Pronto: este sensor é de ${a.nome.substringBefore(' ')}, número $numero."
             } catch (e: Exception) {
-                if (e is SemConexao) online = false
+                if (e.semServidor) online = false
                 _mensagem.value = mensagemDe(e)
             } finally {
                 _ocupado.value = false
@@ -1438,7 +1467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         fun mensagemDe(e: Throwable): String = when (e) {
             is SemConexao -> "Sem conexão com o servidor. Confira a internet da TV."
-            is ErroSupabase -> e.mensagem.replaceFirstChar { it.uppercase() }
+            is ErroSupabase -> if (e.semServidor) "O servidor não respondeu. Tente de novo em um minuto." else e.mensagem.replaceFirstChar { it.uppercase() }
             is NaoConectada -> "A TV não está conectada. Faça o login em Configurações."
             else -> e.message ?: "Erro inesperado"
         }

@@ -93,6 +93,8 @@ data class ResultadoAluna(
     val minAlvo: Double,
     val minAtivos: Double,
     val sinal: QualidadeSinal? = null,
+    /** Se ela saiu e entrou de novo pelo celular, a participação é outra: o banco acha pela aluna (D75). */
+    val usuarioId: String? = null,
 )
 
 /** Bateria de uma pulseira ouvida pela TV, para o sinal de vida. */
@@ -395,6 +397,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
             resultados.forEach { r ->
                 add(buildJsonObject {
                     put("participacao_id", r.participacaoId)
+                    r.usuarioId?.let { put("usuario_id", it) }
                     put("pontos", arred(r.pontos, 2))
                     put("calorias", arred(r.calorias, 1))
                     put("min_zona", buildJsonObject { Zona.entries.forEach { z -> put(z.numero.toString(), arred(r.minPorZona[z] ?: 0.0, 1)) } })

@@ -660,3 +660,38 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - **Sinal das pulseiras** na tela da aula finalizada (gestão): % do tempo com sinal, quedas, tempo sem sinal e força (dBm). Na página da pulseira, o
   resumo de 30 dias. Conta do primeiro sinal em diante; o silêncio até o fim da aula aparece separado ("parou x min antes do fim").
 - `participacoes.sinal` fica nula nas aulas feitas com TV anterior à 0.13.0.
+
+## Rodada de testes (dezembro de 2026)
+
+Plano aprovado pelo Rodrigo. Cada correção tem um teste que falhava antes. Migrações `20261221000030` a `32`, TV 0.13.1.
+
+### D74. Quem pode o quê
+- **Login da equipe**: a professora edita alunas, não professoras nem o admin. Antes, ela conseguia trocar o e-mail de login do admin pela ficha.
+- **Fotos**: a aluna lê só a própria no armazenamento; a equipe lê todas. O ranking (D59) não mostra foto de colega que retirou o termo.
+- **Pulseiras**: professora e TV gravam só sensor, bateria e último sinal; número, situação e dona são do admin.
+- **Aula finalizada**: só o admin apaga participações.
+- `/login?volta=` só leva para páginas daqui.
+
+### D75. O resultado da aula não se perde
+- **Muda a D24**: ao salvar um horário, as aulas sem alunas mudam **no lugar**, com o mesmo id, inclusive a de hoje que ainda não aconteceu. Antes eram
+  apagadas e recriadas, e a TV sem internet ficava com uma aula que não existia mais. Se mesmo assim o banco não a tiver, a TV a cria de novo como avulsa.
+- **Aula esquecida aberta**: fecha sozinha, no fim previsto, quando a seguinte começa. Uma hora depois do fim, a gestão avisa no Início e mostra "Encerrar
+  aula". Os totais que a TV mandar depois entram do mesmo jeito.
+- O banco aceita o fim de aula sem o início, com relógio adiantado (vale a hora do banco) e de aluna que saiu e entrou de novo (acha por `usuario_id`).
+- **Fila da TV**: só a recusa de uma regra descarta um envio; login vencido e servidor fora do ar (5xx) esperam. O arquivo cresce por linhas, e os
+  batimentos vão em lotes de até 500.
+- Servidor fora do ar vale como sem internet: a TV usa a cópia (D72).
+- Durante a aula, a hora anda por um relógio que não muda quando a TV acerta o dela (`RelogioAula`).
+- Outro sensor no mesmo número, ou duas alunas que trocam de pulseira entre si, mantêm os totais.
+- Fim recusado pelo banco: a aula volta à tela com os totais.
+- Pulseira conectada e muda por 30 s é solta e reconecta. Isto só foi testado sem pulseira de verdade.
+
+### D76. Privacidade
+- Menor de idade: o aceite pelo app não basta; vale o papel assinado pelo responsável, registrado na gestão.
+- Termo retirado no meio da aula: ela não troca de pulseira, e os totais dela não são gravados.
+- Autorizar de novo cancela o pedido de exclusão em aberto. A exclusão de dados apaga também o sensor próprio.
+- O app da aluna guarda no aparelho só arquivos públicos; sem internet, mostra uma página de aviso.
+
+### D77. Presença é ter batimentos
+- "Aulas feitas" (Início, rankings, perfil, card da TV) e "x de y" da turma contam quem teve batimentos. Estar na lista, sozinho, não conta.
+- Nascimento: idade mínima de 5 anos, para pegar o ano digitado errado. A idade vira no fuso da academia.

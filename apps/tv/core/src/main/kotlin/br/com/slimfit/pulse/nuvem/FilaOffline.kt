@@ -3,7 +3,6 @@ package br.com.slimfit.pulse.nuvem
 import br.com.slimfit.pulse.dominio.Zona
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -13,6 +12,8 @@ import kotlinx.serialization.json.put
 interface ArmazenamentoFila {
     fun ler(): String?
     fun gravar(conteudo: String)
+    /** Escreve no fim, sem reescrever o resto. */
+    fun acrescentar(texto: String) = gravar((ler() ?: "") + texto)
 }
 
 class FilaEmMemoria(var conteudo: String? = null) : ArmazenamentoFila {
@@ -37,10 +38,14 @@ sealed interface Operacao {
  * depois"). Guarda tudo em ordem; [enviar] manda o que conseguir e para no primeiro
  * erro de conexão. Erro definitivo (regra do banco) descarta a operação e fica em
  * [ultimoErro], para não travar a fila para sempre.
+ *
+ * No arquivo, cada operação é uma linha, e `{"feito":n}` tira as n primeiras (D75): reescrever tudo a cada envio
+ * travava a TV depois de um dia sem internet.
  */
 class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     private val trava = Mutex()
-    private val itens: MutableList<Operacao> = carregar().toMutableList()
+    private var linhas = 0
+    private val itens: ArrayDeque<Operacao> = carregar()
 
     var ultimoErro: String? = null
         private set
@@ -48,6 +53,10 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     /** Vínculo sem internet que o banco recusou depois; fica até a próxima aula começar. */
     var vinculoRecusado: String? = null
         private set
+
+    /** Aula cujo fim o banco recusou: ela continua aberta lá, e a TV precisa voltar a ela. */
+    private var fimRecusado: String? = null
+    fun tirarFimRecusado(): String? = fimRecusado.also { fimRecusado = null }
 
     fun esquecerRecusa() { vinculoRecusado = null }
 
@@ -67,11 +76,13 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     fun adicionar(op: Operacao) {
         synchronized(itens) {
             itens.add(op)
-            salvar()
+            linhas++
+            armazenamento.acrescentar("\n" + paraJson(op))
         }
     }
 
-    suspend fun enviar(repo: RepositorioTv): Boolean = enviar { op ->
+    /** [recriar]: a aula que o banco não tem mais (o horário mudou na gestão com a TV sem internet), para ser criada de novo. */
+    suspend fun enviar(repo: RepositorioTv, recriar: (String) -> Operacao.CriarAvulsa? = { null }): Boolean = mandar(recriar) { op ->
         when (op) {
             is Operacao.CriarAvulsa -> repo.criarAulaAvulsa(op.salaId, op.tipoId, op.duracaoMin, op.aulaId, op.inicioMs)
             is Operacao.Vincular -> repo.vincularDaTv(op.participacaoId, op.aulaId, op.usuarioId, op.pulseiraId)
@@ -83,23 +94,41 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     }
 
     /** Envia em ordem. Devolve true se a fila ficou vazia. */
-    suspend fun enviar(executar: suspend (Operacao) -> Unit): Boolean = trava.withLock {
+    suspend fun enviar(executar: suspend (Operacao) -> Unit): Boolean = mandar({ null }, executar)
+
+    internal suspend fun mandar(recriar: (String) -> Operacao.CriarAvulsa?, executar: suspend (Operacao) -> Unit): Boolean = trava.withLock {
+        val recriadas = HashSet<String>()
         while (true) {
-            val op = synchronized(itens) { itens.firstOrNull() } ?: return true
+            val (op, n) = proxima() ?: return true
             try {
                 executar(op)
                 ultimoErro = null
             } catch (e: ErroSupabase) {
                 if (!e.definitivo) return false
+                val aula = op.aulaId
+                if (e.naoEncontrado && aula != null && recriadas.add(aula)) {
+                    val nova = recriar(aula)
+                    if (nova != null) try {
+                        executar(nova)
+                        continue
+                    } catch (x: ErroSupabase) {
+                        if (!x.definitivo) return false
+                    } catch (x: SemConexao) {
+                        return false
+                    } catch (x: NaoConectada) {
+                        return false
+                    }
+                }
                 ultimoErro = e.mensagem
                 if (op is Operacao.Vincular) vinculoRecusado = "${op.quem.substringBefore(' ')} ficou fora da aula: ${e.mensagem}"
+                if (op is Operacao.Finalizar) fimRecusado = op.aulaId
                 // Um lote junta várias alunas: a recusa de uma não pode levar os batimentos das outras.
                 val partes = (op as? Operacao.Leituras)?.leituras?.groupBy { it.participacaoId }.orEmpty()
                 if (partes.size > 1) {
                     synchronized(itens) {
-                        itens.remove(op)
+                        repeat(n) { itens.removeFirst() }
                         itens.addAll(0, partes.values.map { Operacao.Leituras(it, (op as Operacao.Leituras).receptorId) })
-                        salvar()
+                        reescrever()
                     }
                     continue
                 }
@@ -108,24 +137,63 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
             } catch (e: NaoConectada) {
                 return false
             }
-            synchronized(itens) {
-                itens.remove(op)
-                salvar()
-            }
+            synchronized(itens) { tirar(n) }
         }
         @Suppress("UNREACHABLE_CODE")
         true
     }
 
+    /** O que mandar agora e quantos itens da fila isso leva: leituras seguidas vão juntas, até [MAX_LOTE]. */
+    private fun proxima(): Pair<Operacao, Int>? = synchronized(itens) {
+        val op = itens.firstOrNull() ?: return null
+        if (op !is Operacao.Leituras) return op to 1
+        val lote = ArrayList(op.leituras)
+        var n = 1
+        while (n < itens.size) {
+            val x = itens[n] as? Operacao.Leituras ?: break
+            // Vêm da divisão de um lote recusado: uma aluna por vez, senão a recusa volta para sempre.
+            if (x.receptorId != op.receptorId || lote.size + x.leituras.size > MAX_LOTE || x.umaAluna || op.umaAluna) break
+            lote += x.leituras
+            n++
+        }
+        (if (n == 1) op else Operacao.Leituras(lote, op.receptorId)) to n
+    }
+
+    private val Operacao.Leituras.umaAluna get() = leituras.all { it.participacaoId == leituras[0].participacaoId }
+
+    private fun tirar(n: Int) {
+        repeat(n) { itens.removeFirst() }
+        // Os já enviados ficam no arquivo até a fila esvaziar, ou até serem a maior parte dele.
+        if (itens.isEmpty() || linhas > 200 && itens.size < linhas / 4) reescrever()
+        else { linhas++; armazenamento.acrescentar("\n{\"feito\":$n}") }
+    }
+
     // --------------------------------------------------------------- arquivo
 
-    private fun salvar() = armazenamento.gravar(JsonArray(itens.map(::paraJson)).toString())
+    private fun reescrever() {
+        linhas = itens.size
+        armazenamento.gravar(itens.joinToString("") { "\n" + paraJson(it) })
+    }
 
-    private fun carregar(): List<Operacao> {
-        val t = armazenamento.ler()?.takeIf { it.isNotBlank() } ?: return emptyList()
-        return runCatching {
-            ClienteSupabase.JSON_LEITOR.parseToJsonElement(t).arr.mapNotNull { deJson(it.obj) }
-        }.getOrDefault(emptyList())
+    private fun carregar(): ArrayDeque<Operacao> {
+        val fila = ArrayDeque<Operacao>()
+        val t = armazenamento.ler()?.trim()?.ifEmpty { null } ?: return fila
+        // Até a 0.13.0 o arquivo era uma lista só.
+        if (t.startsWith("[")) {
+            runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(t).arr.mapNotNullTo(fila) { deJson(it.obj) } }
+            linhas = fila.size
+            armazenamento.gravar(fila.joinToString("") { "\n" + paraJson(it) })
+            return fila
+        }
+        t.lineSequence().filter { it.isNotBlank() }.forEach { l ->
+            linhas++
+            // Linha pela metade (faltou luz ao gravar): perde só ela.
+            val o = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(l).obj }.getOrNull() ?: return@forEach
+            val feito = o.inteiro("feito")
+            if (feito != null) repeat(minOf(feito, fila.size)) { fila.removeFirst() }
+            else runCatching { deJson(o) }.getOrNull()?.let(fila::add)
+        }
+        return fila
     }
 
     private fun paraJson(op: Operacao): JsonObject = when (op) {
@@ -169,6 +237,7 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
                 val z = r.objeto("min_zona")
                 ResultadoAluna(
                     participacaoId = r.texto("participacao_id")!!,
+                    usuarioId = r.texto("usuario_id"),
                     pontos = r.numero("pontos") ?: 0.0,
                     calorias = r.numero("calorias") ?: 0.0,
                     minPorZona = Zona.entries.associateWith { zz -> z?.numero(zz.numero.toString()) ?: 0.0 },
@@ -187,4 +256,14 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
         )
         else -> null
     }
+
+    private companion object { const val MAX_LOTE = 500 }
+}
+
+/** A aula de que a operação depende (os batimentos dependem da participação). */
+private val Operacao.aulaId: String? get() = when (this) {
+    is Operacao.Vincular -> aulaId
+    is Operacao.Iniciar -> aulaId
+    is Operacao.Finalizar -> aulaId
+    else -> null
 }

@@ -137,8 +137,8 @@ class MainActivity : ComponentActivity() {
                 val dispositivos by vm.dispositivos.collectAsStateWithLifecycle()
                 val selecionado by vm.selecionado.collectAsStateWithLifecycle()
                 val perfil by vm.perfil.collectAsStateWithLifecycle()
-                var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                var agora by remember { mutableLongStateOf(vm.agora()) }
+                LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 TelaTesteSinal(
                     estado = estado,
                     dispositivos = dispositivos,
@@ -158,8 +158,8 @@ class MainActivity : ComponentActivity() {
                 val diagnostico by vm.diagnosticoBle.collectAsStateWithLifecycle()
                 val escolhida by vm.cartaoPulseira.collectAsStateWithLifecycle()
                 // Recalcula a cada segundo: batimento, sinal e quem está usando mudam.
-                var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                var agora by remember { mutableLongStateOf(vm.agora()) }
+                LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 val cartoes = remember(agora) { vm.cartoesPulseiras() }
                 TelaPulseiras(
                     estado = estado,
@@ -181,7 +181,7 @@ class MainActivity : ComponentActivity() {
             is Tela.VincularBle -> {
                 // Recalcula a cada segundo (cadastro e sinal mudam).
                 var agora by remember { mutableLongStateOf(0L) }
-                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 val opcoes = remember(agora) { vm.opcoesVincularBle(tela.sensor) }
                 TelaEscolherPulseira(
                     titulo = "Vincular sensor à pulseira nº…",
@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity() {
             }
             is Tela.EscolherPulseira -> {
                 var agora by remember { mutableLongStateOf(0L) }
-                LaunchedEffect(Unit) { while (true) { agora = System.currentTimeMillis(); delay(1_000) } }
+                LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 val opcoes = remember(agora) { vm.opcoesPulseira(tela.aluna.id) }
                 TelaEscolherPulseira(
                     titulo = "Pulseira para ${tela.aluna.nome.substringBefore(' ')}",

@@ -5,6 +5,7 @@ import br.com.slimfit.pulse.nuvem.ArmazenamentoFila
 import br.com.slimfit.pulse.nuvem.ArmazenamentoSessao
 import br.com.slimfit.pulse.nuvem.Sessao
 import java.io.File
+import java.io.FileOutputStream
 
 /** Login da TV guardado no aparelho (fica conectada mesmo depois de desligar). */
 class SessaoAndroid(context: Context) : ArmazenamentoSessao {
@@ -58,12 +59,20 @@ class FilaEmArquivo(context: Context, nome: String = "fila.json") : Armazenament
     override fun gravar(conteudo: String) {
         // Grava num temporário e troca, para nunca ficar com um arquivo pela metade.
         runCatching {
-            temporario.writeText(conteudo)
+            escrever(temporario, conteudo, noFim = false)
             if (!temporario.renameTo(arquivo)) {
                 arquivo.writeText(conteudo)
                 temporario.delete()
             }
         }
+    }
+
+    override fun acrescentar(texto: String) { runCatching { escrever(arquivo, texto, noFim = true) } }
+
+    /** Só volta com o texto no disco: a TV é desligada na tomada. */
+    private fun escrever(f: File, texto: String, noFim: Boolean) = FileOutputStream(f, noFim).use {
+        it.write(texto.toByteArray())
+        it.fd.sync()
     }
 }
 

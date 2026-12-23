@@ -234,11 +234,19 @@ class AulaAoVivo(
      * A aluna troca de pulseira no meio da aula (D38): os totais dela continuam;
      * só o que é da pulseira (bateria, sinal, série, quedas) recomeça.
      */
-    fun trocarPulseira(numeroAntigo: Int, novo: Participante) {
-        val antigo = participantes.firstOrNull { it.numeroPulseira == numeroAntigo }
-        val acc = antigo?.let { porSensor.remove(it.sensor) }
-        if (antigo == null || acc == null) { adicionar(novo); return }
-        participantes.remove(antigo)
+    fun trocarPulseira(numeroAntigo: Int, novo: Participante) = trocarPulseiras(listOf(numeroAntigo to novo))
+
+    /** Várias de uma vez (número antigo → como fica): duas alunas podem ter trocado de pulseira entre si. */
+    fun trocarPulseiras(trocas: List<Pair<Int, Participante>>) {
+        val tiradas = trocas.map { (numero, novo) ->
+            val antigo = participantes.firstOrNull { it.numeroPulseira == numero }
+            antigo?.let(participantes::remove)
+            novo to antigo?.let { porSensor.remove(it.sensor) }
+        }
+        tiradas.forEach { (novo, acc) -> if (acc == null) adicionar(novo) else recolocar(novo, acc) }
+    }
+
+    private fun recolocar(novo: Participante, acc: Acumulado) {
         remover(novo.numeroPulseira)
         porSensor.remove(novo.sensor)?.let { participantes.remove(it.p) }
         acc.p = novo
