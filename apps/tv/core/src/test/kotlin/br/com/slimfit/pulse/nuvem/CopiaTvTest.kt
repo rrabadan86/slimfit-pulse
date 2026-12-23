@@ -16,7 +16,7 @@ class CopiaTvTest {
 
     private fun json(aulas: String = aula("a1", "agendada", "2026-12-22T10:00:00+00:00", 1)) = ClienteSupabase.JSON_LEITOR.parseToJsonElement(
         """{"aulas":[$aulas],
-        "alunas":[{"id":"u1","nome":"Ana Teste","foto_url":null,"nascimento":"1990-01-01","sexo":"F","peso_kg":60,"fc_max":180,"liberada":true},
+        "alunas":[{"id":"u1","nome":"Ana Teste","foto_url":null,"nascimento":"1990-01-01","sexo":"F","peso_kg":60,"fc_max":180,"liberada":true,"fc_limite":130,"horarios":{"07:00":6}},
                   {"id":"u2","nome":"Bia Teste","foto_url":"f/2.jpg","nascimento":null,"sexo":null,"peso_kg":null,"fc_max":null,"liberada":true},
                   {"id":"u3","nome":"Carla Teste","liberada":false}],
         "pulseiras":[{"id":"p43","numero":43,"modelo":"HW9","ble_id":"AA:43","status":"ativa","dona_id":null,"dona":null},
@@ -37,9 +37,11 @@ class CopiaTvTest {
         val p = c.vincular("a1", "u1", "p43") { "id-da-tv" }
         assertEquals("id-da-tv", p.participacaoId)
         assertEquals(43 to "AA:43", p.pulseiraNumero to p.bleId)
+        assertEquals(130, p.fcLimite)
         c.iniciar("a1", dez + min)
         val religada = CopiaTv(arq).atual!!
         assertEquals(c.atual, religada)
+        assertEquals(130 to mapOf("07:00" to 6), religada.alunas.first { it.id == "u1" }.let { it.fcLimite to it.horarios })
         assertEquals(EstadoVez.EM_ANDAMENTO, religada.vez(dez + 5 * min)?.estado)
         val d = religada.aula("a1")!!
         assertEquals(dez + min, d.iniciadaEmMs)

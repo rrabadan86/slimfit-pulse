@@ -28,6 +28,9 @@ data class FichaAluna(
     val aulasNoMes: Int? = null,
     /** Maior pontuação dela numa aula anterior. */
     val recordePontos: Double? = null,
+    /** Batimentos que ela não deve passar, anotados pela equipe (D83). */
+    val limiteBpm: Int? = null,
+    val historico: HistoricoAluna? = null,
 )
 
 /** Verso do card (D38): lado da aluna e lado da pulseira. */
@@ -101,6 +104,12 @@ data class EstadoCard(
     /** "Ana", ou "Ana P." quando há outra Ana na turma (D44). */
     val primeiroNome: String = nome.trim().substringBefore(' '),
     val qualidade: QualidadeSinal = QualidadeSinal(),
+    /** "Suba 3%", "No alvo 2:16", "Baixe para 130"; vazia sem sinal. */
+    val frase: String = "",
+    /** Passou do limite dela (D83). */
+    val acimaDoLimite: Boolean = false,
+    /** Só no fim da aula (D85). */
+    val conquista: String? = null,
 ) {
     val iniciais: String get() = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
     val minutosAlvo: Int get() = segundosAlvo / 60
@@ -124,7 +133,17 @@ data class EstadoAula(
     val pulseirasSemAluna: List<Int>,
     /** Passou 10 min do horário previsto: a TV pergunta "Finalizar aula?". */
     val perguntarFinalizar: Boolean,
-)
+    /** Soma dos pontos que a turma busca hoje (D84); null = ninguém tem histórico. */
+    val metaTurma: Int? = null,
+    /** Últimos 5 min: quanto falta. */
+    val restanteMs: Long? = null,
+    /** Quando a turma toda ficou junta no alvo, no tempo da aula. */
+    val todasEmMs: Long? = null,
+) {
+    val pontosTurma: Int get() = cards.sumOf { it.pontos }.toInt()
+    /** O aviso de limite nunca é coberto. */
+    val todasNoAlvo: Boolean get() = fase == FaseAula.AO_VIVO && todasEmMs != null && decorridoMs - todasEmMs in 0 until Desafio.MOSTRA_TODAS_MS && cards.none { it.acimaDoLimite }
+}
 
 /** Totais de uma aluna, para guardar no aparelho e retomar se a TV reiniciar. */
 data class TotaisAluna(
@@ -180,6 +199,12 @@ class AulaAoVivo(
         var bpmAntes: Int? = null
         /** Segundos seguidos sem sinal, depois do primeiro sinal. */
         var buraco = 0
+        /** Segundos seguidos no alvo; uma saída curta não zera. */
+        var seguidos = 0
+        var fora = 0
+        var acima = 0
+        var deVolta = 0
+        var acimaDoLimite = false
     }
 
     private class MedidorSinal {
@@ -203,6 +228,8 @@ class AulaAoVivo(
     private var iniciadaEm: Long? = null
     private var finalizadaEm: Long? = null
     private var ultimoSegundo: Long? = null
+    private var juntas = 0
+    private var todasEm: Long? = null
 
     fun registrar(l: LeituraPulseira) {
         // Fecha os segundos anteriores com o estado de antes desta leitura, para que a
@@ -254,6 +281,7 @@ class AulaAoVivo(
         acc.ultimaLeituraMs = null; acc.tinhaSinal = false
         acc.sinal = MedidorSinal(); acc.bpmAntes = null; acc.buraco = 0
         acc.ultimos.clear()
+        acc.acimaDoLimite = false; acc.acima = 0; acc.deVolta = 0; acc.seguidos = 0; acc.fora = 0
         participantes.add(novo)
         participantes.sortBy { it.numeroPulseira }
         porSensor[novo.sensor] = acc
@@ -264,6 +292,16 @@ class AulaAoVivo(
         val p = participantes.firstOrNull { it.numeroPulseira == numeroPulseira } ?: return
         participantes.remove(p)
         porSensor.remove(p.sensor)
+    }
+
+    /** A equipe mudou o limite no meio da aula. */
+    fun mudarLimite(numeroPulseira: Int, bpm: Int?) {
+        val i = participantes.indexOfFirst { it.numeroPulseira == numeroPulseira }
+        val a = participantes.getOrNull(i)?.let { porSensor[it.sensor] } ?: return
+        if (a.p.ficha.limiteBpm == bpm) return
+        a.p = a.p.copy(ficha = a.p.ficha.copy(limiteBpm = bpm))
+        participantes[i] = a.p
+        a.acimaDoLimite = false; a.acima = 0; a.deVolta = 0
     }
 
     val numeros: List<Int> get() = participantes.map { it.numeroPulseira }
@@ -303,14 +341,21 @@ class AulaAoVivo(
             FaseAula.AO_VIVO -> agoraMs - iniciadaEm!!
             FaseAula.FINALIZADA -> finalizadaEm!! - iniciadaEm!!
         }
+        val restante = duracaoPrevistaMin * 60_000L - decorrido
+        val retaFinal = fase == FaseAula.AO_VIVO && restante in 1..Desafio.RETA_FINAL_MS
         avulsas.entries.removeAll { agoraMs - it.value > limpeza.maxQuedaMs }
         return EstadoAula(
             fase = fase,
             tipo = tipo,
             decorridoMs = decorrido,
-            cards = comPosicao(comNomeCurto(participantes.map { card(porSensor.getValue(it.sensor), agoraMs) })),
+            cards = comPosicao(comNomeCurto(participantes.map { card(porSensor.getValue(it.sensor), agoraMs, retaFinal) })),
             pulseirasSemAluna = avulsas.keys.sorted(),
             perguntarFinalizar = fase == FaseAula.AO_VIVO && decorrido > (duracaoPrevistaMin + 10) * 60_000L,
+            metaTurma = Desafio.metaDaTurma(
+                porSensor.values.filter { decorrido < Desafio.PRAZO_CHEGAR_MS || it.sinal.com > 0 || it.pontos > 0 }.map { it.p.ficha.historico?.mediaPontos },
+            ),
+            restanteMs = restante.takeIf { retaFinal },
+            todasEmMs = todasEm,
         )
     }
 
@@ -335,6 +380,7 @@ class AulaAoVivo(
                 a.historico.addLast(bpm?.let { Fisiologia.percentual(it, a.p.perfil.fcMax) })
                 if (a.historico.size > PONTOS_HISTORICO) a.historico.removeFirst()
             }
+            conferirLimite(a, bpm)
             if (bpm == null) {
                 if (aoVivo && a.tinhaSinal) a.sinal.quedas++
                 if (aoVivo && a.bpmAntes != null) a.buraco++
@@ -353,7 +399,25 @@ class AulaAoVivo(
             a.rssi?.let { a.sinal.somaRssi += it; a.sinal.nRssi++ }
             fecharBuraco(a, bpm)
             contar(a, bpm)
+            if (Zona.porPercentual(pct) == tipo.zonaAlvo) { a.seguidos++; a.fora = 0 } else if (++a.fora > 5) a.seguidos = 0
         }
+        if (aoVivo) conferirTodas(t)
+    }
+
+    private fun conferirLimite(a: Acumulado, bpm: Int?) {
+        val limite = a.p.ficha.limiteBpm ?: return
+        if (bpm != null && bpm > limite) { a.acima++; a.deVolta = 0 } else { a.deVolta++; a.acima = 0 }
+        if (a.acima >= Desafio.SEG_ACIMA) a.acimaDoLimite = true
+        else if (a.deVolta >= Desafio.SEG_DE_VOLTA) a.acimaDoLimite = false
+    }
+
+    /** Quem tem limite não entra na conta: a turma não depende dela, nem a TV a empurra para a zona. */
+    private fun conferirTodas(t: Long) {
+        val inicio = iniciadaEm ?: return
+        val contam = porSensor.values.filter { it.p.ficha.limiteBpm == null && (it.tinhaSinal || it.bpmAntes != null && it.buraco <= MAX_BURACO_SEG) }
+        juntas = if (contam.size >= 2 && contam.all { it.tinhaSinal && it.fora == 0 && it.seguidos > 0 }) juntas + 1 else 0
+        val agora = t - inicio
+        if (juntas >= Desafio.SEG_TODAS && agora - (todasEm ?: -Desafio.ENTRE_TODAS_MS) >= Desafio.ENTRE_TODAS_MS && porSensor.values.none { it.acimaDoLimite }) todasEm = agora
     }
 
     /** O sinal voltou: buraco curto é completado em linha reta entre o antes e o depois; longo fica sem contar, para não inventar treino. */
@@ -386,7 +450,7 @@ class AulaAoVivo(
         return cards.mapIndexed { i, c -> c.copy(primeiroNome = curtos[i]) }
     }
 
-    private fun card(a: Acumulado, agoraMs: Long): EstadoCard {
+    private fun card(a: Acumulado, agoraMs: Long, retaFinal: Boolean): EstadoCard {
         val bpm = a.filtro.valorEm(agoraMs)
         val pct = bpm?.let { Fisiologia.percentual(it, a.p.perfil.fcMax) }
         val zona = pct?.let { Zona.porPercentual(it) }
@@ -429,6 +493,12 @@ class AulaAoVivo(
                 segundosEstimados = a.sinal.estimados,
             ),
             qualidade = a.sinal.ler(a.buraco),
+            frase = if (pct == null) "" else Desafio.frase(
+                pct, zona, tipo.zonaAlvo, a.seguidos, a.p.ficha.limiteBpm, a.acimaDoLimite, a.segundosAcima95 > 120, retaFinal, a.pontos, a.p.ficha.recordePontos,
+            ),
+            acimaDoLimite = a.acimaDoLimite && bpm != null,
+            conquista = if (fase != FaseAula.FINALIZADA) null
+                else Desafio.conquista(a.pontos, a.segundosAlvo, a.segundosAtivos, a.p.ficha.recordePontos, a.p.ficha.historico, a.p.ficha.limiteBpm != null),
         )
     }
 

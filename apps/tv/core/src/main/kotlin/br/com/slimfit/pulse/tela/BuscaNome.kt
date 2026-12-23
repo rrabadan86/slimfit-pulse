@@ -8,6 +8,9 @@ object BuscaNome {
     private val ESPACOS = Regex("\\s+")
 
     private fun simples(t: String) = Normalizer.normalize(t, Normalizer.Form.NFD).replace(ACENTOS, "").lowercase()
+    /** Ordem alfabética sem olhar acento nem maiúscula. */
+    fun ordem(): Comparator<String> = compareBy { simples(it) }
+
     private fun palavras(t: String) = simples(t).trim().split(ESPACOS).filter { it.isNotEmpty() }
 
     /** Cada pedaço digitado começa alguma palavra do nome; quem tem o primeiro nome assim vem antes. */

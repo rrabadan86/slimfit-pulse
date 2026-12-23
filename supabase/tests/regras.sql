@@ -1242,7 +1242,7 @@ select pg_temp.falha($$insert into public.limites_bpm (usuario_id, bpm) select c
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
 select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'aluna não vê limite nenhum');
 select pg_temp.falha($$insert into public.limites_bpm (usuario_id, bpm) select bruna, 200 from t_lim$$, '', '...nem anota o próprio');
-select pg_temp.ok((select count(*) from public.tv_extras((select sala from t_lim))) = 0, '...nem lê os dados da lista da TV');
+select pg_temp.ok((select count(*) from public.tv_quem_costuma_vir((select sala from t_lim))) = 0, '...nem lê os dados da lista da TV');
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000004'); -- outra academia
 select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'outra academia não vê o limite');
 reset role;
@@ -1258,7 +1258,7 @@ insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_p
 insert into public.participacoes (aula_id, usuario_id, pulseira_id, pontos, calorias, min_ativos)
   select aula, bruna, pg_temp.pul(43), n * 10, 100, 30 from t_hist, t_lim where n <> 4;
 create temp table t_hoje on commit drop as select gen_random_uuid() as aula;
-grant select on t_hoje to authenticated;
+grant select on t_hoje, t_hist to authenticated;
 insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min)
   select aula, '00000000-0000-0000-0000-00000000a001', sala, tipo, current_date + 2, now() + interval '2 days', 50 from t_hoje, t_lim;
 insert into public.participacoes (aula_id, usuario_id, pulseira_id) select aula, bruna, pg_temp.pul(43) from t_hoje, t_lim;
@@ -1266,9 +1266,9 @@ set local role authenticated;
 select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
 create temp table t_p on commit drop as select public.tv_aula(aula) -> 'participantes' -> 0 as p from t_hoje;
 select pg_temp.ok((select (p ->> 'fc_limite')::int = 130 from t_p), 'a TV recebe o limite');
-select pg_temp.ok((select (p -> 'historico' ->> 'media')::numeric = 27.5 and (p -> 'historico' ->> 'ultima')::numeric = 10 and (p -> 'historico' ->> 'aulas')::int = 4 from t_p), '...a média das aulas do mesmo tipo e a última');
+select pg_temp.ok((select (p -> 'historico' ->> 'media')::numeric = 27.5 and (p -> 'historico' ->> 'melhor_mes')::numeric is not distinct from (select max(n * 10)::numeric from t_hist where n <> 4 and date_trunc('month', quando at time zone 'America/Sao_Paulo') = date_trunc('month', now() at time zone 'America/Sao_Paulo')) and (p -> 'historico' ->> 'aulas')::int = 4 from t_p), '...a média das aulas do mesmo tipo e a melhor do mês');
 select pg_temp.ok((select (p -> 'historico' ->> 'semanas')::int = 3 from t_p), '...e as semanas seguidas até a passada (a quarta falhou)');
-select pg_temp.ok((select fc_limite = 130 and (horarios ->> '07:00')::int >= 3 from public.tv_extras((select sala from t_lim)) where usuario_id = (select bruna from t_lim)), 'quem costuma vir às 7h');
+select pg_temp.ok((select (horarios ->> '07:00')::int >= 3 from public.tv_quem_costuma_vir((select sala from t_lim)) where usuario_id = (select bruna from t_lim)), 'quem costuma vir às 7h');
 select pg_temp.ok((select (e ->> 'fc_limite')::int = 130 and e -> 'horarios' ? '07:00' from jsonb_array_elements(public.tv_copia((select sala from t_lim)) -> 'alunas') e where e ->> 'id' = (select bruna::text from t_lim)), '...e vai na cópia sem internet');
 delete from public.limites_bpm where usuario_id = (select bruna from t_lim);
 select pg_temp.ok((select count(*) from public.limites_bpm) = 0, 'professora tira o limite');

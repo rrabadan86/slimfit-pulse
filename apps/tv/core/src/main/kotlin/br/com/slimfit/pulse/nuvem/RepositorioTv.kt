@@ -1,5 +1,6 @@
 package br.com.slimfit.pulse.nuvem
 
+import br.com.slimfit.pulse.aula.HistoricoAluna
 import br.com.slimfit.pulse.aula.QualidadeSinal
 import br.com.slimfit.pulse.aula.TotaisAluna
 import br.com.slimfit.pulse.dominio.Sexo
@@ -63,6 +64,9 @@ data class ParticipanteNuvem(
     val modeloPulseira: String? = null,
     val aulasNoMes: Int? = null,
     val recordePontos: Double? = null,
+    /** Limite de batimentos anotado pela equipe (D83). */
+    val fcLimite: Int? = null,
+    val historico: HistoricoAluna? = null,
 )
 
 enum class StatusAula { AGENDADA, EM_ANDAMENTO, FINALIZADA }
@@ -233,6 +237,10 @@ class RepositorioTv(private val c: ClienteSupabase) {
             AlunaNuvem(o.texto("id")!!, o.texto("nome") ?: "", o.texto("foto_url"))
         }
 
+    /** Aluna → aulas dela nas últimas 4 semanas, por hora de início (D86). */
+    suspend fun quemCostumaVir(salaId: String): Map<String, Map<String, Int>> =
+        c.rpc("tv_quem_costuma_vir", buildJsonObject { put("p_sala", salaId) }).arr.associate { it.obj.texto("usuario_id")!! to lerHorarios(it.obj.objeto("horarios")) }
+
     suspend fun pulseiras(): List<PulseiraNuvem> =
         c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria,ultimo_sinal,dona_id,dona:usuarios!pulseiras_dona_id_fkey(nome)&arquivada_em=is.null&or=(dona_id.is.null,ble_id.not.is.null)&order=numero").map { lerPulseira(it.obj) }
 
@@ -371,11 +379,18 @@ class RepositorioTv(private val c: ClienteSupabase) {
                         modeloPulseira = p.texto("pulseira_modelo"),
                         aulasNoMes = p.inteiro("aulas_mes"),
                         recordePontos = p.numero("recorde_pontos"),
+                        fcLimite = p.inteiro("fc_limite"),
+                        historico = lerHistorico(p.objeto("historico")),
                     )
                 },
                 avulsa = o.logico("avulsa") == true,
             )
         }
+
+        fun lerHistorico(o: JsonObject?): HistoricoAluna? = o?.inteiro("aulas")?.let { HistoricoAluna(it, o.numero("media"), o.numero("melhor_mes"), o.inteiro("semanas") ?: 0) }
+
+        /** {"07:00": 6} */
+        fun lerHorarios(o: JsonObject?): Map<String, Int> = o?.keys?.associateWith { o.inteiro(it) ?: 0 } ?: emptyMap()
 
         /** Totais da participação no banco; null se ainda não há nada contado. */
         fun lerTotais(p: JsonObject): TotaisAluna? {

@@ -23,6 +23,9 @@ data class AlunaCopia(
     val fcMax: Int?,
     /** false = o termo não permite: o banco recusaria. */
     val liberada: Boolean,
+    val fcLimite: Int? = null,
+    /** Aulas dela nas últimas 4 semanas, por hora de início (D86). */
+    val horarios: Map<String, Int> = emptyMap(),
 )
 
 data class TipoCopia(val id: String, val tipo: TipoAula)
@@ -99,7 +102,7 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
             if (!a.liberada) throw RecusaLocal("${a.nome.substringBefore(' ')} ainda não aceitou o termo da pulseira: ela pode treinar sem pulseira.")
             val vagas = if (d.avulsa) c.pulseirasDoStudio() else d.vagas
             if (d.participantes.size >= vagas) throw RecusaLocal("Turma cheia ($vagas vagas).")
-            ParticipanteNuvem(novoId(), a.id, a.nome, a.fotoCaminho, a.nascimento, a.sexo, a.pesoKg, a.fcMax, p.id, p.numero, p.bleId, modeloPulseira = p.modelo)
+            ParticipanteNuvem(novoId(), a.id, a.nome, a.fotoCaminho, a.nascimento, a.sexo, a.pesoKg, a.fcMax, p.id, p.numero, p.bleId, modeloPulseira = p.modelo, fcLimite = a.fcLimite)
         }
         mudar(c.comAula(d.copy(participantes = d.participantes.filter { it.usuarioId != usuarioId } + novo)))
         return novo
@@ -140,6 +143,7 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
                     a.texto("nascimento")?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() },
                     when (a.texto("sexo")) { "M" -> Sexo.M; "F" -> Sexo.F; else -> null },
                     a.numero("peso_kg"), a.inteiro("fc_max"), a.logico("liberada") != false,
+                    a.inteiro("fc_limite"), RepositorioTv.lerHorarios(a.objeto("horarios")),
                 )
             },
             pulseiras = o.lista("pulseiras").map { RepositorioTv.lerPulseira(it.obj) },
@@ -154,6 +158,7 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
                     add(buildJsonObject {
                         put("id", a.id); put("nome", a.nome); put("foto_url", a.fotoCaminho); put("nascimento", a.nascimento?.toString())
                         put("sexo", a.sexo?.name); put("peso_kg", a.pesoKg); put("fc_max", a.fcMax); put("liberada", a.liberada)
+                        put("fc_limite", a.fcLimite); put("horarios", buildJsonObject { a.horarios.forEach { (h, n) -> put(h, n) } })
                     })
                 }
             })
@@ -186,6 +191,8 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
                         put("nascimento", p.nascimento?.toString()); put("sexo", p.sexo?.name); put("peso_kg", p.pesoKg); put("fc_max", p.fcMax)
                         put("pulseira_id", p.pulseiraId); put("pulseira_numero", p.pulseiraNumero); put("ble_id", p.bleId)
                         put("pulseira_modelo", p.modeloPulseira); put("aulas_mes", p.aulasNoMes); put("recorde_pontos", p.recordePontos)
+                        put("fc_limite", p.fcLimite)
+                        p.historico?.let { h -> put("historico", buildJsonObject { put("aulas", h.aulas); put("media", h.mediaPontos); put("melhor_mes", h.melhorDoMes); put("semanas", h.semanasSeguidas) }) }
                     })
                 }
             })

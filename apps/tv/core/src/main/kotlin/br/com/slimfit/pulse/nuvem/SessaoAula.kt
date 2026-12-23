@@ -57,7 +57,7 @@ fun ParticipanteNuvem.paraParticipante(hoje: LocalDate, fotoUrl: String? = null)
             fcMax = fcMax ?: Fisiologia.fcMaxTanaka(idade),
         ),
         fotoUrl = fotoUrl,
-        ficha = FichaAluna(idade = idadeReal, modeloPulseira = modeloPulseira, aulasNoMes = aulasNoMes, recordePontos = recordePontos),
+        ficha = FichaAluna(idade = idadeReal, modeloPulseira = modeloPulseira, aulasNoMes = aulasNoMes, recordePontos = recordePontos, limiteBpm = fcLimite, historico = historico),
     )
 }
 
@@ -200,6 +200,8 @@ class SessaoAula(
         participacaoPorNumero[p.pulseiraNumero] = p.participacaoId
         usuarios[p.participacaoId] = p.usuarioId
     }
+
+    fun mudarLimite(numeroPulseira: Int, bpm: Int?) = controlador.mudarLimite(numeroPulseira, bpm)
 
     fun remover(numeroPulseira: Int) {
         synchronized(participacaoPorNumero) { participacaoPorNumero.remove(numeroPulseira) }

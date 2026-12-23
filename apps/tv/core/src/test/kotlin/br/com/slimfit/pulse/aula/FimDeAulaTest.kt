@@ -28,10 +28,20 @@ class FimDeAulaTest {
         assertEquals(1520, r.caloriasTurma)
         assertEquals(15, r.mediaAlvoMin) // (20 + 30 + 10 + 0) / 4 ativas
         assertEquals(52, r.duracaoMin)
+        assertEquals(60, r.minutosAlvoTurma)
+        assertEquals(147, r.pontosTurma)
+        assertEquals(false, r.bateuMeta)
         assertEquals(
             listOf(PassoFim.Totais, PassoFim.Suspense, PassoFim.Revelar(3), PassoFim.Revelar(2), PassoFim.Revelar(1), PassoFim.Final, PassoFim.Cards),
             r.roteiro,
         )
+    }
+
+    @Test fun `conquistas de quem ficou fora do podio e meta batida`() {
+        val quatro = (1..5).map { card(40 + it, "Aluna $it", 60.0 - it * 10, 90.0, 60, 600).copy(conquista = "$it min no alvo".takeIf { _ -> it != 5 }) }
+        val r = estado(*quatro.toTypedArray()).copy(metaTurma = 150).resumoFim()
+        assertEquals(listOf("Aluna 4"), r.conquistas.map { it.nome })
+        assertEquals(true, r.bateuMeta)
     }
 
     @Test fun `com duas alunas revela 2o e 1o, sem ninguem vai direto ao final`() {

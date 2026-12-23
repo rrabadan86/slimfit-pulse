@@ -58,6 +58,7 @@ class ControladorAula(
     fun finalizar() = acao { if (it.estado(relogio()).fase == FaseAula.AO_VIVO) it.finalizar(relogio()) }
     fun adicionar(p: Participante) = acao { it.adicionar(p) }
     fun remover(numeroPulseira: Int) = acao { it.remover(numeroPulseira) }
+    fun mudarLimite(numeroPulseira: Int, bpm: Int?) = acao { it.mudarLimite(numeroPulseira, bpm) }
     fun trocarPulseiras(trocas: List<Pair<Int, Participante>>) = acao { it.trocarPulseiras(trocas) }
     fun restaurar(totais: Map<Int, TotaisAluna>) = acao { a -> totais.forEach { (n, t) -> a.restaurar(n, t) } }
 

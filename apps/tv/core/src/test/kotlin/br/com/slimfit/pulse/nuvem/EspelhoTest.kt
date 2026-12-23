@@ -39,6 +39,24 @@ class EspelhoTest {
     }
 
     @Test
+    fun `meta, reta final, avisos e lugares chegam na espelho sem o limite de ninguem`() {
+        val e = estado.copy(
+            metaTurma = 900, restanteMs = 90_000, todasEmMs = 599_000,
+            cards = estado.cards.mapIndexed { i, c -> c.copy(acimaDoLimite = i == 2, conquista = "Primeira aula".takeIf { i == 1 }, ficha = c.ficha.copy(posicao = i + 1)) },
+        )
+        val lido = retrato(e).quadro.estado
+        assertEquals(listOf<Any?>(900, 90_000L, 599_000L), listOf(lido.metaTurma, lido.restanteMs, lido.todasEmMs))
+        assertEquals(e.cards.map { listOf(it.frase, it.acimaDoLimite, it.conquista) }, lido.cards.map { listOf(it.frase, it.acimaDoLimite, it.conquista) })
+        assertEquals(listOf(1, 2, 3, null), lido.cards.take(4).map { it.ficha.posicao })
+        assertTrue("limite" !in EspelhoJson.escrever("SlimFit", e).toString())
+        val a = AcompanhaEspelho()
+        a.recebeu(retrato(e), 0)
+        assertEquals(88_000, a.exibir(2_000)!!.quadro.estado.restanteMs, "a contagem anda entre um retrato e outro")
+        val semContato = a.exibir(30_000)!!.quadro.estado
+        assertTrue(semContato.cards.none { it.acimaDoLimite || it.frase.isNotEmpty() })
+    }
+
+    @Test
     fun `retrato pequeno e sem dados do cadastro`() {
         val texto = EspelhoJson.escrever("SlimFit", estado).toString()
         println("retrato de ${estado.cards.size} alunas: ${texto.length} bytes")

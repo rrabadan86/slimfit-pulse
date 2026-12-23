@@ -39,6 +39,9 @@ object EspelhoJson {
         put("tipo", e.tipo.nome)
         put("alvo", e.tipo.zonaAlvo.numero)
         put("ms", e.decorridoMs)
+        e.metaTurma?.let { put("meta", it) }
+        e.restanteMs?.let { put("resta", it) }
+        e.todasEmMs?.let { put("todas", it) }
         put("cards", buildJsonArray { e.cards.forEach { add(card(it)) } })
         val c = virado?.let { v -> e.cards.firstOrNull { it.numeroPulseira == v.first } }
         if (c != null) put("virado", verso(c, virado.second))
@@ -96,6 +99,11 @@ object EspelhoJson {
         c.bateriaPct?.let { put("bat", it) }
         put("sinal", c.sinal)
         if (c.alerta) put("alerta", true)
+        if (c.frase.isNotEmpty()) put("diz", c.frase)
+        // O limite em si não vai (D83): só o aviso, que já aparece na TV.
+        if (c.acimaDoLimite) put("acima", true)
+        c.conquista?.let { put("conquista", it) }
+        c.ficha.posicao?.takeIf { it <= 3 }?.let { put("lugar", it) }
     }
 
     private fun JsonObjectBuilder.decimal(chave: String, v: Double) = put(chave, round(v * 10) / 10)
@@ -114,6 +122,9 @@ object EspelhoJson {
                 cards = o.lista("cards").map { lerCard(it.obj) }.map { if (verso != null && it.numeroPulseira == virado?.first) it.copy(ficha = lerVerso(verso)) else it },
                 pulseirasSemAluna = emptyList(),
                 perguntarFinalizar = false,
+                metaTurma = o.inteiro("meta"),
+                restanteMs = o.numero("resta")?.toLong(),
+                todasEmMs = o.numero("todas")?.toLong(),
             ),
             virado = virado,
         )
@@ -133,6 +144,8 @@ object EspelhoJson {
             historicoPct = c.lista("hist").map { (it as? JsonPrimitive)?.doubleOrNull },
             bateriaPct = c.inteiro("bat"), sinal = c.inteiro("sinal") ?: 0, alerta = c.logico("alerta") == true,
             primeiroNome = c.texto("curto") ?: nome.substringBefore(' '),
+            frase = c.texto("diz") ?: "", acimaDoLimite = c.logico("acima") == true, conquista = c.texto("conquista"),
+            ficha = FichaCard(posicao = c.inteiro("lugar")),
         )
     }
 
@@ -169,11 +182,12 @@ class AcompanhaEspelho {
         // Um retrato que demorou mais na rede não faz o cronômetro voltar um segundo.
         if (e.fase == FaseAula.AO_VIVO && ultimoMs - ms in 1..FOLGA_MS) ms = ultimoMs
         ultimoMs = ms
-        if (idade <= SEM_CONTATO_MS || e.fase == FaseAula.FINALIZADA) return Exibicao(q.copy(estado = e.copy(decorridoMs = ms)), null)
+        val andou = e.copy(decorridoMs = ms, restanteMs = e.restanteMs?.let { it - (ms - e.decorridoMs) }?.takeIf { it > 0 })
+        if (idade <= SEM_CONTATO_MS || e.fase == FaseAula.FINALIZADA) return Exibicao(q.copy(estado = andou), null)
         // Batimento velho parado na tela pareceria de agora.
-        val parados = e.cards.map { it.copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0, alerta = false, tendencia = Tendencia.ESTAVEL) }
+        val parados = e.cards.map { it.copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0, alerta = false, tendencia = Tendencia.ESTAVEL, frase = "", acimaDoLimite = false) }
         val aviso = if (semInternet) "Esta TV está sem internet. A aula continua na TV principal." else "Sem contato com a TV principal. A aula continua lá; esta tela volta sozinha."
-        return Exibicao(q.copy(estado = e.copy(decorridoMs = ms, cards = parados), virado = null), aviso)
+        return Exibicao(q.copy(estado = andou.copy(cards = parados), virado = null), aviso)
     }
 
     companion object {

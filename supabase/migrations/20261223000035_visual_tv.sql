@@ -32,7 +32,7 @@ create policy limites_bpm_apagar on public.limites_bpm for delete to authenticat
   using (app.e_equipe(academia_id) and (app.e_admin(academia_id) or app.perfil_de(usuario_id) = 'aluna'));
 
 -- ------------------------------------------------------------ histórico para a meta e as conquistas (D84, D85)
--- Só aulas em que ela teve batimentos. Média e última aula são do mesmo tipo: cada tipo tem a sua tabela de pontos.
+-- Só aulas em que ela teve batimentos. A média é das últimas 10 aulas do mesmo tipo: cada tipo tem a sua tabela de pontos.
 create function app.historico_tv(p_usuario uuid, p_aula uuid, p_tipo uuid, p_fuso text) returns jsonb
 language sql stable set search_path = '' as $$
   with feitas as materialized (
@@ -43,7 +43,6 @@ language sql stable set search_path = '' as $$
   select jsonb_build_object(
     'aulas', (select count(*) from feitas),
     'media', (select round(avg(x.pontos), 1) from (select pontos from feitas where tipo_aula_id = p_tipo order by inicio_previsto desc limit 10) x),
-    'ultima', (select pontos from feitas where tipo_aula_id = p_tipo order by inicio_previsto desc limit 1),
     'melhor_mes', (select max(pontos) from feitas, semana where date_trunc('month', quando) = date_trunc('month', now() at time zone p_fuso)),
     -- Semanas seguidas com aula, da passada para trás; a de hoje completa a conta na TV.
     'semanas', (select count(*) from (
@@ -161,17 +160,14 @@ begin
           'pontos_por_zona', t.pontos_por_zona) order by t.nome) from public.tipos_aula t where t.academia_id = acad), '[]'::jsonb));
 end $$;
 
--- Lista de "Adicionar aluna" com internet: o limite e quem costuma vir.
-create function public.tv_extras(p_sala uuid) returns table (usuario_id uuid, fc_limite smallint, horarios jsonb)
+-- Com internet, para a TV sugerir primeiro quem costuma vir no horário. Sem internet, ela usa a cópia.
+create function public.tv_quem_costuma_vir(p_sala uuid) returns table (usuario_id uuid, horarios jsonb)
 language sql stable set search_path = '' as $$
-  select u.id, b.bpm, h.horarios
-    from public.salas s join public.usuarios u on u.academia_id = s.academia_id
-    left join public.limites_bpm b on b.usuario_id = u.id
-    left join app.horarios_da_aluna(s.academia_id) h on h.usuario_id = u.id
-   where s.id = p_sala and app.e_equipe(s.academia_id) and (b.bpm is not null or h.horarios is not null)
+  select h.usuario_id, h.horarios from public.salas s, app.horarios_da_aluna(s.academia_id) h
+   where s.id = p_sala and app.e_equipe(s.academia_id)
 $$;
-revoke execute on function public.tv_extras from public, anon;
-grant execute on function public.tv_extras to authenticated;
+revoke execute on function public.tv_quem_costuma_vir from public, anon;
+grant execute on function public.tv_quem_costuma_vir to authenticated;
 
 -- A exclusão dos dados leva o limite.
 CREATE OR REPLACE FUNCTION public.admin_apagar_dados(p_usuario uuid)

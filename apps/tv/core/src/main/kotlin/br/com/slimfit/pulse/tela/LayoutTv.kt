@@ -4,10 +4,11 @@ import kotlin.math.roundToInt
 
 /** Regras de layout da tela da TV sem dependência de Compose (testáveis na JVM). */
 object LayoutTv {
-    /** Colunas da grade pela quantidade de alunas: 1 → 1, 2–4 → 2, 5–9 → 3, 10+ → 4. */
+    /** Colunas da grade pela quantidade de alunas: até 3, lado a lado; 4 → 2×2, 5–9 → 3, 10+ → 4. */
     fun colunasDaGrade(n: Int): Int = when {
         n <= 1 -> 1
-        n <= 4 -> 2
+        n <= 3 -> n
+        n == 4 -> 2
         n <= 9 -> 3
         else -> 4
     }
@@ -54,8 +55,34 @@ object LayoutTv {
         else -> "${numeros.size} pulseiras ligadas sem aluna"
     }
 
-    /** Colunas dos cards antes da aula: até 12 alunas, 4 colunas; depois, 5. */
-    fun colunasPreAula(n: Int): Int = if (n <= 12) 4 else 5
+    /** "07:00" → "7h", "18:15" → "18h15". */
+    fun horaFalada(hora: String): String {
+        val (h, m) = hora.split(':').let { it[0].trimStart('0').ifEmpty { "0" } to it.getOrElse(1) { "00" } }
+        return if (m == "00") "${h}h" else "${h}h$m"
+    }
+
+    /** Contagem até a aula: "8:40"; null quando já passou da hora ou falta mais de uma hora. */
+    fun contagem(inicioMs: Long, agoraMs: Long): String? {
+        val s = Math.floorDiv(inicioMs - agoraMs + 999L, 1000L)
+        return if (s in 1..3600) "%d:%02d".format(s / 60, s % 60) else null
+    }
+
+    /**
+     * Pulseiras na tela de chegada: as da turma e as que ligaram entram sempre; as livres completam as vagas.
+     * Em ordem de número, para cada uma ficar no seu lugar.
+     */
+    fun lugares(daTurma: List<Int>, ligadas: List<Int>, livres: List<Int>, vagas: Int): List<Int> {
+        val certas = (daTurma + ligadas).distinct()
+        val sobram = (vagas - certas.size).coerceAtLeast(0)
+        return (certas + livres.filter { it !in certas }.sorted().take(sobram)).sorted()
+    }
+
+    /** Círculos em grade: colunas e tamanho para [n] caberem em [largura]×[altura], com [texto] embaixo de cada um. */
+    fun circulos(n: Int, largura: Float, altura: Float, texto: Float, espaco: Float, maximo: Float, minColunas: Int = 1): Pair<Int, Float> =
+        (minColunas..12).map { c ->
+            val linhas = (n + c - 1) / c
+            c to minOf(largura / c - espaco, altura / linhas.coerceAtLeast(1) - texto - espaco, maximo)
+        }.maxByOrNull { it.second }!!
 
     /**
      * Quantos cards em cada fila do resultado, de cima para baixo (D65). As filas de cima têm menos: não sobra buraco no fim,
