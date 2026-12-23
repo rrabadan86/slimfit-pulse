@@ -695,3 +695,31 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 ### D77. Presença é ter batimentos
 - "Aulas feitas" (Início, rankings, perfil, card da TV) e "x de y" da turma contam quem teve batimentos. Estar na lista, sozinho, não conta.
 - Nascimento: idade mínima de 5 anos, para pegar o ano digitado errado. A idade vira no fuso da academia.
+
+### D78. Permissões conferidas uma vez por consulta
+- As regras de acesso das tabelas grandes, e as telas da aluna, calculam quem está logado uma vez por consulta, e não por linha
+  (`(select app.academia_da_equipe())`). Com dois anos de aulas simulados, o ranking caiu de 2,9 s para 13 ms, e a lista de pulseiras de 5 s para 50 ms.
+
+### D79. Aula esquecida aberta não segura a sala
+- **Muda a D75**: uma hora depois do fim previsto, a aula aberta deixa de ser a da vez e de prender pulseiras, na TV e no app, antes mesmo de a seguinte começar.
+- Aluna vinculada sem internet numa aula já finalizada (até 7 dias) ainda entra e recebe os pontos. Quem já tem resultado não muda.
+
+### D80. Gravações ao mesmo tempo e proteções
+- Salvar um horário e iniciar ou finalizar a aula travam a linha antes de conferir: a reserva feita no mesmo segundo não se perde.
+- Aceite pelo app de quem era menor na época não vale: falta o papel do responsável ou, depois dos 18, um novo aceite dela.
+- Só o admin mexe em aula finalizada, também pela API. O admin não desativa a si mesmo.
+
+### D81. Cancelar aulas (feriado ou folga)
+- Situação nova, `cancelada`: a aula some da TV e do app, as reservas saem, e gerar o calendário não a recria. O admin pode restaurar.
+- Se a TV estava sem internet e deu a aula assim mesmo, vale a aula.
+- A gestão avisa quando faltam 14 dias ou menos de calendário. Sem internet, os formulários avisam e guardam o que foi digitado.
+
+### D82. TV 0.13.2
+- **Muda a D75**: a fila só descarta um envio com um código de erro do Postgres. Projeto suspenso, bloqueio no caminho e função que falta durante uma
+  atualização do banco esperam, e a TV segue pela cópia.
+- **Hora**: a TV lê a hora do servidor em cada resposta. Se a dela está mais de 2 minutos errada, vale a do servidor. Aula que começou "no futuro" não é retomada.
+- O motor reconhece a aluna pelo cadastro, e não pela participação: sair e entrar pelo celular mantém os totais. A cada vínculo, a turma toda é conferida.
+- Fim recusado e "Retomar": os totais da TV só são apagados se o banco tiver os dele, ou ao recomeçar do zero.
+- A aula na tela fica na cópia, mesmo encerrada pela gestão.
+- Se faltou luz no meio e a TV só voltou mais de uma hora depois do fim, ela envia o que tinha contado. Um fim atrasado não troca um resultado mais completo.
+- Memória cheia: a próxima gravação refaz o arquivo da fila inteiro.
