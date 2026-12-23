@@ -65,6 +65,7 @@ object EspelhoJson {
             f.rssiDbm?.let { put("rssi", it) }
             f.segundosSemLeitura?.let { put("semLeitura", it) }
             put("quedas", f.quedas)
+            put("est", f.segundosEstimados)
         }
     }
 
@@ -73,6 +74,7 @@ object EspelhoJson {
         posicao = v.inteiro("pos"), picoBpm = v.inteiro("pico"), mediaBpm = v.inteiro("media"),
         modelo = v.texto("modelo"), endereco = v.texto("endereco"), serie = v.texto("serie"), firmware = v.texto("firmware"),
         rssiDbm = v.inteiro("rssi"), segundosSemLeitura = v.inteiro("semLeitura"), quedas = v.inteiro("quedas") ?: 0,
+        segundosEstimados = v.inteiro("est") ?: 0,
     )
 
     private fun card(c: EstadoCard) = buildJsonObject {

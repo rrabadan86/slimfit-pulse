@@ -6,6 +6,7 @@ import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.aula.FichaAluna
 import br.com.slimfit.pulse.aula.Participante
+import br.com.slimfit.pulse.aula.QualidadeSinal
 import br.com.slimfit.pulse.aula.TotaisAluna
 import br.com.slimfit.pulse.aula.totais
 import br.com.slimfit.pulse.dominio.Fisiologia
@@ -70,6 +71,7 @@ fun EstadoAula.resultados(participacaoPorNumero: Map<Int, String>): List<Resulta
         minPorZona = Zona.entries.associateWith { (c.segundosPorZona[it] ?: 0) / 60.0 },
         minAlvo = c.segundosAlvo / 60.0,
         minAtivos = c.segundosAtivos / 60.0,
+        sinal = c.qualidade,
     )
 }
 
@@ -206,6 +208,7 @@ class SessaoAula(
                         put("cal", t.calorias); put("pts", t.pontos)
                         put("alvo", t.segundosAlvo); put("ativos", t.segundosAtivos)
                         put("zonas", buildJsonObject { t.segundosPorZona.forEach { (z, seg) -> put(z.name, seg) } })
+                        put("sinal", RepositorioTv.sinalJson(t.qualidade))
                         put("hist", buildJsonArray { t.historicoPct.forEach { add(it?.let(::JsonPrimitive) ?: JsonNull) } })
                     })
                 }
@@ -241,6 +244,8 @@ class SessaoAula(
                 segundosAtivos = o.inteiro("ativos") ?: 0,
                 segundosPorZona = Zona.entries.associateWith { z -> o.objeto("zonas")?.inteiro(z.name) ?: 0 },
                 historicoPct = o.lista("hist").map { (it as? JsonPrimitive)?.doubleOrNull },
+                // O que faltava de sinal quando a TV desligou não é buraco do fim.
+                qualidade = (RepositorioTv.lerSinal(o.objeto("sinal")) ?: QualidadeSinal()).copy(semNoFim = 0),
             )
         }.toMap()
         if (restaurar.isNotEmpty()) controlador.restaurar(restaurar)

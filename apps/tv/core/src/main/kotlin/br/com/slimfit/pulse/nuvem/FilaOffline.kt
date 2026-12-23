@@ -22,6 +22,11 @@ class FilaEmMemoria(var conteudo: String? = null) : ArmazenamentoFila {
 
 /** O que a TV precisa mandar ao banco. Todas são seguras para repetir. */
 sealed interface Operacao {
+    /** Aula avulsa criada sem internet, com o id da TV (D72). */
+    data class CriarAvulsa(val aulaId: String, val salaId: String, val tipoId: String, val duracaoMin: Int, val inicioMs: Long) : Operacao
+    /** Aluna vinculada (ou que trocou de pulseira) sem internet. [quem] é para o aviso, se o banco recusar. */
+    data class Vincular(val participacaoId: String, val aulaId: String, val usuarioId: String, val pulseiraId: String, val quem: String) : Operacao
+    data class Desvincular(val aulaId: String, val usuarioId: String) : Operacao
     data class Iniciar(val aulaId: String, val quandoMs: Long) : Operacao
     data class Leituras(val leituras: List<LeituraNuvem>, val receptorId: String?) : Operacao
     data class Finalizar(val aulaId: String, val quandoMs: Long, val resultados: List<ResultadoAluna>) : Operacao
@@ -39,6 +44,15 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
 
     var ultimoErro: String? = null
         private set
+
+    /** Vínculo sem internet que o banco recusou depois; fica até a próxima aula começar. */
+    var vinculoRecusado: String? = null
+        private set
+
+    fun esquecerRecusa() { vinculoRecusado = null }
+
+    /** Há mudança de aula ou de turma por enviar: até lá, o que vale é a cópia da TV, não o banco (D72). */
+    val temMudancas: Boolean get() = synchronized(itens) { itens.any { it !is Operacao.Leituras } }
 
     val pendentes: Int get() = synchronized(itens) { itens.size }
 
@@ -59,6 +73,9 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
 
     suspend fun enviar(repo: RepositorioTv): Boolean = enviar { op ->
         when (op) {
+            is Operacao.CriarAvulsa -> repo.criarAulaAvulsa(op.salaId, op.tipoId, op.duracaoMin, op.aulaId, op.inicioMs)
+            is Operacao.Vincular -> repo.vincularDaTv(op.participacaoId, op.aulaId, op.usuarioId, op.pulseiraId)
+            is Operacao.Desvincular -> repo.desvincular(op.aulaId, op.usuarioId)
             is Operacao.Iniciar -> repo.iniciar(op.aulaId, op.quandoMs)
             is Operacao.Leituras -> repo.enviarLeituras(op.leituras, op.receptorId)
             is Operacao.Finalizar -> repo.finalizar(op.aulaId, op.quandoMs, op.resultados)
@@ -75,6 +92,17 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
             } catch (e: ErroSupabase) {
                 if (!e.definitivo) return false
                 ultimoErro = e.mensagem
+                if (op is Operacao.Vincular) vinculoRecusado = "${op.quem.substringBefore(' ')} ficou fora da aula: ${e.mensagem}"
+                // Um lote junta várias alunas: a recusa de uma não pode levar os batimentos das outras.
+                val partes = (op as? Operacao.Leituras)?.leituras?.groupBy { it.participacaoId }.orEmpty()
+                if (partes.size > 1) {
+                    synchronized(itens) {
+                        itens.remove(op)
+                        itens.addAll(0, partes.values.map { Operacao.Leituras(it, (op as Operacao.Leituras).receptorId) })
+                        salvar()
+                    }
+                    continue
+                }
             } catch (e: SemConexao) {
                 return false
             } catch (e: NaoConectada) {
@@ -101,6 +129,13 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     }
 
     private fun paraJson(op: Operacao): JsonObject = when (op) {
+        is Operacao.CriarAvulsa -> buildJsonObject {
+            put("op", "criar"); put("aula", op.aulaId); put("sala", op.salaId); put("tipo", op.tipoId); put("min", op.duracaoMin); put("ms", op.inicioMs)
+        }
+        is Operacao.Vincular -> buildJsonObject {
+            put("op", "vincular"); put("id", op.participacaoId); put("aula", op.aulaId); put("usuario", op.usuarioId); put("pulseira", op.pulseiraId); put("quem", op.quem)
+        }
+        is Operacao.Desvincular -> buildJsonObject { put("op", "desvincular"); put("aula", op.aulaId); put("usuario", op.usuarioId) }
         is Operacao.Iniciar -> buildJsonObject { put("op", "iniciar"); put("aula", op.aulaId); put("ms", op.quandoMs) }
         is Operacao.Finalizar -> buildJsonObject {
             put("op", "finalizar"); put("aula", op.aulaId); put("ms", op.quandoMs)
@@ -122,6 +157,9 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     }
 
     private fun deJson(o: JsonObject): Operacao? = when (o.texto("op")) {
+        "criar" -> Operacao.CriarAvulsa(o.texto("aula")!!, o.texto("sala")!!, o.texto("tipo")!!, o.inteiro("min")!!, o.numero("ms")!!.toLong())
+        "vincular" -> Operacao.Vincular(o.texto("id")!!, o.texto("aula")!!, o.texto("usuario")!!, o.texto("pulseira")!!, o.texto("quem") ?: "")
+        "desvincular" -> Operacao.Desvincular(o.texto("aula")!!, o.texto("usuario")!!)
         "iniciar" -> Operacao.Iniciar(o.texto("aula")!!, o.numero("ms")!!.toLong())
         "finalizar" -> Operacao.Finalizar(
             o.texto("aula")!!,
@@ -136,6 +174,7 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
                     minPorZona = Zona.entries.associateWith { zz -> z?.numero(zz.numero.toString()) ?: 0.0 },
                     minAlvo = r.numero("min_alvo") ?: 0.0,
                     minAtivos = r.numero("min_ativos") ?: 0.0,
+                    sinal = RepositorioTv.lerSinal(r.objeto("sinal")),
                 )
             },
         )

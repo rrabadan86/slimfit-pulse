@@ -11,7 +11,15 @@ import br.com.slimfit.pulse.dominio.PerfilFisiologico
 import br.com.slimfit.pulse.nuvem.AcompanhaEspelho
 import br.com.slimfit.pulse.nuvem.AulaDaVez
 import br.com.slimfit.pulse.nuvem.ClienteSupabase
+import br.com.slimfit.pulse.nuvem.Copia
+import br.com.slimfit.pulse.nuvem.CopiaTv
 import br.com.slimfit.pulse.nuvem.DadosAula
+import br.com.slimfit.pulse.nuvem.Operacao
+import br.com.slimfit.pulse.nuvem.RecusaLocal
+import br.com.slimfit.pulse.nuvem.aula
+import br.com.slimfit.pulse.nuvem.relogioErrado
+import br.com.slimfit.pulse.nuvem.resumos
+import br.com.slimfit.pulse.nuvem.vez
 import br.com.slimfit.pulse.nuvem.ErroSupabase
 import br.com.slimfit.pulse.nuvem.EspelhoJson
 import br.com.slimfit.pulse.nuvem.EstadoVez
@@ -58,6 +66,7 @@ import br.com.slimfit.pulse.tv.ui.PerfilTeste
 import br.com.slimfit.pulse.tv.ui.PreAulaUi
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 import java.util.Locale
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -130,6 +139,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val fila = FilaOffline(FilaEmArquivo(app))
     /** Totais das alunas da aula ao vivo, gravados a cada 10 s (D27). */
     private val totais = FilaEmArquivo(app, "totais_aula.json")
+    /** Aulas, alunas e pulseiras guardadas na TV, para trabalhar sem internet (D72). */
+    private val copia = CopiaTv(FilaEmArquivo(app, "copia.json"))
     private val config = ConfigTv(app)
     private val _espelho = MutableStateFlow(config.espelho)
     /** Esta TV só mostra a aula da principal da sala (D64): sem Bluetooth e sem gravar nada. */
@@ -241,7 +252,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tiposAvulsa.value = null
         _tela.value = Tela.AulaAvulsa
         viewModelScope.launch {
-            val lista = naNuvem { it.tiposAula() }
+            val daTv = local()?.tipos?.map { TipoAulaNuvem(it.id, it.tipo.nome, it.tipo.zonaAlvo) }
+            val lista = daTv.takeIf { valeACopia() } ?: naNuvem { it.tiposAula() } ?: daTv
             if (lista == null) {
                 _tiposAvulsa.value = emptyList()
                 _mensagem.value = if (!online) "Sem internet: a aula avulsa precisa de conexão para ser criada." else "Não foi possível carregar os tipos de aula."
@@ -261,8 +273,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _mensagem.value = null
         viewModelScope.launch {
             try {
-                r.criarAulaAvulsa(sala, tipoId, duracaoMin)
-                online = true
+                val id = UUID.randomUUID().toString()
+                noBancoOuNaTv(r, { it.criarAulaAvulsa(sala, tipoId, duracaoMin, id) }) {
+                    val d = copia.criarAvulsa(id, tipoId, duracaoMin, agora())
+                    fila.adicionar(Operacao.CriarAvulsa(id, sala, tipoId, duracaoMin, d.inicioPrevistoMs))
+                }
                 atualizarDia()
                 atualizarAula()
                 _tela.value = Tela.PreAula
@@ -389,6 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (rec == null) {
             sincronia?.cancel()
             config.limpar()
+            copia.limpar()
             _espelho.value = false
             ligarBuscaBle()
             abrirConfiguracao()
@@ -403,6 +419,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sincronia?.cancel()
         cliente?.sair()
         config.limpar()
+        copia.limpar()
         _espelho.value = false
         _aulaEspelhada.value = null
         ligarBuscaBle()
@@ -418,7 +435,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun iniciarSincronia() {
         sincronia?.cancel()
         if (repo == null || !pronta()) return
+        mostrarCopia(abrir = false) // já mostra o que tem, enquanto busca
         sincronia = viewModelScope.launch {
+            launch { while (isActive) { atualizarCopia(); delay(if (local() == null) 20_000 else 5 * 60_000L) } }
             launch { while (isActive) { atualizarPulseiras(); delay(120_000) } }
             launch { while (isActive) { atualizarAula(); delay(20_000) } }
             launch { while (isActive) { atualizarDia(); delay(60_000) } }
@@ -554,27 +573,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ======================================================= sem internet (D72)
+
+    /** A cópia guardada desta sala; a espelho não trabalha sozinha. */
+    private fun local(): Copia? = copia.atual?.takeIf { !_espelho.value && it.salaId == config.salaId }
+
+    /** Sem internet, ou com mudanças da TV por enviar, vale a cópia; o banco ainda não sabe delas. */
+    private fun valeACopia() = local() != null && (!online || fila.temMudancas)
+
+    private fun relogioErrado() = !online && local()?.relogioErrado(agora()) == true
+
+    private suspend fun atualizarCopia() {
+        val sala = config.salaId ?: return
+        if (_espelho.value || fila.temMudancas) return
+        val antes = copia.mudancas
+        val o = naNuvem { it.copia(sala) } ?: return
+        if (copia.mudancas == antes && !fila.temMudancas) runCatching { copia.substituir(sala, o, agora(), encerradas.toSet()) }
+    }
+
+    /** Põe na tela a aula da vez da cópia. [abrir]: retoma a aula que estava em andamento quando a TV desligou. */
+    private fun mostrarCopia(abrir: Boolean) {
+        val c = local() ?: return
+        if (_pulseiras.value.isEmpty()) _pulseiras.value = c.pulseiras
+        if (c.relogioErrado(agora())) return
+        val vez = c.vez(agora())
+        val d = vez?.let { c.aula(it.aulaId) }
+        _vez.value = vez
+        _dados.value = d
+        _dia.value = c.resumos(LocalDate.now(fuso), fuso, _dia.value)
+        jaSincronizou = true
+        if (d != null) acompanharAula(d, abrir)
+    }
+
+    /** Faz no banco; sem internet (ou com a fila cheia de mudanças), faz na TV e manda depois. */
+    private suspend fun noBancoOuNaTv(r: RepositorioTv, noBanco: suspend (RepositorioTv) -> Unit, naTv: () -> Unit) {
+        if (!valeACopia()) {
+            try {
+                noBanco(r)
+                online = true
+                return
+            } catch (e: SemConexao) {
+                online = false
+                if (local() == null) throw e
+            }
+        }
+        if (relogioErrado()) throw RecusaLocal(RELOGIO_ERRADO)
+        naTv()
+        mostrarCopia(abrir = false)
+    }
+
     private suspend fun atualizarPulseiras() {
-        naNuvem { it.pulseiras() }?.let { _pulseiras.value = it }
+        val lista = naNuvem { it.pulseiras() }
+        if (lista != null) _pulseiras.value = lista
+        else if (_pulseiras.value.isEmpty()) local()?.let { _pulseiras.value = it.pulseiras }
     }
 
     private suspend fun atualizarAula() {
         val sala = config.salaId ?: return
+        if (fila.temMudancas && local() != null) { mostrarCopia(abrir = true); return }
+        val antes = copia.mudancas
         val vez = naNuvem { it.aulaDaVez(sala) } ?: run {
-            if (online) { _vez.value = null; _dados.value = null; jaSincronizou = true }
+            if (!online) mostrarCopia(abrir = true)
+            else if (copia.mudancas == antes) { _vez.value = null; _dados.value = null; jaSincronizou = true }
             return
         }
-        val d = naNuvem { it.aula(vez.aulaId) } ?: return
+        val d = naNuvem { it.aula(vez.aulaId) } ?: run { if (!online) mostrarCopia(abrir = true); return }
+        if (copia.mudancas != antes) return // mudou na TV enquanto buscava: esta resposta já é velha
         if (_vez.value?.aulaId != vez.aulaId) atualizarDia()
         _vez.value = vez
         _dados.value = d
         jaSincronizou = true
         if (d.status == StatusAula.FINALIZADA) encerradas.remove(d.id)
+        if (!_espelho.value && d.id !in encerradas) copia.guardarAula(d)
         assinarFotos(d.participantes.mapNotNull { it.fotoCaminho })
+        acompanharAula(d, abrir = true)
+    }
+
+    private fun acompanharAula(d: DadosAula, abrir: Boolean) {
         val s = sessao
         if (s != null && s.aulaId == d.id && s.estado.value.fase != FaseAula.FINALIZADA) {
             sincronizarMotor(s, d)
-        } else if (!_espelho.value && d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && !fila.temFinalizar(d.id) && _tela.value == Tela.PreAula && s == null) {
+        } else if (abrir && !_espelho.value && d.status == StatusAula.EM_ANDAMENTO && d.id !in encerradas && !fila.temFinalizar(d.id) && _tela.value == Tela.PreAula && s == null) {
             abrirAulaReal(d) // a TV ligou no meio da aula: retoma
         }
     }
@@ -593,7 +672,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun atualizarDia() {
         val sala = config.salaId ?: return
-        naNuvem { it.aulasDoDia(sala, LocalDate.now(fuso).toString()) }?.let { _dia.value = it }
+        val lista = if (valeACopia()) null else naNuvem { it.aulasDoDia(sala, LocalDate.now(fuso).toString()) }
+        if (lista != null) _dia.value = lista
+        else if (valeACopia() && !relogioErrado()) local()?.let { _dia.value = it.resumos(LocalDate.now(fuso), fuso, _dia.value) }
     }
 
     /** Aulas de hoje na sala, em ordem de horário, com a da vez marcada. */
@@ -717,9 +798,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun enviarFila() {
         val r = repo ?: return
         if (fila.pendentes == 0) return
+        val tinhaMudancas = fila.temMudancas
         try {
             online = fila.enviar(r) || online
         } catch (_: Exception) { }
+        // O banco já sabe de tudo: volta a valer o que ele diz.
+        if (tinhaMudancas && !fila.temMudancas) { atualizarAula(); atualizarDia(); atualizarCopia() }
     }
 
     private suspend fun enviarSinal() {
@@ -803,8 +887,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Botão "Aula avulsa": com internet, TV configurada e nenhuma aula aberta ou em andamento na sala. */
-    private fun podeCriarAvulsa(salaLivre: Boolean) = salaLivre && !_espelho.value && online && repo != null && config.salaId != null && sessao == null
+    /** Botão "Aula avulsa": TV configurada e nenhuma aula aberta ou em andamento na sala. */
+    private fun podeCriarAvulsa(salaLivre: Boolean) = salaLivre && !_espelho.value && (online || local() != null) && !relogioErrado() && repo != null && config.salaId != null && sessao == null
 
     private fun montarPreAula() {
         val d = _dados.value
@@ -816,7 +900,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _preAula.value = PreAulaUi(
                 data = hojeTexto(), hora = hhmm(agora()), online = online, aEnviar = fila.leiturasPendentes, dia = montarDia(vez),
                 situacao = if (!jaSincronizou) "Buscando a aula da vez…" else "Nenhuma aula agendada para esta sala agora.",
-                alerta = if (!online) "Sem internet: a TV mostra a aula assim que a conexão voltar." else null,
+                alerta = when {
+                    relogioErrado() -> RELOGIO_ERRADO
+                    online -> null
+                    local() != null -> "Sem internet: dá para criar uma aula avulsa. Tudo é enviado quando a conexão voltar."
+                    else -> "Sem internet: a TV mostra a aula assim que a conexão voltar."
+                },
                 espelho = _espelho.value,
                 carregando = !jaSincronizou,
                 podeAvulsa = podeCriarAvulsa(jaSincronizou),
@@ -852,13 +941,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             pulseirasLivres = pulseiras.filter { it.ativa && it.donaId == null && it.numero !in naAula }.map { it.numero },
             semAluna = semAluna,
             podeAvulsa = podeCriarAvulsa(encerrada || vez.estado == EstadoVez.FECHADA),
-            podeIniciar = !_espelho.value && !encerrada && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
+            podeIniciar = !_espelho.value && !encerrada && !relogioErrado() && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),
             espelho = _espelho.value,
-            podeAdicionar = !_espelho.value && !encerrada && d.status != StatusAula.FINALIZADA && online,
+            podeAdicionar = !_espelho.value && !encerrada && d.status != StatusAula.FINALIZADA && (online || local() != null) && !relogioErrado(),
             alerta = when {
                 _espelho.value && !online -> "Esta TV está sem internet: a aula aparece quando a conexão voltar."
                 _espelho.value && vez.estado == EstadoVez.EM_ANDAMENTO -> "Aula em andamento, mas sem contato com a TV principal. Ela aparece aqui sozinha."
+                relogioErrado() -> RELOGIO_ERRADO
+                !online && local() != null -> "Sem internet: pode adicionar alunas e dar a aula normalmente. Tudo é enviado quando a conexão voltar."
                 !online -> "Sem internet: a aula funciona normalmente e os dados são enviados depois."
+                fila.vinculoRecusado != null -> fila.vinculoRecusado
                 fila.ultimoErro != null -> "Um envio foi recusado pelo servidor: ${fila.ultimoErro}"
                 else -> null
             },
@@ -870,7 +962,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _avisoAula.value = when {
             !online && pend > 0 -> "Sem internet · $pend batimentos guardados na TV (envio automático)"
             !online -> "Sem internet · a aula continua e os dados ficam guardados na TV"
-            else -> null
+            else -> fila.vinculoRecusado
         }
     }
 
@@ -882,6 +974,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (s != null && s.aulaId == d.id) { _tela.value = Tela.AulaReal(s, tituloDe(d)); return }
         val nova = abrirAulaReal(d)
         if (d.status != StatusAula.EM_ANDAMENTO) {
+            fila.esquecerRecusa()
+            copia.iniciar(d.id, agora())
             nova.iniciar()
             viewModelScope.launch { enviarFila() }
         }
@@ -932,6 +1026,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun finalizarAula() {
         val s = sessao ?: return
         encerradas.add(s.aulaId)
+        copia.finalizar(s.aulaId)
         s.finalizar()
         viewModelScope.launch {
             delay(3_000) // o fim entra na fila depois que o motor fecha os totais
@@ -970,7 +1065,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun carregarAlunas(semInternet: String, filtro: (AlunaNuvem) -> Boolean) {
         viewModelScope.launch {
-            val lista = naNuvem { it.alunasAtivas() }
+            val daTv = local()?.alunas?.map { AlunaNuvem(it.id, it.nome, it.fotoCaminho) }
+            val lista = daTv.takeIf { valeACopia() } ?: naNuvem { it.alunasAtivas() } ?: daTv
             if (lista == null) {
                 _mensagem.value = if (!online) semInternet else "Não foi possível carregar as alunas."
                 return@launch
@@ -1003,10 +1099,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = repo ?: return
         viewModelScope.launch {
             try {
-                r.vincular(d.id, aluna.id, p.id)
-                online = true
-                val nova = r.aula(d.id)
-                _dados.value = nova
+                noBancoOuNaTv(r, { it.vincular(d.id, aluna.id, p.id); mostrarDoBanco(it.aula(d.id)) }) {
+                    val quem = copia.vincular(d.id, aluna.id, p.id) { UUID.randomUUID().toString() }
+                    fila.adicionar(Operacao.Vincular(quem.participacaoId, d.id, aluna.id, p.id, aluna.nome))
+                }
+                val nova = _dados.value ?: return@launch
                 val s = sessao
                 if (s != null && s.aulaId == nova.id) {
                     nova.participantes.firstOrNull { it.usuarioId == aluna.id }?.let { colocarNoMotor(s, it) }
@@ -1019,6 +1116,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _mensagem.value = mensagemDe(e)
             }
         }
+    }
+
+    private fun mostrarDoBanco(d: DadosAula) {
+        _dados.value = d
+        if (!_espelho.value) copia.guardarAula(d)
     }
 
     private val _ocupado = MutableStateFlow(false)
@@ -1058,10 +1160,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _ocupado.value = true
         viewModelScope.launch {
             try {
-                r.desvincular(d.id, a.usuarioId)
-                online = true
-                val nova = r.aula(d.id)
-                _dados.value = nova
+                noBancoOuNaTv(r, { it.desvincular(d.id, a.usuarioId); mostrarDoBanco(it.aula(d.id)) }) {
+                    // A mesma regra do banco: com batimentos, ela fica.
+                    val treinou = sessao?.takeIf { it.aulaId == d.id }?.estado?.value?.cards?.any { it.numeroPulseira == a.numero && it.qualidade.com > 0 } == true
+                    if (treinou) throw RecusaLocal("A aluna já tem batimentos nesta aula; ela fica na aula.")
+                    copia.desvincular(d.id, a.usuarioId)
+                    fila.adicionar(Operacao.Desvincular(d.id, a.usuarioId))
+                }
+                val nova = _dados.value ?: return@launch
                 val s = sessao
                 if (s != null && s.aulaId == nova.id) sincronizarMotor(s, nova)
                 voltarDaEscolha()
@@ -1328,6 +1434,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val NUMERO_PULSEIRA_TESTE = 50
+        private const val RELOGIO_ERRADO = "O relógio desta TV está errado e, sem internet, ela não acerta sozinha. Acerte a data e a hora nas configurações do aparelho."
 
         fun mensagemDe(e: Throwable): String = when (e) {
             is SemConexao -> "Sem conexão com o servidor. Confira a internet da TV."

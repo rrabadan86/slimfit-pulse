@@ -327,7 +327,7 @@ private fun VersoPulseira(card: EstadoCard, aoTrocar: (() -> Unit)?, aoTirar: ((
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Info("SINAL", textoSinal(f.rssiDbm, card.bpm != null), Modifier.weight(1f))
-                        Info("ÚLTIMA LEITURA · QUEDAS", "${textoUltima(f.segundosSemLeitura)} · ${f.quedas} nesta aula", Modifier.weight(1f))
+                        Info("ÚLTIMA LEITURA · QUEDAS", "${textoUltima(f.segundosSemLeitura)} · ${f.quedas}${if (f.segundosEstimados > 0) " (${f.segundosEstimados} s estimados)" else " nesta aula"}", Modifier.weight(1f))
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

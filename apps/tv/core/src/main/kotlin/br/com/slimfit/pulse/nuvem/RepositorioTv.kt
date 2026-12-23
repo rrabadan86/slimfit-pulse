@@ -1,5 +1,6 @@
 package br.com.slimfit.pulse.nuvem
 
+import br.com.slimfit.pulse.aula.QualidadeSinal
 import br.com.slimfit.pulse.aula.TotaisAluna
 import br.com.slimfit.pulse.dominio.Sexo
 import br.com.slimfit.pulse.dominio.TipoAula
@@ -91,6 +92,7 @@ data class ResultadoAluna(
     val minPorZona: Map<Zona, Double>,
     val minAlvo: Double,
     val minAtivos: Double,
+    val sinal: QualidadeSinal? = null,
 )
 
 /** Bateria de uma pulseira ouvida pela TV, para o sinal de vida. */
@@ -182,11 +184,26 @@ class RepositorioTv(private val c: ClienteSupabase) {
             TipoAulaNuvem(o.texto("id")!!, o.texto("nome") ?: "", Zona.porNumero(o.inteiro("zona_alvo") ?: 4))
         }
 
-    /** Cria a aula avulsa começando agora na sala; devolve o id. O banco recusa se cruzar com outra aula. */
-    suspend fun criarAulaAvulsa(salaId: String, tipoId: String, duracaoMin: Int): String =
+    /**
+     * Cria a aula avulsa na sala com o [id] escolhido pela TV (repetir não duplica). Sem [inicioMs], começa agora e o
+     * banco recusa se cruzar com outra; com ele, a aula já aconteceu sem internet (D72).
+     */
+    suspend fun criarAulaAvulsa(salaId: String, tipoId: String, duracaoMin: Int, id: String, inicioMs: Long? = null) {
         c.rpc("tv_criar_aula_avulsa", buildJsonObject {
             put("p_sala", salaId); put("p_tipo", tipoId); put("p_duracao_min", duracaoMin)
-        }).obj.texto("id")!!
+            put("p_id", id); inicioMs?.let { put("p_inicio", epochParaIso(it)) }
+        })
+    }
+
+    /** Tudo o que a TV precisa para trabalhar sem internet (D72). */
+    suspend fun copia(salaId: String): JsonObject = c.rpc("tv_copia", buildJsonObject { put("p_sala", salaId) }).obj
+
+    /** Vínculo feito sem internet, com o id de participação criado na TV. */
+    suspend fun vincularDaTv(participacaoId: String, aulaId: String, usuarioId: String, pulseiraId: String) {
+        c.rpc("tv_vincular", buildJsonObject {
+            put("p_id", participacaoId); put("p_aula", aulaId); put("p_usuario", usuarioId); put("p_pulseira", pulseiraId)
+        })
+    }
 
     /** A versão mais nova publicada, ou null se nenhuma. */
     suspend fun ultimaVersao(): VersaoTv? =
@@ -215,20 +232,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
         }
 
     suspend fun pulseiras(): List<PulseiraNuvem> =
-        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria,ultimo_sinal,dona_id,dona:usuarios!pulseiras_dona_id_fkey(nome)&arquivada_em=is.null&or=(dona_id.is.null,ble_id.not.is.null)&order=numero").map {
-            val o = it.obj
-            PulseiraNuvem(
-                id = o.texto("id")!!,
-                numero = o.inteiro("numero")!!,
-                modelo = o.texto("modelo") ?: "",
-                bleId = o.texto("ble_id"),
-                ativa = o.texto("status") == "ativa",
-                bateria = o.inteiro("bateria"),
-                ultimoSinalMs = o.instante("ultimo_sinal"),
-                donaId = o.texto("dona_id"),
-                donaNome = o.objeto("dona")?.texto("nome"),
-            )
-        }
+        c.selecionar("pulseiras?select=id,numero,modelo,ble_id,status,bateria,ultimo_sinal,dona_id,dona:usuarios!pulseiras_dona_id_fkey(nome)&arquivada_em=is.null&or=(dona_id.is.null,ble_id.not.is.null)&order=numero").map { lerPulseira(it.obj) }
 
     suspend fun vincular(aulaId: String, usuarioId: String, pulseiraId: String) {
         c.rpc("equipe_vincular", buildJsonObject {
@@ -291,6 +295,27 @@ class RepositorioTv(private val c: ClienteSupabase) {
         c.urlsAssinadas("fotos", caminhos.distinct())
 
     companion object {
+        fun lerPulseira(o: JsonObject) = PulseiraNuvem(
+            id = o.texto("id")!!,
+            numero = o.inteiro("numero")!!,
+            modelo = o.texto("modelo") ?: "",
+            bleId = o.texto("ble_id"),
+            ativa = o.texto("status") == "ativa",
+            bateria = o.inteiro("bateria"),
+            ultimoSinalMs = o.instante("ultimo_sinal"),
+            donaId = o.texto("dona_id"),
+            donaNome = o.objeto("dona")?.texto("nome"),
+        )
+
+        fun lerTipo(tipo: JsonObject): TipoAula {
+            val pontos = tipo.objeto("pontos_por_zona")
+            return TipoAula(
+                nome = tipo.texto("nome") ?: "",
+                zonaAlvo = Zona.porNumero(tipo.inteiro("zona_alvo") ?: 4),
+                pontosPorMinuto = Zona.entries.associateWith { z -> pontos?.numero(z.numero.toString()) ?: 0.0 },
+            )
+        }
+
         fun lerResumo(o: JsonObject): AulaResumo {
             val tipo = o.objeto("tipos_aula")
             return AulaResumo(
@@ -313,8 +338,6 @@ class RepositorioTv(private val c: ClienteSupabase) {
         }
 
         fun lerAula(o: JsonObject): DadosAula {
-            val tipo = o.objeto("tipo")!!
-            val pontos = tipo.objeto("pontos_por_zona")
             return DadosAula(
                 id = o.texto("id")!!,
                 salaId = o.texto("sala_id")!!,
@@ -327,11 +350,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
                 duracaoMin = o.inteiro("duracao_min") ?: 50,
                 iniciadaEmMs = o.instante("iniciada_em"),
                 vagas = o.inteiro("vagas") ?: 9,
-                tipo = TipoAula(
-                    nome = tipo.texto("nome") ?: "",
-                    zonaAlvo = Zona.porNumero(tipo.inteiro("zona_alvo") ?: 4),
-                    pontosPorMinuto = Zona.entries.associateWith { z -> pontos?.numero(z.numero.toString()) ?: 0.0 },
-                ),
+                tipo = lerTipo(o.objeto("tipo")!!),
                 participantes = o.lista("participantes").map {
                     val p = it.obj
                     ParticipanteNuvem(
@@ -381,8 +400,18 @@ class RepositorioTv(private val c: ClienteSupabase) {
                     put("min_zona", buildJsonObject { Zona.entries.forEach { z -> put(z.numero.toString(), arred(r.minPorZona[z] ?: 0.0, 1)) } })
                     put("min_alvo", arred(r.minAlvo, 1))
                     put("min_ativos", arred(r.minAtivos, 1))
+                    r.sinal?.let { put("sinal", sinalJson(it)) }
                 })
             }
+        }
+
+        fun sinalJson(q: QualidadeSinal): JsonObject = buildJsonObject {
+            put("com", q.com); put("sem", q.sem); put("est", q.estimados); put("quedas", q.quedas); put("fim", q.semNoFim)
+            q.rssi?.let { put("rssi", it) }
+        }
+
+        fun lerSinal(o: JsonObject?): QualidadeSinal? = o?.let {
+            QualidadeSinal(it.inteiro("com") ?: 0, it.inteiro("sem") ?: 0, it.inteiro("est") ?: 0, it.inteiro("quedas") ?: 0, it.inteiro("rssi"), it.inteiro("fim") ?: 0)
         }
 
         fun leiturasJson(leituras: List<LeituraNuvem>, receptorId: String?): JsonArray = buildJsonArray {

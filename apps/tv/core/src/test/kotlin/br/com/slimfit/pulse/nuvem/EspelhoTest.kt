@@ -89,7 +89,8 @@ class EspelhoTest {
         val x = assertNotNull(a.exibir(20_000))
         assertTrue("TV principal" in x.aviso!!)
         assertTrue(x.quadro.estado.cards.all { it.bpm == null && it.sinal == 0 })
-        assertEquals(estado.cards.map { it.pontos.toInt() }, x.quadro.estado.cards.map { it.pontos.toInt() })
+        // O retrato leva 1 casa: 26,95 vira 27,0.
+        estado.cards.zip(x.quadro.estado.cards).forEach { (a, b) -> assertEquals(a.pontos, b.pontos, 0.051) }
         assertEquals(612_000, a.exibir(60_000)!!.quadro.estado.decorridoMs)
         a.falhou()
         assertTrue("sem internet" in a.exibir(20_000)!!.aviso!!)

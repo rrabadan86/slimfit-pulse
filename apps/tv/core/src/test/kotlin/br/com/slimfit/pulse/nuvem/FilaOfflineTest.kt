@@ -70,4 +70,37 @@ class FilaOfflineTest {
         assertFalse(fila.enviar { throw ErroSupabase(503, null, "fora") })
         assertEquals(1, fila.pendentes)
     }
+
+    @Test fun `mudancas feitas sem internet sobrevivem e vao na ordem`() = runTest {
+        val arq = FilaEmMemoria()
+        val ops = listOf(
+            Operacao.CriarAvulsa("a1", "s1", "t1", 50, 60_000),
+            Operacao.Vincular("p1", "a1", "u1", "pu1", "Ana Teste"),
+            Operacao.Desvincular("a1", "u2"),
+            Operacao.Finalizar("a1", 9000, listOf(res.copy(sinal = br.com.slimfit.pulse.aula.QualidadeSinal(2700, 300, 60, 4, -81, 12)))),
+        )
+        FilaOffline(arq).apply { ops.forEach(::adicionar) }
+        val fila = FilaOffline(arq)
+        assertTrue(fila.temMudancas)
+        val enviadas = mutableListOf<Operacao>()
+        fila.enviar { enviadas += it }
+        assertEquals(ops, enviadas)
+        assertFalse(fila.temMudancas)
+    }
+
+    @Test fun `recusa de uma aluna nao leva os batimentos das outras`() = runTest {
+        val fila = FilaOffline(FilaEmMemoria())
+        fila.adicionar(Operacao.Vincular("ruim", "a1", "u1", "pu1", "Bia Teste"))
+        fila.adicionar(Operacao.Leituras(listOf(LeituraNuvem("p1", 1000, 120), LeituraNuvem("ruim", 1000, 130), LeituraNuvem("p1", 6000, 121)), "r1"))
+        assertTrue(fila.temMudancas)
+        val ok = mutableListOf<LeituraNuvem>()
+        assertTrue(fila.enviar { op ->
+            if (op is Operacao.Vincular) throw ErroSupabase(400, "23514", "termo pendente")
+            val l = (op as Operacao.Leituras).leituras
+            if (l.any { it.participacaoId == "ruim" }) throw ErroSupabase(409, "23503", "não existe")
+            ok += l
+        })
+        assertEquals(listOf(1000L, 6000L), ok.map { it.tsMs })
+        assertEquals("Bia ficou fora da aula: termo pendente", fila.vinculoRecusado)
+    }
 }

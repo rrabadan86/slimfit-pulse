@@ -177,6 +177,74 @@ class AulaAoVivoTest {
         assertEquals(30, f.segundosSemLeitura)
     }
 
+    /** 150 bpm até 60 s, [buraco] s sem leitura e volta a 150 até completar 200 s. */
+    private fun comBuraco(buraco: Int): EstadoCard {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.iniciar(s(0))
+        for (t in 0..200) if (t !in 61 until 61 + buraco) aula.registrar(leitura(ana, 150, t))
+        return aula.estado(s(200)).cards.single()
+    }
+
+    @Test
+    fun `queda curta e completada e a aluna nao perde pontos`() {
+        val cheio = comBuraco(0)
+        val c = comBuraco(45)
+        assertEquals(cheio.pontos, c.pontos, 0.001)
+        assertEquals(cheio.calorias, c.calorias, 0.001)
+        assertEquals(1, c.qualidade.quedas)
+        assertTrue(c.qualidade.estimados in 34..36, "os 10 s do filtro já contavam: ${c.qualidade}")
+        assertEquals(c.qualidade.estimados, c.qualidade.sem)
+        assertEquals(200, c.qualidade.com + c.qualidade.sem)
+        assertEquals(0, cheio.qualidade.sem)
+    }
+
+    @Test
+    fun `queda acima de 1 min nao conta`() {
+        val cheio = comBuraco(0)
+        val c = comBuraco(75)
+        assertEquals(0, c.qualidade.estimados)
+        assertTrue(c.qualidade.sem in 64..66, "${c.qualidade}")
+        assertTrue(cheio.segundosAtivos - c.segundosAtivos in 64..66)
+    }
+
+    @Test
+    fun `o buraco e completado em linha reta entre o antes e o depois`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.iniciar(s(0))
+        for (t in 0..30) aula.registrar(leitura(ana, 120, t))
+        for (t in 70..75) aula.registrar(leitura(ana, 170, t))
+        val c = aula.estado(s(75)).cards.single()
+        assertTrue(c.segundosPorZona.values.count { it >= 5 } >= 3, "passou pelas zonas do meio: ${c.segundosPorZona}")
+        assertEquals(75, c.segundosPorZona.values.sum())
+        assertEquals(170, c.ficha.picoBpm)
+    }
+
+    @Test
+    fun `atraso no comeco e pulseira tirada antes do fim nao viram queda ruim`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.iniciar(s(0))
+        for (t in 100..200) aula.registrar(leitura(ana, 150, t))
+        aula.finalizar(s(260))
+        val q = aula.estado(s(260)).cards.single().qualidade
+        assertEquals(0, q.sem)
+        assertEquals(0, q.estimados)
+        assertTrue(q.semNoFim in 49..51, "$q")
+    }
+
+    @Test
+    fun `qualidade continua depois de restaurar e recomeca ao trocar de pulseira`() {
+        val aula = AulaAoVivo(tipo, listOf(ana))
+        aula.iniciar(s(0))
+        aula.restaurar(41, TotaisAluna(1.0, 1.0, 0, 0, emptyMap(), qualidade = QualidadeSinal(com = 100, sem = 20, estimados = 5, quedas = 2, rssi = -80)))
+        for (t in 0..100) aula.registrar(LeituraPulseira(ana.sensor, 150, s(t), rssiDbm = -60))
+        val q = aula.estado(s(100)).cards.single().qualidade
+        assertEquals(2, q.quedas)
+        assertEquals(20, q.sem)
+        assertEquals(-70, q.rssi)
+        aula.trocarPulseira(41, ana.copy(numeroPulseira = 47, sensor = IdSensor.Simulado(47)))
+        assertEquals(QualidadeSinal(), aula.estado(s(100)).cards.single().qualidade)
+    }
+
     @Test
     fun `serie e firmware da pulseira chegam ao verso`() {
         val aula = AulaAoVivo(tipo, listOf(ana))

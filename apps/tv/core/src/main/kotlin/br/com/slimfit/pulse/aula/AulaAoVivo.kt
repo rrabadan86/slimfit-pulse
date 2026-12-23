@@ -50,6 +50,25 @@ data class FichaCard(
     val segundosSemLeitura: Int? = null,
     /** Vezes que o sinal caiu durante a aula. */
     val quedas: Int = 0,
+    /** Segundos completados por estimativa em quedas curtas (D73). */
+    val segundosEstimados: Int = 0,
+)
+
+/**
+ * Como a pulseira se comportou na aula (D73), em segundos. Conta do primeiro sinal em diante,
+ * para quem chegou atrasada não parecer pulseira ruim.
+ */
+data class QualidadeSinal(
+    val com: Int = 0,
+    /** Sem sinal, em buracos que depois voltaram. */
+    val sem: Int = 0,
+    /** Parte de [sem] completada por estimativa (buraco de até 1 min). */
+    val estimados: Int = 0,
+    val quedas: Int = 0,
+    /** Média de dBm nos segundos com sinal. */
+    val rssi: Int? = null,
+    /** Segundos sem sinal até o fim da aula: tirou a pulseira antes, ou ela parou. */
+    val semNoFim: Int = 0,
 )
 
 enum class FaseAula { AGUARDANDO, AO_VIVO, FINALIZADA }
@@ -81,6 +100,7 @@ data class EstadoCard(
     val ficha: FichaCard = FichaCard(),
     /** "Ana", ou "Ana P." quando há outra Ana na turma (D44). */
     val primeiroNome: String = nome.trim().substringBefore(' '),
+    val qualidade: QualidadeSinal = QualidadeSinal(),
 ) {
     val iniciais: String get() = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
     val minutosAlvo: Int get() = segundosAlvo / 60
@@ -90,6 +110,9 @@ data class EstadoCard(
 /** Mini gráfico: um ponto a cada 5 s, janela de 5 min. */
 const val PASSO_HISTORICO_MS = 5_000L
 const val PONTOS_HISTORICO = 60
+
+/** Maior tempo sem leitura que a TV completa por estimativa (D73). */
+const val MAX_BURACO_SEG = 60
 
 data class EstadoAula(
     val fase: FaseAula,
@@ -111,14 +134,16 @@ data class TotaisAluna(
     val segundosAtivos: Int,
     val segundosPorZona: Map<Zona, Int>,
     val historicoPct: List<Double?> = emptyList(),
+    val qualidade: QualidadeSinal = QualidadeSinal(),
 )
 
-fun EstadoCard.totais() = TotaisAluna(calorias, pontos, segundosAlvo, segundosAtivos, segundosPorZona, historicoPct)
+fun EstadoCard.totais() = TotaisAluna(calorias, pontos, segundosAlvo, segundosAtivos, segundosPorZona, historicoPct, qualidade)
 
 /**
  * Motor da aula ao vivo. Recebe leituras de qualquer receptor, limpa os dados,
  * acumula pontos/calorias/minutos segundo a segundo enquanto a aula está ao vivo
- * e monta o estado da tela. Sem sinal não conta nada (D4/D5).
+ * e monta o estado da tela. Queda de até [MAX_BURACO_SEG] é completada quando o sinal volta (D73);
+ * acima disso não conta nada (D4/D5).
  * Não é thread-safe: chame de uma única corrotina.
  */
 class AulaAoVivo(
@@ -149,8 +174,27 @@ class AulaAoVivo(
         var pico: Int? = null
         var somaBpm = 0L
         var segundosComBpm = 0
-        var quedas = 0
         var tinhaSinal = false
+        var sinal = MedidorSinal()
+        /** Último bpm contado, para completar o buraco quando o sinal voltar. */
+        var bpmAntes: Int? = null
+        /** Segundos seguidos sem sinal, depois do primeiro sinal. */
+        var buraco = 0
+    }
+
+    private class MedidorSinal {
+        var com = 0
+        var sem = 0
+        var estimados = 0
+        var quedas = 0
+        var somaRssi = 0L
+        var nRssi = 0
+
+        fun ler(buraco: Int) = QualidadeSinal(com, sem, estimados, quedas, if (nRssi > 0) Math.round(somaRssi.toDouble() / nRssi).toInt() else null, buraco)
+        fun somar(q: QualidadeSinal) {
+            com += q.com; sem += q.sem; estimados += q.estimados; quedas += q.quedas
+            q.rssi?.let { somaRssi += it.toLong() * q.com; nRssi += q.com }
+        }
     }
 
     private val porSensor = this.participantes.associate { it.sensor to Acumulado(it) }.toMutableMap()
@@ -199,7 +243,8 @@ class AulaAoVivo(
         porSensor.remove(novo.sensor)?.let { participantes.remove(it.p) }
         acc.p = novo
         acc.bateria = null; acc.rssi = null; acc.serie = null; acc.firmware = null
-        acc.ultimaLeituraMs = null; acc.quedas = 0; acc.tinhaSinal = false
+        acc.ultimaLeituraMs = null; acc.tinhaSinal = false
+        acc.sinal = MedidorSinal(); acc.bpmAntes = null; acc.buraco = 0
         acc.ultimos.clear()
         participantes.add(novo)
         participantes.sortBy { it.numeroPulseira }
@@ -224,6 +269,7 @@ class AulaAoVivo(
         a.segundosAlvo += t.segundosAlvo
         a.segundosAtivos += t.segundosAtivos
         t.segundosPorZona.forEach { (z, seg) -> a.segundosPorZona[z] = a.segundosPorZona.getValue(z) + seg }
+        a.sinal.somar(t.qualidade)
         if (a.historico.isEmpty()) t.historicoPct.takeLast(PONTOS_HISTORICO).forEach { a.historico.addLast(it) }
     }
 
@@ -282,7 +328,8 @@ class AulaAoVivo(
                 if (a.historico.size > PONTOS_HISTORICO) a.historico.removeFirst()
             }
             if (bpm == null) {
-                if (aoVivo && a.tinhaSinal) a.quedas++
+                if (aoVivo && a.tinhaSinal) a.sinal.quedas++
+                if (aoVivo && a.bpmAntes != null) a.buraco++
                 a.tinhaSinal = false
                 a.segundosAcima95 = 0
                 continue
@@ -294,13 +341,36 @@ class AulaAoVivo(
             a.pico = maxOf(a.pico ?: 0, bpm)
             a.somaBpm += bpm
             a.segundosComBpm++
-            val z = Zona.porPercentual(pct)
-            if (z != null) a.segundosPorZona[z] = a.segundosPorZona.getValue(z) + 1
-            if (z == tipo.zonaAlvo) a.segundosAlvo++
-            if (pct >= 60.0) a.segundosAtivos++
-            a.pontos += (z?.let { tipo.pontosPorMinuto[it] } ?: 0.0) / 60
-            a.calorias += Fisiologia.kcalPorMinutoKeytel(bpm, a.p.perfil) / 60
+            a.sinal.com++
+            a.rssi?.let { a.sinal.somaRssi += it; a.sinal.nRssi++ }
+            fecharBuraco(a, bpm)
+            contar(a, bpm)
         }
+    }
+
+    /** O sinal voltou: buraco curto é completado em linha reta entre o antes e o depois; longo fica sem contar, para não inventar treino. */
+    private fun fecharBuraco(a: Acumulado, bpm: Int) {
+        val antes = a.bpmAntes
+        val n = a.buraco
+        a.bpmAntes = bpm
+        a.buraco = 0
+        if (antes == null || n == 0) return
+        a.sinal.sem += n
+        // Os primeiros segundos sem leitura já contaram com o último valor (filtro de 10 s).
+        if (n + limpeza.maxQuedaMs / 1000 > MAX_BURACO_SEG) return
+        a.sinal.estimados += n
+        for (i in 1..n) contar(a, Math.round(antes + (bpm - antes) * i / (n + 1.0)).toInt())
+    }
+
+    /** Um segundo de treino com [bpm]. */
+    private fun contar(a: Acumulado, bpm: Int) {
+        val pct = Fisiologia.percentual(bpm, a.p.perfil.fcMax)
+        val z = Zona.porPercentual(pct)
+        if (z != null) a.segundosPorZona[z] = a.segundosPorZona.getValue(z) + 1
+        if (z == tipo.zonaAlvo) a.segundosAlvo++
+        if (pct >= 60.0) a.segundosAtivos++
+        a.pontos += (z?.let { tipo.pontosPorMinuto[it] } ?: 0.0) / 60
+        a.calorias += Fisiologia.kcalPorMinutoKeytel(bpm, a.p.perfil) / 60
     }
 
     private fun comNomeCurto(cards: List<EstadoCard>): List<EstadoCard> {
@@ -347,8 +417,10 @@ class AulaAoVivo(
                 firmware = a.firmware,
                 rssiDbm = a.rssi,
                 segundosSemLeitura = a.ultimaLeituraMs?.let { ((agoraMs - it).coerceAtLeast(0) / 1000).toInt() },
-                quedas = a.quedas,
+                quedas = a.sinal.quedas,
+                segundosEstimados = a.sinal.estimados,
             ),
+            qualidade = a.sinal.ler(a.buraco),
         )
     }
 
