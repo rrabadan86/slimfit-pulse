@@ -56,7 +56,7 @@ class FilaEmArquivo(context: Context, nome: String = "fila.json") : Armazenament
 
     override fun ler(): String? = runCatching { arquivo.takeIf { it.exists() }?.readText() }.getOrNull()
 
-    override fun gravar(conteudo: String) {
+    override fun gravar(conteudo: String): Boolean =
         // Grava num temporário e troca, para nunca ficar com um arquivo pela metade.
         runCatching {
             escrever(temporario, conteudo, noFim = false)
@@ -64,10 +64,9 @@ class FilaEmArquivo(context: Context, nome: String = "fila.json") : Armazenament
                 arquivo.writeText(conteudo)
                 temporario.delete()
             }
-        }
-    }
+        }.isSuccess
 
-    override fun acrescentar(texto: String) { runCatching { escrever(arquivo, texto, noFim = true) } }
+    override fun acrescentar(texto: String): Boolean = runCatching { escrever(arquivo, texto, noFim = true) }.isSuccess
 
     /** Só volta com o texto no disco: a TV é desligada na tomada. */
     private fun escrever(f: File, texto: String, noFim: Boolean) = FileOutputStream(f, noFim).use {

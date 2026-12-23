@@ -188,10 +188,17 @@ class SessaoAula(
     fun trocarPulseiras(trocas: List<Pair<Int, ParticipanteNuvem>>, fotoUrl: (ParticipanteNuvem) -> String? = { null }) {
         synchronized(participacaoPorNumero) {
             val ids = trocas.map { it.second.participacaoId }.toSet()
+            trocas.forEach { (antigo, _) -> participacaoPorNumero.remove(antigo) }
             participacaoPorNumero.entries.removeAll { it.value in ids }
-            trocas.forEach { (_, p) -> participacaoPorNumero[p.pulseiraNumero] = p.participacaoId }
+            trocas.forEach { (_, p) -> participacaoPorNumero[p.pulseiraNumero] = p.participacaoId; usuarios[p.participacaoId] = p.usuarioId }
         }
         controlador.trocarPulseiras(trocas.map { (antigo, p) -> antigo to p.paraParticipante(hoje, fotoUrl(p)) })
+    }
+
+    /** Ela saiu e entrou de novo pelo celular, com a mesma pulseira: só o registro no banco é outro. */
+    fun trocarParticipacao(p: ParticipanteNuvem) = synchronized(participacaoPorNumero) {
+        participacaoPorNumero[p.pulseiraNumero] = p.participacaoId
+        usuarios[p.participacaoId] = p.usuarioId
     }
 
     fun remover(numeroPulseira: Int) {
@@ -203,7 +210,7 @@ class SessaoAula(
     private fun guardarTotais(e: EstadoAula = controlador.estado.value) {
         val arq = totais ?: return
         if (e.fase == FaseAula.AGUARDANDO) return
-        val mapa = synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() }
+        val (mapa, quem) = synchronized(participacaoPorNumero) { participacaoPorNumero.toMap() to usuarios.toMap() }
         val json = buildJsonObject {
             put("aula", aulaId)
             put("ms", relogio())
@@ -212,7 +219,7 @@ class SessaoAula(
                     val id = mapa[c.numeroPulseira] ?: return@forEach
                     val t = c.totais()
                     put(id, buildJsonObject {
-                        put("cal", t.calorias); put("pts", t.pontos)
+                        put("usuario", quem[id]); put("cal", t.calorias); put("pts", t.pontos)
                         put("alvo", t.segundosAlvo); put("ativos", t.segundosAtivos)
                         put("zonas", buildJsonObject { t.segundosPorZona.forEach { (z, seg) -> put(z.name, seg) } })
                         put("sinal", RepositorioTv.sinalJson(t.qualidade))
@@ -236,16 +243,13 @@ class SessaoAula(
     }
 
     private fun retomarTotaisLocais(iniciadaEmMs: Long?): Boolean {
-        val texto = totais?.ler()?.takeIf { it.isNotBlank() } ?: return false
-        val raiz = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(texto).obj }.getOrNull() ?: return false
-        if (raiz.texto("aula") != aulaId) return false
-        // De antes do início: a aula recomeçou do zero (D30), talvez por outra TV.
-        if ((raiz.numero("ms") ?: 0.0) < (iniciadaEmMs ?: 0)) return false
+        val (_, alunas) = lerTotais(totais, aulaId, iniciadaEmMs) ?: return false
         val numeroPorParticipacao = synchronized(participacaoPorNumero) { participacaoPorNumero.entries.associate { it.value to it.key } }
-        val alunas = raiz.objeto("alunas") ?: return false
+        val numeroPorUsuario = synchronized(participacaoPorNumero) { participacaoPorNumero.entries.associate { usuarios[it.value] to it.key } }
         val restaurar = alunas.mapNotNull { (id, v) ->
-            val numero = numeroPorParticipacao[id] ?: return@mapNotNull null
             val o = v as? JsonObject ?: return@mapNotNull null
+            // Outro id: ela saiu e entrou pelo celular com a TV desligada.
+            val numero = numeroPorParticipacao[id] ?: o.texto("usuario")?.let(numeroPorUsuario::get) ?: return@mapNotNull null
             numero to TotaisAluna(
                 calorias = o.numero("cal") ?: 0.0,
                 pontos = o.numero("pts") ?: 0.0,
@@ -276,5 +280,35 @@ class SessaoAula(
     private fun descarregar() {
         val lote = synchronized(buffer) { buffer.toList().also { buffer.clear() } }
         lote.chunked(500).forEach { fila.adicionar(Operacao.Leituras(it, receptorId)) }
+    }
+
+    companion object {
+        /** (último instante, alunas) dos totais guardados desta aula; null se são de outra, ou de antes de ela recomeçar do zero (D30). */
+        private fun lerTotais(arq: ArmazenamentoFila?, aulaId: String, iniciadaEmMs: Long?): Pair<Long, JsonObject>? {
+            val texto = arq?.ler()?.takeIf { it.isNotBlank() } ?: return null
+            val raiz = runCatching { ClienteSupabase.JSON_LEITOR.parseToJsonElement(texto).obj }.getOrNull() ?: return null
+            val ms = (raiz.numero("ms") ?: 0.0).toLong()
+            if (raiz.texto("aula") != aulaId || ms < (iniciadaEmMs ?: 0)) return null
+            return ms to (raiz.objeto("alunas") ?: return null)
+        }
+
+        /** Faltou luz no meio da aula e a TV só voltou muito depois: o fim dela, com o que esta TV tinha contado (D82). */
+        fun fimGuardado(arq: ArmazenamentoFila, d: DadosAula): Operacao.Finalizar? {
+            val (ms, alunas) = lerTotais(arq, d.id, d.iniciadaEmMs) ?: return null
+            val quem = d.participantes.associate { it.participacaoId to it.usuarioId }
+            return Operacao.Finalizar(d.id, ms, alunas.mapNotNull { (id, v) ->
+                val o = v as? JsonObject ?: return@mapNotNull null
+                ResultadoAluna(
+                    participacaoId = id,
+                    pontos = o.numero("pts") ?: 0.0,
+                    calorias = o.numero("cal") ?: 0.0,
+                    minPorZona = Zona.entries.associateWith { z -> (o.objeto("zonas")?.inteiro(z.name) ?: 0) / 60.0 },
+                    minAlvo = (o.inteiro("alvo") ?: 0) / 60.0,
+                    minAtivos = (o.inteiro("ativos") ?: 0) / 60.0,
+                    sinal = RepositorioTv.lerSinal(o.objeto("sinal")),
+                    usuarioId = o.texto("usuario") ?: quem[id],
+                )
+            })
+        }
     }
 }

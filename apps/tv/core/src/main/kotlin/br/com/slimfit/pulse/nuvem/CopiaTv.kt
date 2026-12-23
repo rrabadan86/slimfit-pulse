@@ -51,10 +51,15 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
     @Volatile var mudancas = 0
         private set
 
-    /** Cópia nova do banco. [encerradas]: aulas que esta TV já finalizou e o banco ainda não sabe. */
-    @Synchronized fun substituir(salaId: String, o: JsonObject, agoraMs: Long, encerradas: Set<String> = emptySet()) {
+    /**
+     * Cópia nova do banco. [encerradas]: aulas que esta TV já finalizou e o banco ainda não sabe.
+     * [aoVivo]: a que está na tela fica, mesmo que a gestão a tenha encerrado.
+     */
+    @Synchronized fun substituir(salaId: String, o: JsonObject, agoraMs: Long, encerradas: Set<String> = emptySet(), aoVivo: String? = null) {
         val c = lerCopia(salaId, agoraMs, o)
-        guardar(c.copy(aulas = c.aulas.filter { it.id !in encerradas }))
+        val nova = c.copy(aulas = c.aulas.filter { it.id !in encerradas })
+        val naTela = aoVivo?.takeIf { nova.aula(it) == null }?.let { atual?.aula(it) }
+        guardar(if (naTela == null) nova else nova.comAula(naTela))
     }
 
     /** Aula recém-lida do banco. */
@@ -70,7 +75,7 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
     @Synchronized fun criarAvulsa(id: String, tipoId: String, duracaoMin: Int, agoraMs: Long): DadosAula {
         val c = atual ?: throw RecusaLocal(SEM_COPIA)
         val tipo = c.tipos.firstOrNull { it.id == tipoId }?.tipo ?: throw RecusaLocal("Tipo de aula não encontrado.")
-        if (c.aulas.any { it.status == StatusAula.EM_ANDAMENTO }) throw RecusaLocal("Já tem uma aula em andamento nesta sala.")
+        if (c.aulas.any { it.status == StatusAula.EM_ANDAMENTO && !it.esquecida(agoraMs) }) throw RecusaLocal("Já tem uma aula em andamento nesta sala.")
         val inicio = agoraMs / 60_000 * 60_000
         val choque = c.aulas.filter { it.status == StatusAula.AGENDADA && it.inicioPrevistoMs < inicio + duracaoMin * 60_000L && it.fimMs > inicio }.minByOrNull { it.inicioPrevistoMs }
         if (choque != null) throw RecusaLocal("Já tem aula marcada às ${HORA.format(Instant.ofEpochMilli(choque.inicioPrevistoMs))} nesta sala.")
@@ -188,6 +193,9 @@ class CopiaTv(private val armazenamento: ArmazenamentoFila) {
     }
 }
 
+/** Aberta mais de 1 h depois do fim previsto: ninguém finalizou, e ela não segura a sala (D79). */
+fun DadosAula.esquecida(agoraMs: Long) = status == StatusAula.EM_ANDAMENTO && agoraMs > fimMs + 60 * 60_000L
+
 private val DadosAula.fimMs get() = inicioPrevistoMs + duracaoMin * 60_000L
 
 fun Copia.aula(id: String): DadosAula? = aulas.firstOrNull { it.id == id }
@@ -196,7 +204,7 @@ private fun Copia.pulseirasDoStudio() = pulseiras.count { it.ativa && it.donaId 
 
 /** Mesma regra de `aula_da_vez` no banco: a em andamento, ou a próxima, que abre 15 min antes. */
 fun Copia.vez(agoraMs: Long): AulaDaVez? {
-    aulas.filter { it.status == StatusAula.EM_ANDAMENTO }.minByOrNull { it.iniciadaEmMs ?: it.inicioPrevistoMs }
+    aulas.filter { it.status == StatusAula.EM_ANDAMENTO && !it.esquecida(agoraMs) }.minByOrNull { it.iniciadaEmMs ?: it.inicioPrevistoMs }
         ?.let { return AulaDaVez(it.id, EstadoVez.EM_ANDAMENTO, null) }
     val prox = aulas.filter { it.status == StatusAula.AGENDADA && it.fimMs > agoraMs }.minByOrNull { it.inicioPrevistoMs } ?: return null
     val abre = prox.inicioPrevistoMs - 15 * 60_000L

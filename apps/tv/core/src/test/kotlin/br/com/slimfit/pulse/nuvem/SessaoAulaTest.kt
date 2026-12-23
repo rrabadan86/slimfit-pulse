@@ -235,7 +235,7 @@ class SessaoAulaTest {
         val s = sessao(e, fila = fila)
         s.iniciar()
         e.advanceTimeBy(600_500)
-        s.trocarPulseiras(listOf(43 to part(44, null, "Ana Teste").copy(participacaoId = "part-43"), 44 to part(43, "AA:00:00:00:00:43", "Bia Teste").copy(participacaoId = "part-44")))
+        s.trocarPulseiras(listOf(43 to part(44, null, "Ana Teste").copy(participacaoId = "part-43", usuarioId = "u-43"), 44 to part(43, "AA:00:00:00:00:43", "Bia Teste").copy(participacaoId = "part-44", usuarioId = "u-44")))
         e.advanceTimeBy(300_000)
         s.finalizar()
         e.advanceTimeBy(3_000)

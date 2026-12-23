@@ -11,14 +11,15 @@ import kotlinx.serialization.json.put
 /** Onde a fila fica guardada (arquivo no Android), para sobreviver a TV desligada. */
 interface ArmazenamentoFila {
     fun ler(): String?
-    fun gravar(conteudo: String)
-    /** Escreve no fim, sem reescrever o resto. */
-    fun acrescentar(texto: String) = gravar((ler() ?: "") + texto)
+    /** Troca tudo. false: não coube no aparelho, ficou o que estava. */
+    fun gravar(conteudo: String): Boolean
+    /** Escreve no fim, sem reescrever o resto. false: pode não ter gravado. */
+    fun acrescentar(texto: String): Boolean = gravar((ler() ?: "") + texto)
 }
 
 class FilaEmMemoria(var conteudo: String? = null) : ArmazenamentoFila {
     override fun ler() = conteudo
-    override fun gravar(conteudo: String) { this.conteudo = conteudo }
+    override fun gravar(conteudo: String): Boolean { this.conteudo = conteudo; return true }
 }
 
 /** O que a TV precisa mandar ao banco. Todas são seguras para repetir. */
@@ -36,7 +37,7 @@ sealed interface Operacao {
 /**
  * Fila de envio da TV (SPEC: "Se a internet cair, a TV continua a aula e sincroniza
  * depois"). Guarda tudo em ordem; [enviar] manda o que conseguir e para no primeiro
- * erro de conexão. Erro definitivo (regra do banco) descarta a operação e fica em
+ * erro de conexão. Só a recusa de uma regra do banco descarta a operação, que fica em
  * [ultimoErro], para não travar a fila para sempre.
  *
  * No arquivo, cada operação é uma linha, e `{"feito":n}` tira as n primeiras (D75): reescrever tudo a cada envio
@@ -45,6 +46,8 @@ sealed interface Operacao {
 class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     private val trava = Mutex()
     private var linhas = 0
+    /** O arquivo ficou para trás (memória cheia): a próxima escrita refaz tudo, senão `feito` tiraria a operação errada. */
+    private var atrasado = false
     private val itens: ArrayDeque<Operacao> = carregar()
 
     var ultimoErro: String? = null
@@ -76,8 +79,7 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
     fun adicionar(op: Operacao) {
         synchronized(itens) {
             itens.add(op)
-            linhas++
-            armazenamento.acrescentar("\n" + paraJson(op))
+            escrever(paraJson(op).toString())
         }
     }
 
@@ -104,7 +106,7 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
                 executar(op)
                 ultimoErro = null
             } catch (e: ErroSupabase) {
-                if (!e.definitivo) return false
+                if (!e.recusa) return false
                 val aula = op.aulaId
                 if (e.naoEncontrado && aula != null && recriadas.add(aula)) {
                     val nova = recriar(aula)
@@ -112,7 +114,7 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
                         executar(nova)
                         continue
                     } catch (x: ErroSupabase) {
-                        if (!x.definitivo) return false
+                        if (!x.recusa) return false
                     } catch (x: SemConexao) {
                         return false
                     } catch (x: NaoConectada) {
@@ -165,14 +167,19 @@ class FilaOffline(private val armazenamento: ArmazenamentoFila) {
         repeat(n) { itens.removeFirst() }
         // Os já enviados ficam no arquivo até a fila esvaziar, ou até serem a maior parte dele.
         if (itens.isEmpty() || linhas > 200 && itens.size < linhas / 4) reescrever()
-        else { linhas++; armazenamento.acrescentar("\n{\"feito\":$n}") }
+        else escrever("{\"feito\":$n}")
     }
 
     // --------------------------------------------------------------- arquivo
 
+    private fun escrever(linha: String) {
+        linhas++
+        if (atrasado || !armazenamento.acrescentar("\n" + linha)) reescrever()
+    }
+
     private fun reescrever() {
         linhas = itens.size
-        armazenamento.gravar(itens.joinToString("") { "\n" + paraJson(it) })
+        atrasado = !armazenamento.gravar(itens.joinToString("") { "\n" + paraJson(it) })
     }
 
     private fun carregar(): ArrayDeque<Operacao> {

@@ -177,7 +177,7 @@ class RepositorioTv(private val c: ClienteSupabase) {
         c.selecionar(
             "aulas?select=id,grade_id,inicio_previsto,duracao_min,status,iniciada_em,finalizada_em," +
                 "tipos_aula(nome,zona_alvo),grades(vagas),participacoes(count)" +
-                "&sala_id=eq.$salaId&data=eq.$data&order=inicio_previsto",
+                "&sala_id=eq.$salaId&data=eq.$data&status=neq.cancelada&order=inicio_previsto",
         ).map { lerResumo(it.obj) }
 
     suspend fun tiposAula(): List<TipoAulaNuvem> =

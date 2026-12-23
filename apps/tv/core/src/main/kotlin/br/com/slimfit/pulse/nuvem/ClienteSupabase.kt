@@ -43,14 +43,22 @@ class SessaoEmMemoria(private var s: Sessao? = null) : ArmazenamentoSessao {
 
 /** Erro devolvido pelo Supabase (HTTP 4xx/5xx). [mensagem] já vem em português quando é do nosso banco. */
 class ErroSupabase(val status: Int, val codigo: String?, val mensagem: String) : Exception(mensagem) {
-    /** Erro de regra/permissão: repetir não adianta (a fila offline descarta). */
+    /** Repetir agora não muda a resposta. */
     val definitivo: Boolean get() = status in 400..499 && status != 401 && status != 408 && status != 429 || naoEncontrado
     /** "não encontrada" do nosso banco: o PostgREST devolve como 500. */
     val naoEncontrado: Boolean get() = codigo == "P0002"
+    /**
+     * Uma regra do nosso banco disse não (código do Postgres): só isto faz a fila descartar (D82). Projeto suspenso (402),
+     * bloqueio no caminho (403 sem código) e função que falta durante uma atualização passam: a fila espera.
+     */
+    val recusa: Boolean get() = naoEncontrado || status in 400..499 && codigo != null && SQLSTATE.matches(codigo) && (!codigo.startsWith("42") || codigo == "42501")
+
+    private companion object { val SQLSTATE = Regex("[0-9A-Z]{5}") }
 }
 
 /** O servidor não atendeu (rede, 5xx, limite): não é uma recusa, e repetir depois resolve. */
-val Throwable.semServidor: Boolean get() = this is SemConexao || this is ErroSupabase && !definitivo
+val Throwable.semServidor: Boolean get() = this is SemConexao || this is ErroSupabase &&
+    (!definitivo || status == 402 || status == 403 && codigo == null || codigo?.startsWith("PGRST2") == true)
 
 /** Sem internet, DNS ou servidor fora: a TV continua e tenta de novo depois. */
 class SemConexao(causa: Throwable) : Exception("sem conexão com o servidor", causa)
@@ -71,6 +79,8 @@ class ClienteSupabase(
         .readTimeout(20, TimeUnit.SECONDS)
         .build(),
     private val relogio: () -> Long = System::currentTimeMillis,
+    /** A hora do servidor, a cada resposta: o relógio de uma TV box atrasa e volta no tempo (D82). */
+    private val aoSaberHora: (Long) -> Unit = {},
 ) {
     private val base = url.trimEnd('/')
     private val renovando = Mutex()
@@ -216,7 +226,10 @@ class ClienteSupabase(
                 }
                 .build()
             try {
-                http.newCall(req).execute().use { r -> r.code to (r.body?.string() ?: "") }
+                http.newCall(req).execute().use { r ->
+                    r.headers.getDate("Date")?.let { aoSaberHora(it.time) }
+                    r.code to (r.body?.string() ?: "")
+                }
             } catch (e: IOException) {
                 throw SemConexao(e)
             }

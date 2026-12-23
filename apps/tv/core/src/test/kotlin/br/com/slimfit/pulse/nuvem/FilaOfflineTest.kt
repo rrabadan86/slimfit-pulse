@@ -2,6 +2,10 @@ package br.com.slimfit.pulse.nuvem
 
 import br.com.slimfit.pulse.dominio.Zona
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -133,8 +137,8 @@ class FilaOfflineTest {
         val texto = StringBuilder()
         var inteiras = 0
         override fun ler() = texto.toString()
-        override fun gravar(conteudo: String) { inteiras++; texto.setLength(0); texto.append(conteudo) }
-        override fun acrescentar(texto: String) { this.texto.append(texto) }
+        override fun gravar(conteudo: String): Boolean { inteiras++; texto.setLength(0); texto.append(conteudo); return true }
+        override fun acrescentar(texto: String): Boolean { this.texto.append(texto); return true }
     }
 
     @Test fun `um dia sem internet sai da fila em lotes, sem reescrever o arquivo a cada envio`() = runTest {
@@ -197,4 +201,60 @@ class FilaOfflineTest {
         assertEquals("sumiu", fila.tirarFimRecusado())
         assertEquals(null, fila.tirarFimRecusado())
     }
+
+    /** Memória do aparelho que enche e depois libera espaço. */
+    private class Disco : ArmazenamentoFila {
+        var t = ""
+        var cheio = false
+        override fun ler() = t
+        override fun gravar(conteudo: String): Boolean { if (!cheio) t = conteudo; return !cheio }
+        override fun acrescentar(texto: String): Boolean { if (!cheio) t += texto; return !cheio }
+    }
+
+    @Test fun `memoria cheia por um instante nao apaga o fim da aula`() = runTest {
+        val d = Disco()
+        val f = FilaOffline(d)
+        f.adicionar(Operacao.Iniciar("a1", 1))
+        d.cheio = true
+        f.adicionar(Operacao.Leituras(listOf(LeituraNuvem("p", 1000, 100)), null))
+        d.cheio = false
+        f.adicionar(Operacao.Finalizar("a1", 2, emptyList()))
+        var n = 0
+        f.enviar { if (++n > 2) throw SemConexao(java.io.IOException("caiu")) } // foram o início e os batimentos
+        assertTrue(FilaOffline(d).temFinalizar("a1"), "religou e o fim sumiu: ${d.t}")
+    }
+
+    @Test fun `memoria cheia no envio nao manda de novo nem perde depois de religar`() = runTest {
+        val d = Disco()
+        val f = FilaOffline(d)
+        listOf("a1", "a2", "a3").forEach { f.adicionar(Operacao.Iniciar(it, 1)) }
+        d.cheio = true
+        var n = 0
+        f.enviar { if (++n > 1) throw SemConexao(java.io.IOException("caiu")) }
+        d.cheio = false
+        n = 0
+        f.enviar { if (++n > 1) throw SemConexao(java.io.IOException("caiu")) }
+        val vistas = mutableListOf<String>()
+        FilaOffline(d).enviar { vistas += (it as Operacao.Iniciar).aulaId }
+        assertEquals(listOf("a3"), vistas)
+    }
+
+    private fun respostaQueNaoERecusa(status: Int, corpo: String) = runTest {
+        val srv = MockWebServer().also { it.start() }
+        srv.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = MockResponse().setResponseCode(status).setBody(corpo)
+        }
+        val c = ClienteSupabase(srv.url("/").toString(), "k", SessaoEmMemoria(Sessao("t", "r", Long.MAX_VALUE, "u", "e")))
+        val f = FilaOffline(FilaEmMemoria())
+        f.adicionar(Operacao.Iniciar("a1", 1))
+        f.adicionar(Operacao.Finalizar("a1", 2, emptyList()))
+        f.enviar(RepositorioTv(c))
+        srv.shutdown()
+        assertEquals(2, f.pendentes, "HTTP $status não é regra do banco: ${f.ultimoErro}")
+    }
+
+    @Test fun `projeto suspenso nao descarta a aula`() = respostaQueNaoERecusa(402, """{"message":"Service for this project is restricted"}""")
+    @Test fun `funcao que falta durante uma atualizacao do banco nao descarta a aula`() = respostaQueNaoERecusa(404, """{"code":"PGRST202","message":"Could not find the function"}""")
+    @Test fun `tabela em mudanca nao descarta a aula`() = respostaQueNaoERecusa(404, """{"code":"42P01","message":"relation does not exist"}""")
+    @Test fun `bloqueio no caminho nao descarta a aula`() = respostaQueNaoERecusa(403, "<html>403 Forbidden</html>")
 }
