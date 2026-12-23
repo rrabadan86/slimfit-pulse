@@ -26,14 +26,14 @@ val LocalFotos = staticCompositionLocalOf<(String?) -> ImageBitmap?> { { null } 
 
 /** Foto redonda, ou as iniciais enquanto não houver foto. */
 @Composable
-fun AvatarTv(nome: String, fotoUrl: String?, tamanho: Dp, cor: Color = Cores.Rosa, corTexto: Color = Cores.Fundo) {
+fun AvatarTv(nome: String, fotoUrl: String?, tamanho: Dp, cor: Color = Cores.avatar(nome), corTexto: Color = Cores.Fundo) {
     val foto = LocalFotos.current(fotoUrl)
     Box(Modifier.size(tamanho).clip(CircleShape).background(cor), contentAlignment = Alignment.Center) {
         if (foto != null) {
             Image(foto, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(tamanho))
         } else {
             val iniciais = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
-            Text(iniciais, color = corTexto, fontSize = (tamanho.value * 0.4f).sp, fontWeight = FontWeight.ExtraBold)
+            Text(iniciais, color = corTexto, fontSize = (tamanho.value * 0.38f).sp, fontFamily = LocalFontes.current.texto, fontWeight = FontWeight.ExtraBold)
         }
     }
 }

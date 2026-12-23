@@ -31,7 +31,12 @@ import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.nuvem.EstadoAtualizacao
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver.Impedimento
+import br.com.slimfit.pulse.tv.ui.FontesTv
 import br.com.slimfit.pulse.tv.ui.ItemMenu
+import br.com.slimfit.pulse.tv.ui.LocalAnimar
+import br.com.slimfit.pulse.tv.ui.LocalFontes
+import br.com.slimfit.pulse.tv.ui.TelaDeQuem
+import br.com.slimfit.pulse.tv.ui.TelaPronta
 import br.com.slimfit.pulse.tv.ui.TelaPulseiras
 import br.com.slimfit.pulse.tv.ui.contagemAlunas
 import br.com.slimfit.pulse.tv.ui.TelaAulaAoVivo
@@ -49,6 +54,17 @@ import br.com.slimfit.pulse.tv.ui.TelaPreAula
 import br.com.slimfit.pulse.tv.ui.TelaTesteSinal
 import kotlinx.coroutines.delay
 import java.io.File
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+
+/** Archivo (licença OFL em assets/licencas), embutida no app: a TV mostra a mesma letra sem internet. */
+private val Archivo = FontesTv(
+    texto = FontFamily(Font(R.font.archivo_500, FontWeight(500)), Font(R.font.archivo_600, FontWeight(600)), Font(R.font.archivo_700, FontWeight(700)), Font(R.font.archivo_850, FontWeight(850))),
+    larga = FontFamily(Font(R.font.archivo_larga)),
+    numero = FontFamily(Font(R.font.archivo_numero)),
+)
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -79,7 +95,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val tela by vm.tela.collectAsStateWithLifecycle()
             val fotos = vm.fotos
-            CompositionLocalProvider(LocalFotos provides { url -> fotos?.foto(url) }) {
+            // Quem desligou as animações do aparelho vê tudo parado (D87).
+            val animar = remember { Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+            CompositionLocalProvider(LocalFotos provides { url -> fotos?.foto(url) }, LocalFontes provides Archivo, LocalAnimar provides animar) {
                 Conteudo(tela)
             }
         }
@@ -92,7 +110,8 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun Conteudo(tela: Tela) {
-        BackHandler(enabled = tela != Tela.PreAula) { vm.voltar() }
+        val verDia by vm.verDia.collectAsStateWithLifecycle()
+        BackHandler(enabled = tela != Tela.PreAula || verDia != null) { vm.voltar() }
         val mensagem by vm.mensagem.collectAsStateWithLifecycle()
         when (tela) {
             Tela.PreAula -> {
@@ -102,6 +121,9 @@ class MainActivity : ComponentActivity() {
                 TelaPreAula(
                     ui, aoIniciar = vm::iniciarAula, aoAdicionar = vm::abrirAdicionarAluna, aoAbrirMenu = ::abrirMenu,
                     aoTocarAluna = if (ui.podeAdicionar) vm::abrirOpcoesAluna else null,
+                    aoTocarLigada = vm::abrirDeQuem,
+                    aoTocarLivre = vm::abrirLugarLivre,
+                    verDia = verDia, aoVerDia = vm::mostrarDia,
                     atualizacao = pronta?.versao,
                     aoAtualizar = { pronta?.let { instalar(it.arquivo) } },
                     aoTocarAulaDia = vm::abrirResultado,
@@ -166,13 +188,12 @@ class MainActivity : ComponentActivity() {
                     cartoes = cartoes,
                     agoraMs = agora,
                     mensagem = mensagem,
-                    aoAbrirMenu = ::abrirMenu,
+                    aoVoltar = vm::voltar,
                     aoResolver = ::resolverBluetooth,
                     aoDarNumero = if (vm.podeVincularBle) vm::abrirVincularBle else null,
                     aoDesvincular = if (vm.podeVincularBle) vm::desvincularBle else null,
                     escolhida = escolhida,
                     aoEscolher = vm::marcarPulseira,
-                    itensMenu = if (vm.pronta()) ItemMenu.entries else ItemMenu.entries - ItemMenu.INICIO,
                     ouvindo = diagnostico?.texto(vm.aparelho),
                     surdo = diagnostico?.surdo == true,
                     sinalFraco = diagnostico?.fraco == true,
@@ -184,7 +205,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 val opcoes = remember(agora) { vm.opcoesVincularBle(tela.sensor) }
                 TelaEscolherPulseira(
-                    titulo = "Vincular sensor à pulseira nº…",
+                    titulo = "Qual é o número dela?",
                     dica = "Sensor ${tela.sensor.endereco}. Escolha o número da etiqueta. Se o sensor não é do studio, use “É de uma aluna”.",
                     opcoes = opcoes,
                     mensagem = mensagem,
@@ -195,15 +216,18 @@ class MainActivity : ComponentActivity() {
             }
             is Tela.DonaDoSensor -> {
                 val alunas by vm.alunas.collectAsStateWithLifecycle()
+                val carregando by vm.carregandoAlunas.collectAsStateWithLifecycle()
                 TelaEscolherAluna(
                     alunas, mensagem, aoEscolher = { vm.darSensor(tela.sensor, it) }, aoVoltar = vm::voltar,
-                    titulo = "De quem é este sensor?", vazio = "Carregando as alunas…",
+                    titulo = "De quem é este sensor?", vazio = if (carregando) "Carregando…" else if (mensagem != null) "" else "Nenhuma aluna ativa cadastrada.",
                 )
             }
             is Tela.OpcoesAluna -> {
                 val ocupado by vm.ocupado.collectAsStateWithLifecycle()
+                // A mesma aluna, com o sinal de agora.
+                val turma by vm.preAula.collectAsStateWithLifecycle()
                 TelaOpcoesAluna(
-                    tela.aluna, mensagem, ocupado,
+                    turma.alunas.firstOrNull { it.usuarioId == tela.aluna.usuarioId } ?: tela.aluna, mensagem, ocupado,
                     aoTrocar = { vm.trocarPulseira(tela.aluna) },
                     aoRemover = { vm.tirarDaAula(tela.aluna) },
                     aoVoltar = vm::voltar,
@@ -217,8 +241,8 @@ class MainActivity : ComponentActivity() {
                     detalhe = listOfNotNull(
                         d?.let { contagemAlunas(it.participantes.size) },
                         a.detalhe.takeIf { it.endsWith("min") },
-                        d?.tipo?.zonaAlvo?.let { "zona-alvo Z${it.numero}" },
-                    ).joinToString(" · "),
+                        d?.tipo?.zonaAlvo?.let { "alvo na zona ${it.numero}" },
+                    ).joinToString(", "),
                     linhas = d?.let { dados ->
                         dados.participantes.map { p ->
                             LinhaResultadoUi(
@@ -252,15 +276,31 @@ class MainActivity : ComponentActivity() {
             }
             Tela.EscolherAluna -> {
                 val alunas by vm.alunas.collectAsStateWithLifecycle()
-                TelaEscolherAluna(alunas, mensagem, aoEscolher = vm::escolherAluna, aoVoltar = vm::voltar)
+                val carregando by vm.carregandoAlunas.collectAsStateWithLifecycle()
+                TelaEscolherAluna(
+                    alunas, mensagem, aoEscolher = vm::escolherAluna, aoVoltar = vm::voltar,
+                    vazio = if (carregando) "Carregando…" else if (mensagem != null) "" else "Todas as alunas ativas já estão nesta aula.",
+                )
             }
+            is Tela.DeQuem -> {
+                val alunas by vm.alunas.collectAsStateWithLifecycle()
+                val carregando by vm.carregandoAlunas.collectAsStateWithLifecycle()
+                val aula by vm.preAula.collectAsStateWithLifecycle()
+                var bpm by remember { mutableStateOf(vm.bpmDaPulseira(tela.numero)) }
+                LaunchedEffect(Unit) { while (true) { delay(1_000); bpm = vm.bpmDaPulseira(tela.numero) } }
+                TelaDeQuem(
+                    tela.numero, bpm, alunas.takeIf { !carregando }, aula.horaDaAula, mensagem,
+                    aoEscolher = vm::escolherDona, aoBuscar = vm::buscarOutraAluna, aoVoltar = vm::voltar,
+                )
+            }
+            is Tela.Pronta -> TelaPronta(tela.aluna.nome, tela.aluna.fotoUrl, tela.numero, tela.frase, aoFechar = vm::voltarDaEscolha)
             is Tela.EscolherPulseira -> {
                 var agora by remember { mutableLongStateOf(0L) }
                 LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 val opcoes = remember(agora) { vm.opcoesPulseira(tela.aluna.id) }
                 TelaEscolherPulseira(
-                    titulo = "Pulseira para ${tela.aluna.nome.substringBefore(' ')}",
-                    dica = "A pulseira ligada mais perto da TV aparece primeiro. Coloque a pulseira na aluna e escolha o número.",
+                    titulo = "Pulseira para ${tela.aluna.nome.trim().substringBefore(' ')}",
+                    dica = "Ligue a pulseira perto da TV. A mais próxima vem primeiro.",
                     opcoes = opcoes,
                     mensagem = mensagem,
                     aoEscolher = { vm.escolherPulseira(tela.aluna, it) },

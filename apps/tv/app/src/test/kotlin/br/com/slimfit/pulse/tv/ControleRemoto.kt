@@ -11,7 +11,9 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
+import br.com.slimfit.pulse.tv.ui.LocalAnimar
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.Duration
 import org.robolectric.Robolectric
@@ -25,7 +27,8 @@ abstract class ControleRemoto {
     protected fun mostrar(conteudo: @Composable () -> Unit) {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         tela = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-        tela.setContent { conteudo() }
+        // Sem o que não para de mexer: o Android simulado espera toda animação terminar.
+        tela.setContent { CompositionLocalProvider(LocalAnimar provides false) { conteudo() } }
         esperar()
     }
 

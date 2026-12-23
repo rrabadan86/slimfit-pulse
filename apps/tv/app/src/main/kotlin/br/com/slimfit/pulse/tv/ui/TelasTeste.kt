@@ -41,53 +41,6 @@ import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
 
-/** Tela inicial desta versão de testes: escolher simulador ou pulseira de verdade. */
-@Composable
-fun TelaInicio(aoSimulador: () -> Unit, aoTesteSinal: () -> Unit, versao: String = "") {
-    val foco = remember { FocusRequester() }
-    PranchetaTv {
-        LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-        Column(
-            Modifier.fillMaxSize().padding(48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterVertically),
-        ) {
-            Text("slimfit", color = Cores.Rosa, fontSize = 64.sp, fontWeight = FontWeight.Bold)
-            Text("Pulse · TV da sala", color = Cores.Texto, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                OpcaoInicio(
-                    titulo = "Teste com pulseira Bluetooth",
-                    descricao = "Mostra batimentos, bateria e sinal da sua pulseira (ex.: Coospo HW9) e abre uma aula só com as pulseiras reais.",
-                    aoClicar = aoTesteSinal,
-                    modifier = Modifier.focusRequester(foco),
-                    destaque = true,
-                )
-                OpcaoInicio(
-                    titulo = "Aula com simulador",
-                    descricao = "9 alunas fictícias, sem pulseira nenhuma. Bom para ver a tela funcionando.",
-                    aoClicar = aoSimulador,
-                )
-            }
-            if (versao.isNotEmpty()) Text(versao, color = Cores.Apagado, fontSize = 14.sp)
-        }
-    }
-}
-
-@Composable
-private fun OpcaoInicio(titulo: String, descricao: String, aoClicar: () -> Unit, modifier: Modifier = Modifier, destaque: Boolean = false) {
-    Column(
-        modifier.width(440.dp).height(280.dp)
-            .background(Cores.Superficie, RoundedCornerShape(20.dp))
-            .border(BorderStroke(2.dp, if (destaque) Cores.Rosa else Cores.Borda), RoundedCornerShape(20.dp))
-            .padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(titulo, color = Cores.Texto, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(descricao, color = Cores.TextoSuave, fontSize = 17.sp, modifier = Modifier.weight(1f))
-        BotaoTv(if (destaque) "Começar" else "Abrir", aoClicar, destaque = destaque)
-    }
-}
-
 /** Perfil usado para calcular zona e kcal de quem está testando a pulseira. */
 data class PerfilTeste(val idade: Int = 40, val sexo: Sexo = Sexo.F, val pesoKg: Double = 70.0) {
     val fcMax: Int get() = Fisiologia.fcMaxTanaka(idade)
@@ -113,18 +66,14 @@ fun TelaTesteSinal(
     numeroDe: (IdSensor) -> Int? = { null },
 ) {
     PranchetaTv {
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth().height(50.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("  Aula de teste", color = Cores.Texto, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                BotaoTv("← Voltar", aoVoltar)
-            }
+        Column(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            TopoTv("Aula de teste") { BotaoTv("Voltar", aoVoltar) }
             FaixaEstado(estado, aoResolver)
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Box(Modifier.weight(1.7f).fillMaxHeight()) {
                     if (dispositivos.isEmpty()) {
                         Column(
-                            Modifier.fillMaxSize().background(Cores.Superficie, RoundedCornerShape(16.dp)).padding(32.dp),
+                            Modifier.fillMaxSize().background(Cores.Superficie, RoundedCornerShape(28.dp)).padding(32.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
@@ -166,11 +115,11 @@ private fun FaixaEstado(estado: EstadoReceptor, aoResolver: () -> Unit) {
     }
     val escuro = cor == Cores.Alerta || cor == Cores.Problema
     Row(
-        Modifier.fillMaxWidth().height(52.dp).background(cor, RoundedCornerShape(12.dp)).padding(horizontal = 18.dp),
+        Modifier.fillMaxWidth().height(52.dp).background(cor, RoundedCornerShape(26.dp)).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(texto, color = if (escuro) Cores.Fundo else Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 2)
-        if (resolver) BotaoTv("Resolver", aoResolver, destaque = false)
+        if (resolver) BotaoTv("Resolver", aoResolver, estilo = Estilo.PRETO, altura = 44.dp)
     }
 }
 
@@ -182,8 +131,8 @@ private fun LinhaDispositivo(d: DispositivoDetectado, numero: Int?, selecionado:
     val corBpm = zona?.let { Cores.zona(it) } ?: Cores.TextoSuave
     Row(
         Modifier.fillMaxWidth().height(96.dp)
-            .background(Cores.Superficie, RoundedCornerShape(14.dp))
-            .border(BorderStroke(if (selecionado) 3.dp else 1.dp, if (selecionado) Cores.Rosa else Cores.Borda), RoundedCornerShape(14.dp))
+            .background(Cores.Superficie, RoundedCornerShape(24.dp))
+            .border(BorderStroke(if (selecionado) 3.dp else 1.dp, if (selecionado) Cores.Rosa else Cores.Borda), RoundedCornerShape(24.dp))
             .clickable(onClick = aoClicar)
             .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -203,18 +152,18 @@ private fun LinhaDispositivo(d: DispositivoDetectado, numero: Int?, selecionado:
                 !d.conectado -> "conectando…"
                 d.semContato -> "sem contato com a pele"
                 bpm == null -> "conectada, aguardando batimento"
-                else -> "conectada" + (zona?.let { " · Z${it.numero} ${it.rotulo}" } ?: "")
+                else -> "conectada" + (zona?.let { ", zona ${it.numero} ${it.rotulo}" } ?: "")
             }
             Text(situacao, color = if (d.semContato) Cores.Alerta else Cores.TextoSuave, fontSize = 15.sp)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconeSinal(DescobertaBle.barrasSinal(d.rssiDbm))
-                Text(d.rssiDbm?.let { "$it dBm" } ?: "—", color = Cores.TextoSuave, fontSize = 13.sp)
+                Text(d.rssiDbm?.let { "$it dBm" } ?: "?", color = Cores.TextoSuave, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 IconeBateria(d.bateriaPct)
-                Text(d.bateriaPct?.let { "$it%" } ?: "—", color = Cores.TextoSuave, fontSize = 13.sp)
+                Text(d.bateriaPct?.let { "$it%" } ?: "?", color = Cores.TextoSuave, fontSize = 13.sp)
             }
         }
         Row(Modifier.width(150.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.End) {
@@ -233,7 +182,7 @@ private fun PainelPerfil(
     modifier: Modifier,
 ) {
     Column(
-        modifier.background(Cores.Superficie, RoundedCornerShape(16.dp)).padding(24.dp),
+        modifier.background(Cores.Superficie, RoundedCornerShape(28.dp)).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Quem está com a pulseira", color = Cores.Texto, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -256,10 +205,10 @@ private fun PainelPerfil(
             color = Cores.TextoSuave, fontSize = 14.sp,
         )
         if (podeAbrir) {
-            BotaoTv("▶  Abrir aula com esta pulseira", aoAbrirAula, Modifier.fillMaxWidth(), destaque = true)
+            BotaoTv("Abrir aula", aoAbrirAula, Modifier.fillMaxWidth(), destaque = true)
         } else {
             Box(
-                Modifier.fillMaxWidth().height(46.dp).background(Color(0xFF27272A), RoundedCornerShape(12.dp)),
+                Modifier.fillMaxWidth().height(46.dp).background(Cores.TrilhoMeta, RoundedCornerShape(23.dp)),
                 contentAlignment = Alignment.Center,
             ) { Text("Abrir aula com esta pulseira", color = Cores.Apagado, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         }

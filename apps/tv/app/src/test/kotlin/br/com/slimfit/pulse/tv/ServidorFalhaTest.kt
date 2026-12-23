@@ -71,7 +71,7 @@ class ServidorFalhaTest {
         esperar("cópia") { vm.preAula.value.let { it.podeIniciar && !it.online } }
         ligarServidorFalso(vm); passar(45_000)
         val u = vm.preAula.value
-        assertTrue("podeIniciar=${u.podeIniciar} situacao='${u.situacao}' online=${u.online} alerta=${u.alerta}", u.podeIniciar)
+        assertTrue("podeIniciar=${u.podeIniciar} chamada='${u.chamada}' online=${u.online} alerta=${u.alerta}", u.podeIniciar)
     }
 
     @Test fun `servidor 503 no meio da aula`() {

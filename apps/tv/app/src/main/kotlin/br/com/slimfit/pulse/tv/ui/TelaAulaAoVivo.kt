@@ -1,6 +1,11 @@
 package br.com.slimfit.pulse.tv.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +15,18 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,14 +34,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import br.com.slimfit.pulse.aula.Desafio
 import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.dominio.Zona
@@ -40,9 +56,14 @@ import br.com.slimfit.pulse.tela.LayoutTv
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
+/** Depois disso sem ninguém tocar no controle, o contorno branco some: na aula quem manda na tela são as alunas. */
+private const val FOCO_VISIVEL_MS = 8_000L
+
+private val TeclasDoControle = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
 /**
- * Tela "Aula ao vivo" da TV (SPEC → Telas → TV da sala → 2), desenhada na prancheta
- * 1280×720 do mockup. A professora só usa um botão: Iniciar aula → Finalizar aula.
+ * Tela "Aula ao vivo" da TV (SPEC → Telas → TV da sala → 2; D87), na prancheta 1280×720: contagem de largada, os cards, a meta da
+ * turma, "Todas no alvo" e a reta final.
  *
  * @param titulo ex.: "SlimFit · 09:30"
  */
@@ -55,8 +76,8 @@ fun TelaAulaAoVivo(
     aoNovaTurma: () -> Unit,
     /** Aula real: botão para a professora colocar uma aluna atrasada. */
     aoAdicionar: (() -> Unit)? = null,
-    rotuloFim: String = "Nova aula (simulador)",
-    /** Faixa discreta no rodapé, ex.: "Sem internet · 240 batimentos guardados na TV". */
+    rotuloFim: String = "Nova aula",
+    /** Faixa discreta, ex.: "Sem internet, 240 batimentos guardados na TV". */
     aviso: String? = null,
     dicaSemAluna: String = "vincule pelo app",
     /** Aula real finalizada ainda no horário: retomar ou recomeçar (D30). */
@@ -75,19 +96,37 @@ fun TelaAulaAoVivo(
     // "Finalizar aula?" automático 10 min após o previsto; "Continuar" adia até a próxima aula.
     var adiouPergunta by rememberSaveable(estado.fase) { mutableStateOf(false) }
     val perguntar = confirmando || (estado.perguntarFinalizar && !adiouPergunta)
+    var teclas by remember { mutableIntStateOf(0) }
+    var focoVisivel by remember { mutableStateOf(true) }
+    LaunchedEffect(teclas) { delay(FOCO_VISIVEL_MS); focoVisivel = false }
+    val largada = rememberLargada(estado)
 
     PranchetaTv {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxSize().padding(bottom = 24.dp).onPreviewKeyEvent {
+                if (estado.fase != FaseAula.AO_VIVO || somenteVer || it.key !in TeclasDoControle) return@onPreviewKeyEvent false
+                if (it.type == KeyEventType.KeyDown) teclas++
+                // Com o contorno escondido, a primeira tecla só mostra onde ele está: um OK às cegas não vira card nem abre nada.
+                (!focoVisivel).also { _ -> if (it.type == KeyEventType.KeyUp) focoVisivel = true }
+            },
         ) {
-            Cabecalho(estado, titulo, aoIniciar = aoIniciar, aoFinalizar = { confirmando = true }, focoInicial = !perguntar, aoAdicionar = aoAdicionar, somenteVer = somenteVer)
-            if (estado.pulseirasSemAluna.isNotEmpty()) AvisoPulseirasSemAluna(estado.pulseirasSemAluna, dicaSemAluna)
-            if (somenteVer && aviso != null) FaixaMensagem(aviso)
-            GradeCards(estado, Modifier.weight(1f), aoTrocarPulseira, aoTirarDaAula, somenteVer, if (!somenteVer) "Aproxime-se da TV" else if (aviso != null) "Aguardando a principal" else "Chegue perto da principal", aoVirar, viradoNaPrincipal)
-            Legenda(estado.tipo.zonaAlvo)
-            if (aviso != null && !somenteVer) Text(aviso, color = Cores.Alerta, fontSize = 13.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+            Cabecalho(estado, titulo, aoIniciar, { confirmando = true }, focoInicial = !perguntar, aoAdicionar, somenteVer, focoVisivel)
+            val faixa = when {
+                somenteVer -> aviso
+                estado.pulseirasSemAluna.isNotEmpty() -> "${LayoutTv.semAluna(estado.pulseirasSemAluna)}: $dicaSemAluna"
+                else -> aviso
+            }
+            if (faixa != null) Box(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp).height(38.dp).background(Cores.Alerta, RoundedCornerShape(19.dp)), contentAlignment = Alignment.Center) {
+                Txt(faixa, 19f, Modifier.padding(horizontal = 20.dp), cor = Cores.Fundo)
+            }
+            else if (estado.restanteMs != null) Spacer(Modifier.height(14.dp))
+            GradeCards(
+                estado, Modifier.weight(1f).padding(horizontal = 24.dp), aoTrocarPulseira, aoTirarDaAula, somenteVer,
+                if (!somenteVer) "Chegue perto da TV" else if (aviso != null) "Aguardando a principal" else "Perto da TV principal", aoVirar, viradoNaPrincipal, focoVisivel,
+            )
         }
+        if (estado.todasNoAlvo && largada == null && !perguntar) TodasNoAlvo(estado)
+        if (largada != null) Largada(largada, estado.tipo.zonaAlvo)
         if (perguntar && estado.fase == FaseAula.AO_VIVO) {
             ConfirmarFinalizar(
                 passouDoHorario = estado.perguntarFinalizar,
@@ -100,6 +139,8 @@ fun TelaAulaAoVivo(
     }
 }
 
+// ---------------------------------------------------------------- cabeçalho
+
 @Composable
 private fun Cabecalho(
     estado: EstadoAula,
@@ -109,52 +150,76 @@ private fun Cabecalho(
     focoInicial: Boolean,
     aoAdicionar: (() -> Unit)?,
     somenteVer: Boolean,
+    focoVisivel: Boolean,
 ) {
-    val alvo = estado.tipo.zonaAlvo
     val foco = remember { FocusRequester() }
     LaunchedEffect(estado.fase, focoInicial) { if (focoInicial && estado.fase != FaseAula.FINALIZADA) runCatching { foco.requestFocus() } }
-    Row(
-        Modifier.fillMaxWidth().height(50.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(Modifier.weight(0.46f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("slimfit", color = Cores.Rosa, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(titulo, color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Box(
-            Modifier.background(Cores.zona(alvo), RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 8.dp),
-        ) {
-            Text(
-                "ZONA-ALVO: Z${alvo.numero} · ${alvo.rotulo} · ${alvo.faixa}",
-                color = Cores.Fundo, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold,
-            )
-        }
-        Row(
-            Modifier.weight(0.54f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End),
-        ) {
-            if (aoAdicionar != null && estado.fase != FaseAula.FINALIZADA) BotaoTv("+ Aluna", aoAdicionar)
-            Text(LayoutTv.cronometro(estado.decorridoMs), color = Cores.Texto, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-            if (!somenteVer) when (estado.fase) {
-                FaseAula.AGUARDANDO -> BotaoTv("▶  Iniciar aula", aoIniciar, Modifier.focusRequester(foco), destaque = true)
-                FaseAula.AO_VIVO -> BotaoTv("Finalizar aula", aoFinalizar, Modifier.focusRequester(foco))
-                FaseAula.FINALIZADA -> Spacer(Modifier.width(1.dp))
+    val resta = estado.restanteMs
+    val meta = estado.metaTurma
+    val pontos = if (meta != null) "${estado.pontosTurma} de $meta pts" else "${estado.pontosTurma} pts"
+    Box(Modifier.fillMaxWidth().height(92.dp)) {
+        if (resta != null) FundoRetaFinal(resta)
+        Row(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (resta != null) {
+                Titulo(LayoutTv.cronometro(resta).removePrefix("0"), 66f, cor = Cores.Fundo)
+                Txt("Reta final", 42f, Modifier.weight(1f).padding(start = 12.dp), cor = Cores.Fundo, peso = Pesado)
+            } else {
+                Column(Modifier.width(216.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f, fill = false).alignByBaseline()) { TituloQueCabe(titulo.substringBefore(" · "), 28f, largo = false, minimo = 0.6f) }
+                        Txt("zona ${estado.tipo.zonaAlvo.numero}", 28f, Modifier.alignByBaseline(), cor = Cores.zona(estado.tipo.zonaAlvo), peso = MeioNegrito)
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    if (estado.cards.isNotEmpty() && estado.fase == FaseAula.AO_VIVO) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Txt(if (meta != null && estado.pontosTurma >= meta) "Meta da turma batida!" else if (meta != null) "Meta da turma" else "Pontos da turma", 20f, peso = MeioNegrito)
+                            Txt(pontos, 20f, peso = MeioNegrito)
+                        }
+                        if (meta != null) {
+                            val feito by animateFloatAsState((estado.pontosTurma / meta.toFloat()).coerceIn(0f, 1f), if (LocalAnimar.current) tween(800) else snap(), label = "meta")
+                            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp)).background(Cores.TrilhoMeta)) {
+                                Box(Modifier.fillMaxSize().graphicsLayer { translationX = -size.width * (1f - feito) }.background(Cores.Rosa, RoundedCornerShape(6.dp)))
+                            }
+                        }
+                    }
+                }
+            }
+            if (!somenteVer && estado.fase != FaseAula.FINALIZADA) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (aoAdicionar != null) BotaoCabecalho("+ Aluna", aoAdicionar, focoVisivel, resta != null)
+                if (estado.fase == FaseAula.AGUARDANDO) BotaoTv("Iniciar aula", aoIniciar, Modifier.focusRequester(foco), destaque = true)
+                else BotaoCabecalho("Finalizar", aoFinalizar, focoVisivel, resta != null, Modifier.focusRequester(foco))
+            }
+            Box(Modifier.width(212.dp), contentAlignment = Alignment.CenterEnd) {
+                if (resta != null && (meta != null || estado.cards.isNotEmpty())) Column(horizontalAlignment = Alignment.End) {
+                    Txt(if (meta != null && estado.pontosTurma >= meta) "Meta batida!" else if (meta != null) "Meta da turma" else "Pontos da turma", 21f, cor = Color.White)
+                    Txt(pontos, 24f, cor = Color.White, peso = Pesado)
+                } else Titulo(LayoutTv.cronometro(estado.decorridoMs), if (estado.decorridoMs >= 3_600_000) 46f else 58f)
             }
         }
     }
 }
 
+/** Botões da professora: discretos, para não disputar com os cards. */
 @Composable
-private fun AvisoPulseirasSemAluna(numeros: List<Int>, dica: String) {
-    Box(
-        Modifier.fillMaxWidth().background(Cores.Alerta, RoundedCornerShape(10.dp)).padding(vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("⚠  ${LayoutTv.semAluna(numeros)} — $dica", color = Cores.Fundo, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+private fun BotaoCabecalho(texto: String, aoClicar: () -> Unit, focoVisivel: Boolean, retaFinal: Boolean, modifier: Modifier = Modifier) =
+    Tocavel(aoClicar, modifier.height(48.dp), 24.dp, corFoco = if (focoVisivel) Color.White else Color.Transparent) {
+        Box(Modifier.matchParentSize().background(if (retaFinal) Cores.Fundo else Color.Transparent, RoundedCornerShape(24.dp)).border(2.dp, if (retaFinal) Cores.Fundo else Cores.Trilho, RoundedCornerShape(24.dp)))
+        Txt(texto, 18f, Modifier.align(Alignment.Center).padding(horizontal = 18.dp), cor = Cores.TextoSuave)
+    }
+
+/** A faixa rosa encolhe com o tempo que falta. */
+@Composable
+private fun FundoRetaFinal(restanteMs: Long) {
+    val parte by animateFloatAsState((restanteMs / Desafio.RETA_FINAL_MS.toFloat()).coerceIn(0f, 1f), if (LocalAnimar.current) tween(1_000, easing = LinearEasing) else snap(), label = "resta")
+    Box(Modifier.fillMaxSize().background(Cores.RosaEscuro)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { transformOrigin = TransformOrigin(0f, 0.5f); scaleX = parte }.background(Cores.Rosa))
+        // O tempo e o nome são lidos sobre o rosa até o fim.
+        Box(Modifier.width(456.dp).fillMaxHeight().background(Cores.Rosa))
     }
 }
+
+// -------------------------------------------------------------------- cards
 
 /** Cada aluna fica sempre na mesma posição, por ordem de pulseira (o motor já ordena). */
 @Composable
@@ -167,6 +232,7 @@ private fun GradeCards(
     dicaSemSinal: String,
     aoVirar: (Pair<Int, Int>?) -> Unit,
     viradoNaPrincipal: Pair<Int, Int>?,
+    focoVisivel: Boolean,
 ) {
     val cards = estado.cards
     // Um card virado por vez: (nº da pulseira, lado 1 ou 2). Volta para a frente sozinho em 15 s (D38).
@@ -180,7 +246,7 @@ private fun GradeCards(
     }
     if (cards.isEmpty()) {
         Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text("Nenhuma aluna vinculada ainda", color = Cores.TextoSuave, fontSize = 24.sp)
+            Txt("Nenhuma aluna na aula ainda", 32f, cor = Cores.TextoSuave)
         }
         return
     }
@@ -191,7 +257,7 @@ private fun GradeCards(
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (c in 0 until colunas) {
                     val card = cards.getOrNull(l * colunas + c)
-                    if (card != null) {
+                    if (card != null) key(card.numeroPulseira) {
                         val n = card.numeroPulseira
                         val lado = virado?.takeIf { it.first == n }?.second ?: 0
                         CardAluna(
@@ -202,6 +268,8 @@ private fun GradeCards(
                             aoTocar = if (somenteVer) null else ({ viradoAqui = proximoLado(lado).takeIf { it != 0 }?.let { n to it } }),
                             aoTrocarPulseira = aoTrocarPulseira?.let { f -> { viradoAqui = null; f(n) } },
                             aoTirarDaAula = aoTirarDaAula?.let { f -> { viradoAqui = null; f(n) } },
+                            comLugar = estado.restanteMs == null,
+                            focoVisivel = focoVisivel,
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
@@ -218,48 +286,88 @@ internal fun proximoLado(lado: Int): Int = (lado + 1) % 3
 /** Tempo que o card fica virado antes de voltar sozinho para a frente. */
 const val SEGUNDOS_VERSO = 15
 
-/** Legenda fixa das 5 zonas no rodapé. */
+// ---------------------------------------------------------- largada e todas
+
+/** 3, 2, 1 e "Vai!", um segundo cada. Só quando a aula acabou de começar: quem volta para ela no meio não vê de novo. */
 @Composable
-private fun Legenda(alvo: Zona) {
-    Row(Modifier.fillMaxWidth().height(30.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (z in Zona.entries) {
-            Box(
-                Modifier.weight(1f).fillMaxHeight().background(Cores.zona(z), RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center,
+private fun rememberLargada(estado: EstadoAula): Int? {
+    val animar = LocalAnimar.current
+    val comecou = estado.fase == FaseAula.AO_VIVO
+    var passo by remember(comecou) { mutableStateOf(if (comecou && animar && estado.decorridoMs < 2_500) 0 else null) }
+    LaunchedEffect(comecou) { while (passo != null) { delay(1_000); passo = passo?.plus(1)?.takeIf { it < 4 } } }
+    return passo
+}
+
+@Composable
+internal fun Largada(passo: Int, alvo: Zona) {
+    val (fundo, tinta) = when (passo) { 0 -> Cores.Fundo to Cores.Rosa; 1 -> Cores.Rosa to Cores.Fundo; 2 -> Cores.Fundo to Color.White; else -> Cores.zona(alvo) to Cores.Fundo }
+    key(passo) {
+        val p = rememberEntrada(1_000, curva = LinearEasing)
+        Box(Modifier.fillMaxSize().background(fundo), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(500.dp).drawBehind {
+                val f = Pousa.transform(p.value)
+                drawCircle(tinta, radius = size.width / 2 * (0.7f + f), alpha = 0.55f * (1f - f), style = androidx.compose.ui.graphics.drawscope.Stroke(14.dp.toPx()))
+            })
+            Column(
+                Modifier.graphicsLayer { val v = (p.value / 0.18f).coerceAtMost(1f); val s = 1.7f - 0.7f * Pousa.transform(v); scaleX = s; scaleY = s; alpha = v },
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    "Z${z.numero} ${z.rotulo} ${z.faixa}" + if (z == alvo) "  ★" else "",
-                    color = Cores.Fundo, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                )
+                NaCor(tinta) {
+                    if (passo < 3) Titulo("${3 - passo}", 720f, entrelinha = 0.95f)
+                    else {
+                        Titulo("Vai!", 300f)
+                        Txt("Acenda o seu card na zona ${alvo.numero}", 48f)
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Sobreposicao(conteudo: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xCC0B0B0C)), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.background(Cores.Superficie, RoundedCornerShape(24.dp)).padding(horizontal = 48.dp, vertical = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) { conteudo() }
+internal fun TodasNoAlvo(estado: EstadoAula) {
+    val cor = Cores.zona(estado.tipo.zonaAlvo)
+    Box(Modifier.fillMaxSize()) {
+        CirculoAbrindo(cor)
+        NaCor(Cores.Fundo) {
+            Column(Modifier.fillMaxWidth().offset(y = 92.dp).entra(450, de = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Titulo("Todas no alvo", 138f)
+                Txt("Segurem juntas!", 42f, Modifier.padding(top = 20.dp))
+            }
+        }
+        val n = estado.cards.size
+        val (porLinha, tamanho) = LayoutTv.circulos(n, 1184f, 280f, 0f, 14f, 170f)
+        val volta = rememberVolta(500f)
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 60.dp).height(290.dp).entra(650, de = 60.dp), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            estado.cards.chunked(porLinha).forEach { linha ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    linha.forEach { c -> FotoComBorda(c.nome, c.fotoUrl, tamanho, 7f, Cores.Fundo, Modifier.batendo(volta)) }
+                }
+            }
+        }
     }
 }
+
+/** Foto redonda com uma borda grossa de cor. */
+@Composable
+fun FotoComBorda(nome: String, fotoUrl: String?, tamanho: Float, borda: Float, cor: Color, modifier: Modifier = Modifier) =
+    Box(modifier.size(tamanho.dp).background(cor, CircleShape), contentAlignment = Alignment.Center) { AvatarTv(nome, fotoUrl, (tamanho - 2 * borda).dp) }
+
+// ------------------------------------------------------------------- avisos
 
 @Composable
 private fun ConfirmarFinalizar(passouDoHorario: Boolean, aoConfirmar: () -> Unit, aoContinuar: () -> Unit) {
     val foco = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { foco.requestFocus() } }
-    Sobreposicao {
-        Text("Finalizar aula?", color = Cores.Texto, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-        if (passouDoHorario) {
-            Text("A aula passou 10 min do horário previsto.", color = Cores.TextoSuave, fontSize = 20.sp)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            // O foco começa em Continuar: dois OK seguidos no controle não encerram a aula (D48).
-            BotaoTv("Continuar aula", aoContinuar, Modifier.focusRequester(foco), destaque = true)
-            BotaoTv("Finalizar aula", aoConfirmar)
+    Box(Modifier.fillMaxSize().background(Cores.Fundo.copy(alpha = 0.86f)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Titulo("Finalizar a aula?", 88f)
+            Txt(if (passouDoHorario) "Já passou 10 minutos do horário previsto." else "Depois vêm os totais da turma e o pódio.", 28f, cor = Cores.TextoSuave, alinhar = TextAlign.Center)
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                // O foco começa em Continuar: dois OK seguidos no controle não encerram a aula (D48).
+                BotaoTv("Continuar aula", aoContinuar, Modifier.focusRequester(foco), destaque = true, altura = 66.dp)
+                BotaoTv("Finalizar aula", aoConfirmar, altura = 66.dp)
+            }
         }
     }
 }

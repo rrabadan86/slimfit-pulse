@@ -2,6 +2,7 @@ package br.com.slimfit.pulse.tv.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,16 +21,15 @@ import br.com.slimfit.pulse.aula.PONTOS_HISTORICO
 /** 6 pontos = 30 s de aula. */
 private const val MIN_PONTOS_GRAFICO = 6
 
-/** Bateria (26×14). Vermelha só quando ≤ 20%. */
+/** Bateria na cor do texto em volta; a carga é a barra de dentro. */
 @Composable
-fun IconeBateria(pct: Int?) {
+fun IconeBateria(pct: Int?, cor: Color = LocalContentColor.current, modifier: Modifier = Modifier.size(28.dp, 16.dp)) {
     val nivel = (pct ?: 100).coerceIn(0, 100)
-    val cor = if (nivel <= 20) Cores.Problema else Cores.Ok
-    Canvas(Modifier.size(26.dp, 14.dp).semantics { contentDescription = "Bateria ${pct?.let { "$it%" } ?: "desconhecida"}" }) {
-        val u = size.width / 26f
-        drawRoundRect(Cores.TextoSuave, Offset(1 * u, 1 * u), Size(21 * u, 12 * u), CornerRadius(3 * u), style = Stroke(1.5f * u))
-        drawRoundRect(Cores.TextoSuave, Offset(23 * u, 4.5f * u), Size(2 * u, 5 * u), CornerRadius(1 * u))
-        drawRoundRect(cor, Offset(3 * u, 3 * u), Size(maxOf(2f, 17f * nivel / 100f) * u, 8 * u), CornerRadius(1.5f * u))
+    Canvas(modifier.semantics { contentDescription = "Bateria ${pct?.let { "$it%" } ?: "desconhecida"}" }) {
+        val u = size.width / 28f
+        drawRoundRect(cor, Offset(1.5f * u, 1.5f * u), Size(21 * u, 13 * u), CornerRadius(3 * u), style = Stroke(2.5f * u))
+        drawRect(cor, Offset(24.5f * u, 5 * u), Size(3 * u, 6 * u))
+        drawRect(cor, Offset(5 * u, 5 * u), Size(maxOf(3f, 14f * nivel / 100f) * u, 6 * u))
     }
 }
 
@@ -45,7 +45,7 @@ fun IconeSinal(nivel: Int) {
             val cor = when {
                 problema && i == 0 -> Cores.Problema
                 ligada -> Cores.Texto
-                else -> Cores.Apagado
+                else -> Cores.Borda
             }
             drawRoundRect(cor, Offset((1 + 6 * i) * u, (14 - h) * u), Size(4 * u, h * u), CornerRadius(1 * u))
         }
