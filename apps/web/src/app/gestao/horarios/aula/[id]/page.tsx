@@ -6,6 +6,7 @@ import { Avatar, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula, Voltar } f
 import { exigirEquipe } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
+import { lerSinal, type Sinal } from '@/lib/sinal';
 import { SeloZona } from '../../../configuracoes/tipos-aula/zonas';
 import { removerAluna, vincularAluna } from '../actions';
 
@@ -29,6 +30,7 @@ type Part = {
   calorias: number;
   min_alvo: number;
   posicao: number | null;
+  sinal: Sinal | null;
   usuarios: { nome: string; foto_url: string | null } | null;
   pulseiras: { id: string; numero: number } | null;
 };
@@ -52,7 +54,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
   const [{ data: parts }, { data: alunas }, { data: pulseiras }] = await Promise.all([
     sb
       .from('participacoes')
-      .select('id, usuario_id, pontos, calorias, min_alvo, posicao, usuarios(nome, foto_url), pulseiras(id, numero)')
+      .select('id, usuario_id, pontos, calorias, min_alvo, posicao, sinal, usuarios(nome, foto_url), pulseiras(id, numero)')
       .eq('aula_id', id),
     sb.from('usuarios').select('id, nome').eq('treina', true).eq('ativo', true).order('nome'),
     sb
@@ -160,6 +162,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
               ))}
             </ul>
           )}
+          {a.status === 'finalizada' && <SinalDaAula lista={lista} />}
         </section>
 
         {editavel && (
@@ -191,6 +194,39 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
         )}
       </div>
     </>
+  );
+}
+
+const COR_SINAL = { bom: 'text-green-400', medio: 'text-yellow-300', ruim: 'text-red-400' };
+
+/** Como cada pulseira se comportou (D73), da pior para a melhor. */
+function SinalDaAula({ lista }: { lista: Part[] }) {
+  const linhas = lista
+    .flatMap((p) => {
+      const s = lerSinal(p.sinal);
+      return s ? [{ p, s }] : [];
+    })
+    .sort((x, y) => (x.s.pct ?? -1) - (y.s.pct ?? -1));
+  if (linhas.length === 0) return null;
+  return (
+    <div className="mt-6">
+      <h2 className="mb-1 text-lg font-bold">Sinal das pulseiras</h2>
+      <p className="mb-3 text-sm text-suave">
+        Quanto do tempo a TV recebeu os batimentos, da pior para a melhor. Quedas de até 1 minuto são completadas e não tiram pontos.
+      </p>
+      <ul className="divide-y divide-borda rounded-2xl border border-borda bg-superficie">
+        {linhas.map(({ p, s }) => (
+          <li key={p.id} className="flex items-center gap-4 px-4 py-3">
+            <span className="w-9 shrink-0 text-lg font-bold">{p.pulseiras?.numero}</span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold leading-tight">{p.usuarios?.nome}</p>
+              <p className="text-sm text-suave">{s.detalhe}</p>
+            </div>
+            <strong className={`shrink-0 text-lg ${COR_SINAL[s.nivel]}`}>{s.pct === null ? 'sem sinal' : `${s.pct}%`}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

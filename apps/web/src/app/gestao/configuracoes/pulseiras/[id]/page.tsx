@@ -5,8 +5,11 @@ import { Avatar, Campo, Cartao, Selo, Titulo, Vazio, classeCampo, Voltar } from 
 import { exigirAdmin } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { situacaoPulseira, textoConfirmacao, type UsoPulseira } from '@/lib/pulseiras';
+import { lerSinal } from '@/lib/sinal';
 import { urlsDasFotos } from '@/lib/fotos';
 import { desvincularSensor, excluirPulseira, restaurarPulseira, salvarPulseira } from '../actions';
+
+type SinalPulseira = { pulseira_id: string; aulas: number; com_s: number; sem_s: number; quedas: number; rssi: number | null };
 
 export default async function Pulseira({ params }: { params: Promise<{ id: string }> }) {
   await exigirAdmin();
@@ -22,6 +25,9 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
         .maybeSingle();
   if (!nova && !p) notFound();
   const usos = nova ? [] : (((await sb.rpc('pulseira_historico', { p_pulseira: id, p_limite: 20 })).data ?? []) as UsoPulseira[]);
+  const sinais = nova || !usos.length ? [] : (((await sb.rpc('gestao_sinal_pulseiras', { p_dias: 30 })).data ?? []) as SinalPulseira[]);
+  const s30 = sinais.find((x) => x.pulseira_id === id);
+  const sinal = s30 && lerSinal({ com: Number(s30.com_s), sem: Number(s30.sem_s), quedas: Number(s30.quedas), rssi: s30.rssi });
   const fotos = await urlsDasFotos(usos.map((u) => u.foto_url));
   const ultimo = usos[0];
   // Sensor próprio vai embora com a dona: não há devolução para conferir (D66).
@@ -103,6 +109,17 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
       </Cartao>
       {p && (
         <section className="mt-6 max-w-4xl">
+          {sinal && (
+            <Cartao className="mb-6 max-w-2xl">
+              <h2 className="mb-1 font-bold">Sinal nos últimos 30 dias</h2>
+              <p className="text-sm text-suave">
+                <strong className={sinal.nivel === 'bom' ? 'text-green-400' : sinal.nivel === 'medio' ? 'text-yellow-300' : 'text-red-400'}>
+                  {sinal.pct}% do tempo com sinal
+                </strong>{' '}
+                em {s30.aulas} {s30.aulas === 1 ? 'aula' : 'aulas'} · {sinal.detalhe}
+              </p>
+            </Cartao>
+          )}
           <h2 className="mb-1 text-xl font-bold">Histórico de uso</h2>
           <p className="mb-3 text-sm text-suave">Quem usou esta pulseira, da vez mais recente para a mais antiga (últimas 20).</p>
           {usos.length === 0 ? (

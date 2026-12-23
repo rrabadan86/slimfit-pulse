@@ -639,3 +639,24 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 - O **revezamento** da D68 agora só acontece se a busca ampla não ouvir nada: com o rádio bom, trocar de busca podia perder anúncio fraco.
 - Pulseiras mostra o sinal da melhor pulseira em dBm e avisa quando até ela chega fraca (abaixo de -82), com o que fazer.
 - O app não compensa sinal bloqueado: Chromecast como principal precisa sair de trás da TV. TV 0.12.3.
+
+### D72. A TV trabalha sem internet
+- Aprovado pelo Rodrigo, que pediu também para ligar a TV e vincular alunas sem internet.
+- **Cópia na TV** (`CopiaTv`, `tv_copia`): aulas dos próximos 3 dias com as alunas, cadastro de quem treina, pulseiras e tipos de aula, renovada a cada
+  5 min com internet. Fica no armazenamento privado do app, fora do backup, e é apagada ao sair do login. As fotos não vão: sem internet, iniciais.
+- **Quem manda**: com internet, o banco. Sem internet, ou enquanto houver mudança por enviar, a cópia. As mudanças vão em ordem pela `FilaOffline`.
+- **Vincular sem internet** é na TV, pela professora, com as mesmas regras (termo, vagas, pulseira livre, sensor próprio). O id da participação nasce
+  na TV e o banco o adota (`tv_vincular`). Se a aluna se vinculou pelo celular nesse meio tempo, vale a pulseira usada na sala. Quem só reservou a
+  mesma pulseira e não tem batimentos sai.
+- Se o banco recusar um vínculo depois (termo revogado, por exemplo), a TV avisa e só os dados daquela aluna são descartados.
+- Aula avulsa também. Retomar/recomeçar aula finalizada e ver resultado continuam precisando de internet.
+- Aulas feitas até 7 dias antes são aceitas (eram 6 h). **Relógio**: TV sem bateria pode voltar no tempo ao religar sem internet; se a hora for anterior
+  à última cópia, a TV não deixa iniciar e pede para acertar a hora.
+- Primeira configuração, aluna nova e TV espelho precisam de internet. TV 0.13.0, migração `20261221000029`.
+
+### D73. Quedas curtas completadas e relatório de sinal
+- Muda a D4/D5: queda de até 1 min é completada quando o sinal volta, em linha reta entre o batimento de antes e o de depois. Acima disso continua sem
+  contar, para não inventar treino. Os segundos estimados aparecem no verso do card e no relatório; não viram batimentos gravados nem pico ou média.
+- **Sinal das pulseiras** na tela da aula finalizada (gestão): % do tempo com sinal, quedas, tempo sem sinal e força (dBm). Na página da pulseira, o
+  resumo de 30 dias. Conta do primeiro sinal em diante; o silêncio até o fim da aula aparece separado ("parou x min antes do fim").
+- `participacoes.sinal` fica nula nas aulas feitas com TV anterior à 0.13.0.
