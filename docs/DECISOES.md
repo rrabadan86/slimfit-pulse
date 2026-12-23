@@ -604,3 +604,9 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   cheio, só sai quem tem prioridade menor. O limite continua 9 até testar mais na TV box.
 - Sensor que troca de endereço Bluetooth sozinho precisa ser escolhido de novo. Só Bluetooth: ANT+ não está implementado.
 - As vagas da aula avulsa contam só as pulseiras do studio. TV 0.12.0, migração `20261221000028`.
+
+### D67. Caminho do controle no Início da TV
+- Relato do Rodrigo no Chromecast: com a aula da vez ainda sem alunas, não dava para chegar em "Aula avulsa". O Android escolhe o próximo botão pela
+  distância, e a seta para cima, a partir de "Adicionar aluna", caía no menu. Sem aula da vez, a seta para baixo tinha o mesmo defeito.
+- O caminho agora é dito na tela: menu → botão principal da aula → (cards das alunas) → botões do topo, e a volta. `TelasNovasTest` percorre
+  esses estados só com as setas. TV 0.12.1.

@@ -70,6 +70,8 @@ fun MolduraTv(
     sempreAberto: Boolean = false,
     /** Recebe o foco no item atual, para quando a tela não tem botão em que começar. */
     focoAtual: FocusRequester? = null,
+    /** Para onde vai a seta para a direita no item atual; sem isto, o Android escolhe o mais perto. */
+    aoLado: FocusRequester? = null,
     conteudo: @Composable () -> Unit,
 ) {
     var comFoco by remember { mutableStateOf(false) }
@@ -87,7 +89,7 @@ fun MolduraTv(
                         if (aberto) "slimfit" else "slim", color = Cores.Rosa, fontSize = if (aberto) 26.sp else 20.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, modifier = Modifier.height(66.dp).padding(start = if (aberto) 12.dp else 5.dp),
                     )
-                    itens.filter { it != ItemMenu.CONFIGURACOES }.forEach { BotaoMenu(it, it == atual, aberto, it == itens.first(), focoAtual, aoAbrir) }
+                    itens.filter { it != ItemMenu.CONFIGURACOES }.forEach { BotaoMenu(it, it == atual, aberto, it == itens.first(), focoAtual, aoAbrir, aoLado) }
                     Spacer(Modifier.weight(1f))
                     if (ItemMenu.CONFIGURACOES in itens) BotaoMenu(ItemMenu.CONFIGURACOES, atual == ItemMenu.CONFIGURACOES, aberto, itens.size == 1, focoAtual, aoAbrir)
                 }
@@ -99,7 +101,7 @@ fun MolduraTv(
 
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
-private fun BotaoMenu(item: ItemMenu, atual: Boolean, aberto: Boolean, primeiro: Boolean, foco: FocusRequester?, aoAbrir: (ItemMenu) -> Unit) {
+private fun BotaoMenu(item: ItemMenu, atual: Boolean, aberto: Boolean, primeiro: Boolean, foco: FocusRequester?, aoAbrir: (ItemMenu) -> Unit, aoLado: FocusRequester? = null) {
     val interacao = remember { MutableInteractionSource() }
     var focado by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(14.dp)
@@ -109,7 +111,7 @@ private fun BotaoMenu(item: ItemMenu, atual: Boolean, aberto: Boolean, primeiro:
             .background(if (atual) Cores.Rosa else if (focado) Cores.Superficie else Cores.Fundo, forma)
             .border(BorderStroke(if (focado) 3.dp else 0.dp, if (focado) Color.White else Color.Transparent), forma)
             // As pontas do menu não deixam o controle escapar para cima ou para baixo.
-            .focusProperties { if (primeiro) up = FocusRequester.Cancel; if (item == ItemMenu.CONFIGURACOES) down = FocusRequester.Cancel }
+            .focusProperties { if (primeiro) up = FocusRequester.Cancel; if (item == ItemMenu.CONFIGURACOES) down = FocusRequester.Cancel; if (atual && aoLado != null) right = aoLado }
             .then(if (atual && foco != null) Modifier.focusRequester(foco) else Modifier)
             .onFocusChanged { focado = it.isFocused }
             // Tocar no item em que já se está não faz nada.

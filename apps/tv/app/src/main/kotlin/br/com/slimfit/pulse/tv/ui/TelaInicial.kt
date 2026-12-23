@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -66,7 +67,15 @@ fun TelaPreAula(
 ) {
     val foco = remember { FocusRequester() }
     val focoMenu = remember { FocusRequester() }
-    MolduraTv(ItemMenu.INICIO, aoAbrirMenu, itensDoMenu(pronta = true, ui.espelho), sempreAberto = true, focoAtual = focoMenu) {
+    // O caminho do controle é dito aqui: pela distância, o Android pulava do botão de baixo para o menu e nunca chegava em Aula avulsa.
+    val focoTopo = remember { FocusRequester() }
+    val topo = focoTopo.takeIf { ui.podeAvulsa || atualizacao != null }
+    val principal = foco.takeIf { ui.titulo != null && (ui.podeIniciar || ui.podeAdicionar) }
+    val focoDia = remember { FocusRequester() }
+    val abaixo = if (principal == null) focoDia.takeIf { ui.dia.isNotEmpty() } else principal.takeIf { ui.alunas.isEmpty() }
+    val desce = if (abaixo != null) Modifier.focusProperties { down = abaixo } else Modifier
+    val voltaParaMenu = Modifier.focusProperties { left = focoMenu }
+    MolduraTv(ItemMenu.INICIO, aoAbrirMenu, itensDoMenu(pronta = true, ui.espelho), sempreAberto = true, focoAtual = focoMenu, aoLado = principal ?: topo) {
         LaunchedEffect(Unit) { if (!ui.podeIniciar) runCatching { focoMenu.requestFocus() } }
         LaunchedEffect(ui.podeIniciar, ui.titulo) { if (ui.podeIniciar) runCatching { foco.requestFocus() } }
         Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,8 +83,8 @@ fun TelaPreAula(
                 Text(ui.data, color = Cores.TextoSuave, fontSize = 17.sp, modifier = Modifier.align(Alignment.CenterStart))
                 Text(ui.hora, color = Cores.Texto, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.Center))
                 Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (atualizacao != null) BotaoTv("⬆  Atualizar para $atualizacao", aoAtualizar, destaque = true)
-                    if (ui.podeAvulsa) BotaoTv("+ Aula avulsa", aoAulaAvulsa)
+                    if (atualizacao != null) BotaoTv("⬆  Atualizar para $atualizacao", aoAtualizar, desce.then(voltaParaMenu).then(if (ui.podeAvulsa) Modifier else Modifier.focusRequester(focoTopo)), destaque = true)
+                    if (ui.podeAvulsa) BotaoTv("+ Aula avulsa", aoAulaAvulsa, desce.then(if (atualizacao == null) voltaParaMenu else Modifier).focusRequester(focoTopo))
                     // Com os dois botões à vista não sobra lugar ao lado do relógio.
                     if (!ui.online || atualizacao == null) Text(
                         when {
@@ -89,8 +98,8 @@ fun TelaPreAula(
             }
             if (ui.semAluna.isNotEmpty()) FaixaMensagem("⚠  ${LayoutTv.semAluna(ui.semAluna)} — use Adicionar aluna")
             else ui.alerta?.let { FaixaMensagem(it) }
-            AulaDaVezPainel(ui, foco, aoIniciar, aoAdicionar, aoTocarAluna, Modifier.weight(1f))
-            if (ui.dia.isNotEmpty()) FaixaDoDia(ui.dia, aoTocarAulaDia)
+            AulaDaVezPainel(ui, foco, topo, aoIniciar, aoAdicionar, aoTocarAluna, Modifier.weight(1f))
+            if (ui.dia.isNotEmpty()) FaixaDoDia(ui.dia, aoTocarAulaDia, topo.takeIf { principal == null }, focoDia)
         }
     }
 }
@@ -99,11 +108,14 @@ fun TelaPreAula(
 private fun AulaDaVezPainel(
     ui: PreAulaUi,
     foco: FocusRequester,
+    topo: FocusRequester?,
     aoIniciar: () -> Unit,
     aoAdicionar: () -> Unit,
     aoTocarAluna: ((AlunaPreAula) -> Unit)?,
     modifier: Modifier,
 ) {
+    val sobe = if (topo != null) Modifier.focusProperties { up = topo } else Modifier
+    val sobeDosBotoes = if (ui.alunas.isEmpty()) sobe else Modifier
     Column(
         modifier.fillMaxWidth().background(Cores.Superficie, RoundedCornerShape(18.dp))
             .border(BorderStroke(2.dp, Cores.Rosa), RoundedCornerShape(18.dp)).padding(horizontal = 26.dp, vertical = 20.dp),
@@ -139,7 +151,7 @@ private fun AulaDaVezPainel(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val altura = LayoutTv.alturaLinha(maxHeight.value - 2f, linhasDaGrade(ui.alunas.size, colunas), 10f, 62f, 84f)
                 LazyVerticalGrid(GridCells.Fixed(colunas), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    itemsIndexed(ui.alunas, key = { _, a -> a.numero }) { i, a -> CartaoAlunaPre(a, curtos[i], altura, aoTocarAluna?.let { f -> { f(a) } }) }
+                    itemsIndexed(ui.alunas, key = { _, a -> a.numero }) { i, a -> CartaoAlunaPre(a, curtos[i], altura, aoTocarAluna?.let { f -> { f(a) } }, if (i < colunas) sobe else Modifier) }
                 }
             }
         }
@@ -151,9 +163,9 @@ private fun AulaDaVezPainel(
                     color = Cores.Texto, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (ui.podeAdicionar) BotaoTv("+ Adicionar aluna", aoAdicionar, Modifier.height(50.dp))
+            if (ui.podeAdicionar) BotaoTv("+ Adicionar aluna", aoAdicionar, sobeDosBotoes.height(50.dp).then(if (ui.podeIniciar) Modifier else Modifier.focusRequester(foco)))
             if (ui.podeIniciar) {
-                BotaoTv("▶  Iniciar aula", aoIniciar, Modifier.width(180.dp).height(50.dp).focusRequester(foco), destaque = true)
+                BotaoTv("▶  Iniciar aula", aoIniciar, sobeDosBotoes.width(180.dp).height(50.dp).focusRequester(foco), destaque = true)
             } else if (!ui.espelho) {
                 Box(Modifier.width(180.dp).height(50.dp).background(Cores.Repouso, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Text("Iniciar aula", color = Cores.SemSinal, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -165,7 +177,7 @@ private fun AulaDaVezPainel(
 
 /** Quatro aulas à vista, com a da vez em terceiro; as outras do dia aparecem andando com o controle. */
 @Composable
-private fun FaixaDoDia(aulas: List<AulaDoDia>, aoTocar: ((AulaDoDia) -> Unit)?) {
+private fun FaixaDoDia(aulas: List<AulaDoDia>, aoTocar: ((AulaDoDia) -> Unit)?, topo: FocusRequester?, foco: FocusRequester) {
     val inicial = aulas.indexOfFirst { it.daVez }.let { v -> if (v >= 0) v else aulas.indexOfFirst { !it.passada }.let { if (it >= 0) it else aulas.size } }
     val rolagem = rememberLazyListState((inicial - 2).coerceIn(0, (aulas.size - 4).coerceAtLeast(0)))
     // A aula da vez mudou: a faixa acompanha.
@@ -174,9 +186,9 @@ private fun FaixaDoDia(aulas: List<AulaDoDia>, aoTocar: ((AulaDoDia) -> Unit)?) 
         Text("Aulas de hoje", color = Cores.Texto, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val largura = (maxWidth - 36.dp) / 4
-            LazyRow(state = rolagem, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(Modifier.focusRequester(foco), state = rolagem, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(aulas, key = { it.id.ifEmpty { it.hora } }) { a ->
-                    CartaoAulaDia(a, largura, if (a.passada && a.feita && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null)
+                    CartaoAulaDia(a, largura, if (a.passada && a.feita && a.id.isNotEmpty() && aoTocar != null) ({ aoTocar(a) }) else null, if (topo != null) Modifier.focusProperties { up = topo } else Modifier)
                 }
             }
         }
@@ -184,7 +196,7 @@ private fun FaixaDoDia(aulas: List<AulaDoDia>, aoTocar: ((AulaDoDia) -> Unit)?) 
 }
 
 @Composable
-private fun CartaoAulaDia(a: AulaDoDia, largura: Dp, aoClicar: (() -> Unit)?) {
+private fun CartaoAulaDia(a: AulaDoDia, largura: Dp, aoClicar: (() -> Unit)?, modifier: Modifier = Modifier) {
     val interacao = remember { MutableInteractionSource() }
     var focado by remember { mutableStateOf(false) }
     val forma = RoundedCornerShape(14.dp)
@@ -198,7 +210,7 @@ private fun CartaoAulaDia(a: AulaDoDia, largura: Dp, aoClicar: (() -> Unit)?) {
         else -> "$alunas · ${a.detalhe}" to Cores.Alerta
     }
     Column(
-        Modifier.width(largura).height(76.dp).background(if (focado) Cores.Repouso else Cores.Superficie, forma)
+        modifier.width(largura).height(76.dp).background(if (focado) Cores.Repouso else Cores.Superficie, forma)
             .border(BorderStroke(if (focado) 3.dp else if (a.daVez) 2.dp else 1.dp, if (focado) Color.White else if (a.daVez) Cores.Rosa else Cores.Borda), forma)
             .onFocusChanged { focado = it.isFocused }
             // As que não abrem nada também recebem o foco: é assim que o controle rola a faixa.

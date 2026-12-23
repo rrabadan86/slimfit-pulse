@@ -264,13 +264,13 @@ private fun CampoTv(
 }
 
 @Composable
-internal fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, altura: Float, aoClicar: (() -> Unit)? = null) {
+internal fun CartaoAlunaPre(a: AlunaPreAula, nomeCurto: String, altura: Float, aoClicar: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     val interacao = remember { MutableInteractionSource() }
     var focado by remember { mutableStateOf(false) }
     // Tudo cresce junto com a altura que o cartão ganhou (D48).
     val f = (altura / 72f).coerceIn(1f, 1.5f)
     Row(
-        Modifier.fillMaxWidth().height(altura.dp).background(if (focado) Cores.Rosa.copy(alpha = 0.18f) else Cores.Fundo, RoundedCornerShape(14.dp))
+        modifier.fillMaxWidth().height(altura.dp).background(if (focado) Cores.Rosa.copy(alpha = 0.18f) else Cores.Fundo, RoundedCornerShape(14.dp))
             .border(BorderStroke(if (focado) 3.dp else 1.dp, if (focado) Color.White else Cores.Borda), RoundedCornerShape(14.dp))
             .then(if (aoClicar != null) Modifier.onFocusChanged { focado = it.isFocused }.clickable(interactionSource = interacao, indication = null, onClick = aoClicar) else Modifier)
             .padding(horizontal = 12.dp),

@@ -107,15 +107,16 @@ class TelasNovasTest : ControleRemoto() {
         assertEquals(listOf("numero 40"), feitos)
     }
 
-    private fun inicio(podeIniciar: Boolean, alunas: Int = 0) = mostrar {
+    private fun inicio(podeIniciar: Boolean, alunas: Int = 0, titulo: String? = "SlimFit · 18:15", dia: IntRange = 6..12, atualizacao: String? = null) = mostrar {
         TelaPreAula(
             PreAulaUi(
-                titulo = "SlimFit · 18:15", podeIniciar = podeIniciar, podeAdicionar = true, hora = "18:04",
+                titulo = titulo, podeIniciar = podeIniciar, podeAdicionar = titulo != null, podeAvulsa = true, hora = "18:04",
                 alunas = (0 until alunas).map { AlunaPreAula(40 + it, "Aluna $it", null, true, false) },
-                dia = (6..12).map { AulaDoDia("%02d:00".format(it), "SlimFit", 3, 9, "50 min", passada = it < 11, id = "$it", daVez = it == 11) },
+                dia = dia.map { AulaDoDia("%02d:00".format(it), "SlimFit", 3, 9, "50 min", passada = it < 11, id = "$it", daVez = it == 11) },
             ),
             { feitos += "iniciar" }, { feitos += "adicionar" }, { feitos += "menu $it" },
             aoTocarAluna = { feitos += "aluna ${it.numero}" }, aoTocarAulaDia = { feitos += "aula ${it.hora}" },
+            atualizacao = atualizacao, aoAtualizar = { feitos += "atualizar" }, aoAulaAvulsa = { feitos += "avulsa" },
         )
     }
 
@@ -132,6 +133,39 @@ class TelasNovasTest : ControleRemoto() {
         inicio(podeIniciar = false)
         teclar(BAIXO, OK)
         assertEquals(listOf("menu PULSEIRAS"), feitos)
+    }
+
+    // Relato do Rodrigo no Chromecast: fora do horário da aula, a seta para cima caía no menu.
+    @Test
+    fun `inicio - sem alunas, o controle chega em Aula avulsa`() {
+        inicio(podeIniciar = false, dia = 9..12)
+        teclar(DIREITA, OK, CIMA, OK, BAIXO, OK)
+        assertEquals(listOf("adicionar", "avulsa", "adicionar"), feitos)
+        teclar(BAIXO, CIMA, CIMA, OK)
+        assertEquals("avulsa", feitos.last())
+        teclar(ESQUERDA, OK, BAIXO, OK)
+        assertEquals("menu PULSEIRAS", feitos.last())
+    }
+
+    @Test
+    fun `inicio - com alunas, sobe pelos cards ate Aula avulsa`() {
+        for (iniciar in listOf(false, true)) for (n in listOf(1, 9)) {
+            feitos.clear()
+            inicio(podeIniciar = iniciar, alunas = n)
+            if (!iniciar) teclar(DIREITA)
+            // O primeiro card é o mais longe do botão.
+            teclar(CIMA, *IntArray(4) { ESQUERDA })
+            teclar(DIREITA, *IntArray(6) { CIMA })
+            teclar(OK)
+            assertEquals("$n alunas, iniciar=$iniciar", listOf("avulsa"), feitos)
+        }
+    }
+
+    @Test
+    fun `inicio - sem aula nenhuma e com atualizacao, chega nos dois botoes`() {
+        inicio(podeIniciar = false, titulo = null, atualizacao = "0.13.0")
+        teclar(DIREITA, OK, ESQUERDA, OK, BAIXO, OK, CIMA, OK)
+        assertEquals(listOf("avulsa", "atualizar", "aula", "avulsa"), feitos.map { it.substringBefore(' ') })
     }
 
     @Test
@@ -163,6 +197,15 @@ class TelasNovasTest : ControleRemoto() {
         }
         teclar(DIREITA, OK, ESQUERDA, BAIXO, OK)
         assertEquals(listOf("menu CONFIGURACOES"), feitos)
+    }
+
+    @Test
+    fun `aula avulsa - escolhe a duracao e cria so com o controle`() {
+        val tipos = listOf(Zona.Z4, Zona.Z3).map { br.com.slimfit.pulse.tv.ui.OpcaoTipoAula(it.name, "SlimFit", it) }
+        mostrar { br.com.slimfit.pulse.tv.ui.TelaAulaAvulsa(tipos, null, false, { t, m -> feitos += "$t $m" }, { feitos += "voltar" }) }
+        teclar(DIREITA, OK, BAIXO, OK, BAIXO, OK)
+        assertEquals(1, feitos.size)
+        assertEquals("Z3", feitos[0].substringBefore(' '))
     }
 
     // Sem cards: o coração deles pulsa sem parar, e o Android simulado espera toda animação terminar.
