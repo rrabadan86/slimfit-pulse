@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
                     itensMenu = if (vm.pronta()) ItemMenu.entries else ItemMenu.entries - ItemMenu.INICIO,
                     ouvindo = diagnostico?.texto(vm.aparelho),
                     surdo = diagnostico?.surdo == true,
+                    sinalFraco = diagnostico?.fraco == true,
                 )
             }
             is Tela.VincularBle -> {

@@ -32,6 +32,7 @@ import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.receiver.LeituraPulseira
 import br.com.slimfit.pulse.receiver.Protocolos
 import br.com.slimfit.pulse.receiver.RodizioBusca
+import br.com.slimfit.pulse.receiver.SinalFraco
 import br.com.slimfit.pulse.receiver.TipoReceptor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -55,7 +56,8 @@ import java.util.concurrent.ConcurrentHashMap
  * 2. Conecta (GATT) em até [maxConexoes] pulseiras, liga as notificações de 0x2A37 e lê a
  *    bateria (0x180F/0x2A19). Sem o serviço 0x180D a pulseira é ignorada.
  * 3. Cada notificação vira uma [LeituraPulseira]; o RSSI é lido a cada 5 s.
- * 4. Caiu a conexão: fecha e reconecta quando a pulseira voltar a anunciar.
+ * 4. Caiu a conexão: fecha e reconecta quando a pulseira voltar a anunciar. As que têm número ficam com um pedido
+ *    aberto no Android, que conecta sozinho no primeiro anúncio que chegar (D71).
  *
  * Bluetooth desligado, sem permissão ou (Android ≤ 11) Localização desligada deixam o
  * receptor [EstadoReceptor.Indisponivel]; ele confere de novo a cada 2 s e começa sozinho
@@ -147,6 +149,11 @@ class AndroidBleHeartRateReceiver(
     override fun leituras(): Flow<LeituraPulseira> = callbackFlow {
         val infos = ConcurrentHashMap<String, Info>()
         val gatts = ConcurrentHashMap<String, BluetoothGatt>()
+        /** Pedidos abertos (autoConnect), ainda sem conexão: não contam nos lugares. */
+        val esperas = ConcurrentHashMap<String, BluetoothGatt>()
+        /** Já ouvidas desde que a busca começou; o objeto do anúncio sabe o tipo do endereço. */
+        val ouvidas = ConcurrentHashMap<String, BluetoothDevice>()
+        val sinalFraco = SinalFraco()
         val filasLeitura = ConcurrentHashMap<String, ArrayDeque<Pair<UUID, UUID>>>()
         var escaneando = false
         var inicioBuscaMs = 0L
@@ -189,9 +196,28 @@ class AndroidBleHeartRateReceiver(
             infos[endereco]?.apply { conectado = false; bpm = null }
         }
 
+        fun desistir(endereco: String) {
+            esperas.remove(endereco)?.let { g ->
+                runCatching { g.disconnect() }
+                runCatching { g.close() }
+            }
+        }
+
         val callbackGatt = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                 val endereco = gatt.device.address
+                if (esperas[endereco] === gatt) {
+                    val cabe = newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS &&
+                        !gatts.containsKey(endereco) && ConexoesBle.decidir(gatts.keys, endereco, maxConexoes, prioridade) == ConexoesBle.Decisao.Conectar
+                    if (!cabe) { desistir(endereco); return }
+                    val agora = relogio()
+                    infos.getOrPut(endereco) { Info(endereco, runCatching { gatt.device.name }.getOrNull(), null, agora) }.ultimoSinalMs = agora
+                    gatts[endereco] = gatt
+                    esperas.remove(endereco)
+                } else if (gatts[endereco] !== gatt) {
+                    // Resposta atrasada de uma conexão que já foi trocada por outra.
+                    if (gatts.containsKey(endereco)) { runCatching { gatt.close() }; return }
+                }
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                     infos[endereco]?.conectado = true
                     if (!gatt.discoverServices()) fechar(endereco)
@@ -322,6 +348,7 @@ class AndroidBleHeartRateReceiver(
                 ConexoesBle.Decisao.Esperar -> return
             }
             info.ultimaTentativaMs = agora
+            desistir(info.endereco)
             val gatt = device.connectGatt(ctx, false, callbackGatt, BluetoothDevice.TRANSPORT_LE) ?: return
             gatts[info.endereco] = gatt
         }
@@ -345,12 +372,15 @@ class AndroidBleHeartRateReceiver(
                 val anunciaHr = anuncio?.serviceUuids?.contains(PARCEL_HR) == true
                 val endereco = r.device.address
                 val info = infos[endereco]
-                if (info == null && !DescobertaBle.pareceMonitorCardiaco(nomeAnunciado, anunciaHr)) return
+                // Com sinal fraco o anúncio pode chegar sem o nome e sem o perfil: a pulseira com número vale pelo endereço.
+                val conhecida = prioridade(endereco) > ConexoesBle.DESCONHECIDO
+                if (info == null && !conhecida && !DescobertaBle.pareceMonitorCardiaco(nomeAnunciado, anunciaHr)) return
                 val agora = relogio()
                 val i = info ?: Info(endereco, nomeAnunciado, r.rssi, agora).also { infos[endereco] = it }
                 if (nomeAnunciado != null) i.nome = nomeAnunciado
                 i.rssi = r.rssi
                 i.ultimoSinalMs = agora
+                ouvidas[endereco] = r.device
                 conectar(r.device, i)
             }
         }
@@ -394,13 +424,23 @@ class AndroidBleHeartRateReceiver(
             }
         }
 
+        /** Mantém um pedido de conexão aberto para as pulseiras com número que sumiram (D71). */
+        fun manterEsperas() {
+            val quer = ConexoesBle.aguardar(ouvidas.keys.filter { infos[it]?.ignorar != true }, gatts.keys, maxConexoes, prioridade)
+            esperas.keys.filter { it !in quer }.forEach(::desistir)
+            quer.filter { !esperas.containsKey(it) }.forEach { e ->
+                ouvidas[e]?.connectGatt(ctx, true, callbackGatt, BluetoothDevice.TRANSPORT_LE)?.let { esperas[e] = it }
+            }
+        }
+
         launch {
             var ultimoRssiMs = 0L
             while (isActive) {
                 val motivo = impedimento()
                 if (motivo != null) {
-                    if (escaneando || gatts.isNotEmpty()) {
+                    if (escaneando || gatts.isNotEmpty() || esperas.isNotEmpty()) {
                         pararBusca()
+                        esperas.keys.toList().forEach(::desistir)
                         gatts.keys.toList().forEach(::fechar)
                     }
                     _estado.value = EstadoReceptor.Indisponivel(motivo.mensagem)
@@ -419,13 +459,15 @@ class AndroidBleHeartRateReceiver(
                     ultimoRssiMs = agora
                     gatts.values.forEach { runCatching { it.readRemoteRssi() } }
                     aproveitarConectadas()
+                    manterEsperas()
                 }
                 publicar()
                 vizinhos.values.removeAll { agora - it > 60_000 }
+                val melhor = infos.values.filter { !it.ignorar && agora - it.ultimoSinalMs < 10_000 }.mapNotNull { it.rssi }.maxOrNull()
                 _diagnostico.value = DiagnosticoBle(
                     vizinhos.size, rodizio.modo,
                     surdo = infos.values.none { it.conectado } && agora - ultimoAnuncioMs > DiagnosticoBle.SURDO_MS,
-                    falhas = falhas, ultimaFalha = ultimaFalha,
+                    falhas = falhas, ultimaFalha = ultimaFalha, melhorSinal = melhor, fraco = sinalFraco.passo(agora, melhor),
                 )
                 delay(500)
             }
@@ -433,6 +475,7 @@ class AndroidBleHeartRateReceiver(
 
         awaitClose {
             pararBusca()
+            esperas.keys.toList().forEach(::desistir)
             gatts.keys.toList().forEach(::fechar)
             infos.clear()
             _dispositivos.value = emptyList()

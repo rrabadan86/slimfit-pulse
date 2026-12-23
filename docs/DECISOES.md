@@ -630,3 +630,12 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
   Vale só durante a aula e só na principal; iniciar e finalizar continuam pela tela. Fechar o app pela lista de recentes ainda para a medição; ao
   abrir de novo, ele retoma a aula sozinho.
 - TV 0.12.2.
+
+### D71. Sinal fraco no Chromecast
+- Causa da D68 confirmada em teste do Rodrigo: com as pulseiras atrás da TV, ao lado do Chromecast, funcionou; do sofá, não. É sinal, não
+  incompatibilidade. Os registros já mostravam as pulseiras aparecendo e sumindo nele.
+- **Pedido de conexão aberto**: pulseira com número, já ouvida e sem conexão, fica com um pedido no Android (autoConnect), que conecta no primeiro
+  anúncio que chegar. Só usa os lugares livres. Endereço cadastrado é reconhecido mesmo se o anúncio chegar sem nome.
+- O **revezamento** da D68 agora só acontece se a busca ampla não ouvir nada: com o rádio bom, trocar de busca podia perder anúncio fraco.
+- Pulseiras mostra o sinal da melhor pulseira em dBm e avisa quando até ela chega fraca (abaixo de -82), com o que fazer.
+- O app não compensa sinal bloqueado: Chromecast como principal precisa sair de trás da TV. TV 0.12.3.

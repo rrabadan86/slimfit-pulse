@@ -82,6 +82,7 @@ fun TelaPulseiras(
     /** O que o rádio ouve e em que aparelho, para o suporte por foto (D68). */
     ouvindo: String? = null,
     surdo: Boolean = false,
+    sinalFraco: Boolean = false,
 ) {
     var filtro by rememberSaveable { mutableStateOf(Filtro.TODAS) }
     val lista = when (filtro) {
@@ -124,6 +125,7 @@ fun TelaPulseiras(
                 is EstadoReceptor.Erro -> Faixa(estado.mensagem, Cores.Problema)
                 else -> if (mensagem != null) Faixa(mensagem, if (mensagem.startsWith("Pronto")) Cores.Ok else Cores.Alerta)
                 else if (surdo) Faixa(DiagnosticoBle.AVISO_SURDO, Cores.Alerta)
+                else if (sinalFraco) Faixa(DiagnosticoBle.AVISO_FRACO, Cores.Alerta)
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (lista.isEmpty()) {

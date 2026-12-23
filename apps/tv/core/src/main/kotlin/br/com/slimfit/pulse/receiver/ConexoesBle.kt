@@ -22,4 +22,12 @@ object ConexoesBle {
         val sai = conectados.minByOrNull(prioridade) ?: return Decisao.Esperar
         return if (prioridade(sai) < prioridade(novo)) Decisao.Trocar(sai) else Decisao.Esperar
     }
+
+    /**
+     * Pulseiras com número que já foram ouvidas e estão sem conexão: ficam com um pedido aberto no Android, que conecta
+     * assim que elas voltarem a ser ouvidas (D71). Só cabem nos lugares livres, primeiro quem está na aula.
+     */
+    fun aguardar(ouvidas: Collection<String>, conectados: Collection<String>, max: Int, prioridade: (String) -> Int): Set<String> =
+        ouvidas.filter { it !in conectados && prioridade(it) > DESCONHECIDO }.sorted().sortedByDescending(prioridade)
+            .take((max - conectados.size).coerceAtLeast(0)).toSet()
 }
