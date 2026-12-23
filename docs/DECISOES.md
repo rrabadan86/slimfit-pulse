@@ -663,7 +663,7 @@ Pedido do Rodrigo, a partir das telas do Moovz (mockup aprovado). Substitui a pa
 
 ## Rodada de testes (dezembro de 2026)
 
-Plano aprovado pelo Rodrigo. Cada correção tem um teste que falhava antes. Migrações `20261221000030` a `32`, TV 0.13.1.
+Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; as telas foram conferidas no navegador, com dados fictícios. Migrações `20261221000030` a `32`, TV 0.13.1.
 
 ### D74. Quem pode o quê
 - **Login da equipe**: a professora edita alunas, não professoras nem o admin. Antes, ela conseguia trocar o e-mail de login do admin pela ficha.
