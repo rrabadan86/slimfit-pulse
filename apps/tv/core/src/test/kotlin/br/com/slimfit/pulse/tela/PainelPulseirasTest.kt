@@ -52,13 +52,4 @@ class PainelPulseirasTest {
         assertEquals("vista 19/12", PainelPulseiras.vista(ms("2026-12-19T20:00:00Z"), hoje, fuso))
         assertEquals("sem sinal ainda", PainelPulseiras.vista(null, hoje, fuso))
     }
-
-    @Test
-    fun `quanto falta para a aula`() {
-        assertEquals("Começa em 11 min", LayoutTv.faltam(11 * 60_000L, 0))
-        assertEquals("Começa em 1 min", LayoutTv.faltam(1_000, 0))
-        assertEquals("Hora de começar", LayoutTv.faltam(0, 0))
-        assertEquals("Hora de começar", LayoutTv.faltam(0, 300_000))
-        assertNull(LayoutTv.faltam(61 * 60_000L, 0))
-    }
 }

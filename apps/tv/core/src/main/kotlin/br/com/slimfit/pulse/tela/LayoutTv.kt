@@ -101,24 +101,6 @@ object LayoutTv {
         return List(filas) { i -> n / filas + if (i >= filas - n % filas) 1 else 0 }
     }
 
-    /** "Começa em 11 min" na última hora antes da aula; null fora disso. */
-    fun faltam(inicioMs: Long, agoraMs: Long): String? {
-        val min = Math.floorDiv(inicioMs - agoraMs + 59_999L, 60_000L)
-        return when {
-            min > 60 -> null
-            min > 0 -> "Começa em $min min"
-            else -> "Hora de começar"
-        }
-    }
-
-    /** Colunas da escolha de pulseira: poucas opções viram botões maiores. */
-    fun colunasPulseiras(n: Int): Int = when {
-        n <= 3 -> 3
-        n <= 8 -> 4
-        n <= 10 -> 5
-        else -> 6
-    }
-
     /** Altura de cada linha para ocupar o espaço [total], entre [minima] e [maxima]; acima disso a lista rola. */
     fun alturaLinha(total: Float, linhas: Int, espaco: Float, minima: Float, maxima: Float): Float {
         val n = linhas.coerceAtLeast(1)

@@ -27,6 +27,7 @@ object Desafio {
     /** Quem não apareceu até aqui faltou: sai da conta da meta. */
     const val PRAZO_CHEGAR_MS = 10 * 60_000L
     private const val RECORDE_PERTO = 9
+    const val NO_SEU_RITMO = "No seu ritmo"
 
     /** Desafio do dia: 40% da aula na zona-alvo. */
     fun minutosNoAlvo(duracaoMin: Int): Int = (duracaoMin * 0.4).roundToInt()
@@ -43,7 +44,7 @@ object Desafio {
         pct: Double, zona: Zona?, alvo: Zona, segundosSeguidos: Int, limite: Int?, acimaDoLimite: Boolean,
         muitoAlto: Boolean, retaFinal: Boolean, pontos: Double, recorde: Double?,
     ): String {
-        if (limite != null) return if (acimaDoLimite) "Baixe para $limite" else "No seu ritmo"
+        if (limite != null) return if (acimaDoLimite) "Baixe para $limite" else NO_SEU_RITMO
         if (muitoAlto) return "Acima de 95%, alivie"
         if (retaFinal && recorde != null && recorde > 0) {
             val falta = recorde.roundToInt() - pontos.roundToInt()

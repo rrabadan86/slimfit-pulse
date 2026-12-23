@@ -114,6 +114,8 @@ data class EstadoCard(
     val iniciais: String get() = nome.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
     val minutosAlvo: Int get() = segundosAlvo / 60
     val bateriaBaixa: Boolean get() = (bateriaPct ?: 100) <= 20
+    /** O card acende no alvo, acima dele ou com aviso. Quem tem limite só acende acima do alvo se passar do limite dela. */
+    fun aceso(alvo: Zona): Boolean = naZonaAlvo || acimaDoLimite || alerta || (zona != null && zona > alvo && frase != Desafio.NO_SEU_RITMO)
 }
 
 /** Mini gráfico: um ponto a cada 5 s, janela de 5 min. */
