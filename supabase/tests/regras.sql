@@ -309,7 +309,6 @@ select pg_temp.ok((select bateria = 77 and ultimo_sinal > now() - interval '1 mi
   and (select online and versao_app = '0.3.0' from public.receptores where id = (select id from t_rec)), '...bateria, último sinal e receptor online');
 
 -- Fim da aula com resultados e horário da TV.
-select pg_temp.falha($$select public.tv_finalizar_aula((select b from t_aulas))$$, 'não foi iniciada', 'não finaliza aula agendada');
 create temp table t_res on commit drop as
 select jsonb_agg(jsonb_build_object('participacao_id', id, 'pontos', 10 + k, 'calorias', 200.44,
          'min_zona', '{"1":1,"2":2,"3":3,"4":30,"5":1}'::jsonb, 'min_alvo', 30, 'min_ativos', 36)) as j
@@ -325,8 +324,8 @@ select pg_temp.falha($$select public.equipe_vincular((select a from t_aulas), pg
   'já terminou', 'não vincula em aula finalizada');
 
 -- Início com horário da TV.
-select pg_temp.falha($$select public.tv_iniciar_aula((select b from t_aulas), now() + interval '1 hour')$$,
-  'horário inválido', 'recusa horário no futuro');
+select pg_temp.falha($$select public.tv_iniciar_aula((select b from t_aulas), now() - interval '8 days')$$,
+  'horário inválido', 'recusa horário de mais de 7 dias atrás');
 select pg_temp.ok((select status = 'em_andamento' and iniciada_em < now() - interval '50 seconds'
                      from public.tv_iniciar_aula((select b from t_aulas), now() - interval '1 minute')), 'TV inicia B com o horário do toque');
 select pg_temp.ok((select status from public.tv_iniciar_aula((select b from t_aulas), now())) = 'em_andamento',
@@ -492,9 +491,9 @@ select pg_temp.ok((select r.usuario_id = (select pa.usuario_id from public.parti
                    from public.gestao_ranking('pontos', 'sempre') r where r.posicao = 1 limit 1),
   'ranking por pontos: 1ª é quem somou mais pontos em aulas finalizadas');
 select pg_temp.ok((select bool_and(r.valor = (select count(*) from public.participacoes pa join public.aulas a on a.id = pa.aula_id
-                                               where a.status = 'finalizada' and pa.usuario_id = r.usuario_id))
+                                               where a.status = 'finalizada' and pa.usuario_id = r.usuario_id and app.fez_aula(pa)))
                    from public.gestao_ranking('aulas', 'sempre') r),
-  'ranking por aulas conta só as aulas finalizadas');
+  'ranking por aulas conta só as aulas finalizadas em que ela teve batimentos');
 select pg_temp.ok((select coalesce(sum(valor), 0) from public.gestao_ranking('calorias', 'semana', 50))
                   <= (select coalesce(sum(valor), 0) from public.gestao_ranking('calorias', 'sempre', 50)),
   'ranking da semana não soma mais que o de sempre');
@@ -1026,6 +1025,125 @@ select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
 select pg_temp.falha($$select public.tv_copia((select sala from t_off))$$, 'não encontrada', 'aluna não leva a cópia');
 select pg_temp.falha($$select public.tv_vincular(gen_random_uuid(), aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(46)) from t_off$$, 'não encontrada', 'aluna não usa o vínculo da TV');
 select pg_temp.ok((select count(*) from public.gestao_sinal_pulseiras(30)) = 0, 'aluna não vê o sinal das pulseiras');
+
+-- ------------------------------------------------------------ rodada de testes (D74 a D77)
+-- Permissões da professora pela API.
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003'); -- professora
+select pg_temp.falha($$update public.pulseiras set numero = 77 where id = pg_temp.pul(43)$$, 'só o admin muda', 'professora não renumera pulseira');
+select pg_temp.falha($$update public.pulseiras set arquivada_em = now() where id = pg_temp.pul(43)$$, 'só o admin muda', '...nem arquiva');
+update public.pulseiras set ble_id = 'A0:9E:1A:00:00:43' where id = pg_temp.pul(43);
+select pg_temp.ok((select ble_id = 'A0:9E:1A:00:00:43' from public.pulseiras where id = pg_temp.pul(43)), 'a TV continua gravando o sensor');
+select pg_temp.falha($$delete from public.participacoes where aula_id = (select aula from t_off)$$, 'só o admin apaga', 'professora não apaga participação de aula finalizada');
+update public.usuarios set email = 'invasora@exemplo.test' where perfil = 'admin';
+select pg_temp.ok(not exists (select 1 from public.usuarios where email = 'invasora@exemplo.test'), 'professora não muda o admin (sem erro: a gestão precisa conferir)');
+
+-- Fim da aula: nada se perde.
+reset role;
+update public.aulas set status = 'finalizada', finalizada_em = greatest(now(), iniciada_em) where status = 'em_andamento';
+create temp table t_fim on commit drop as select gen_random_uuid() as velha, gen_random_uuid() as nova, gen_random_uuid() as p1, gen_random_uuid() as p2,
+  (select sala from t_off) as sala, (select tipo from t_off) as tipo;
+grant select on t_fim to authenticated;
+insert into public.aulas (id, academia_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min, status, iniciada_em)
+  select velha, '00000000-0000-0000-0000-00000000a001', sala, tipo, (now() - interval '20 hours')::date, now() - interval '20 hours', 50, 'em_andamento', now() - interval '20 hours' from t_fim;
+set local role authenticated;
+select pg_temp.ok(app.horario_da_tv(now() + interval '40 minutes') = now(), 'relógio da TV adiantado: vale a hora do banco');
+select public.tv_criar_aula_avulsa(sala, tipo, 50, nova, now() - interval '2 minutes') from t_fim;
+select public.tv_vincular(p1, nova, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(43)) from t_fim;
+select public.tv_vincular(p2, nova, pg_temp.al('Carla Souza Exemplo'), pg_temp.pul(44)) from t_fim;
+select pg_temp.ok((select status = 'em_andamento' from public.tv_iniciar_aula((select nova from t_fim), now())), 'a aula esquecida de ontem não impede a de hoje');
+select pg_temp.ok((select status = 'finalizada' and finalizada_em < now() - interval '19 hours' from public.aulas where id = (select velha from t_fim)), '...ela fecha no fim previsto');
+-- Início que não chegou, e Bruna que refez o vínculo pelo celular (outro id).
+reset role;
+update public.aulas set status = 'agendada', iniciada_em = null where id = (select nova from t_fim);
+delete from public.participacoes where id = (select p1 from t_fim);
+insert into public.participacoes (academia_id, aula_id, usuario_id, pulseira_id)
+  select '00000000-0000-0000-0000-00000000a001', nova, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(46) from t_fim;
+set local role authenticated;
+select pg_temp.ok((select status = 'finalizada' and iniciada_em is not null from public.tv_finalizar_aula((select nova from t_fim), now(), (select jsonb_build_array(
+    jsonb_build_object('participacao_id', p1, 'usuario_id', pg_temp.al('Bruna Lima Exemplo'), 'pontos', 30, 'calorias', 200, 'min_zona', null, 'min_alvo', 5, 'min_ativos', 20),
+    jsonb_build_object('participacao_id', p2, 'usuario_id', pg_temp.al('Carla Souza Exemplo'), 'pontos', 0, 'calorias', 0, 'min_alvo', 0, 'min_ativos', 0)) from t_fim))), 'finaliza mesmo sem o início');
+select pg_temp.ok((select pontos = 30 from public.participacoes where aula_id = (select nova from t_fim) and usuario_id = pg_temp.al('Bruna Lima Exemplo')),
+  'o resultado vai para a aluna, mesmo com outro id de participação');
+
+-- Presença: Carla estava na lista e não teve batimentos.
+select pg_temp.ok((select app.fez_aula(x) from public.participacoes x where x.aula_id = (select nova from t_fim) and usuario_id = pg_temp.al('Bruna Lima Exemplo'))
+  and not (select app.fez_aula(x) from public.participacoes x where x.id = (select p2 from t_fim)), 'sem batimentos não conta como aula feita');
+select pg_temp.ok((select valor from public.gestao_ranking('aulas', 'sempre', 50) where usuario_id = pg_temp.al('Carla Souza Exemplo'))
+  is not distinct from (select nullif(count(*), 0)::numeric from public.participacoes x where x.usuario_id = pg_temp.al('Carla Souza Exemplo') and x.aula_status = 'finalizada' and app.fez_aula(x)),
+  '...nem no ranking de aulas');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
+select pg_temp.ok((select turma = 1 and posicao = 1 from public.aluna_aulas((select nova from t_fim))), '...nem no tamanho da turma');
+select pg_temp.ok(jsonb_array_length(public.aluna_aula_detalhe((select nova from t_fim)) -> 'ranking') = 1, '...nem no ranking da turma');
+
+-- Termo retirado no meio da aula.
+reset role;
+create temp table t_meio on commit drop as select gen_random_uuid() as aula, gen_random_uuid() as p1;
+grant select on t_meio to authenticated;
+update public.usuarios set nascimento = '1990-01-01' where id = pg_temp.al('Bruna Lima Exemplo');
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select public.tv_criar_aula_avulsa(sala, tipo, 50, aula, now() - interval '1 minute') from t_fim, t_meio;
+select public.tv_vincular(p1, aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(43)) from t_meio;
+select public.tv_iniciar_aula(aula, now()) from t_meio;
+select public.equipe_registrar_termo(pg_temp.al('Bruna Lima Exemplo'), false);
+select pg_temp.falha($$select public.tv_vincular(p1, aula, pg_temp.al('Bruna Lima Exemplo'), pg_temp.pul(46)) from t_meio$$, 'termo revogado', 'retirou no meio: não troca de pulseira');
+select public.tv_finalizar_aula(aula, now(), jsonb_build_array(jsonb_build_object('participacao_id', p1, 'pontos', 150, 'calorias', 400, 'min_alvo', 5, 'min_ativos', 50))) from t_meio;
+select pg_temp.ok((select pontos = 0 and calorias = 0 from public.participacoes where id = (select p1 from t_meio)), '...e os totais não são gravados');
+
+-- Pedido de exclusão, nova autorização e menor de idade.
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002'); -- Bruna
+select public.pedir_exclusao_dados();
+select public.aceitar_termo((select max(versao) from public.termos));
+reset role;
+select pg_temp.ok(app.exclusao_pendente(pg_temp.al('Bruna Lima Exemplo')) is null, 'autorizar de novo desfaz o pedido de exclusão');
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Bruna Lima Exemplo')) = 'aceito', 'maior de idade: aceite pelo app vale');
+update public.usuarios set nascimento = (now() - interval '15 years')::date where id = pg_temp.al('Bruna Lima Exemplo');
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Bruna Lima Exemplo')) = 'pendente', 'menor que aceitou antes de informar o nascimento: não vale');
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select public.equipe_registrar_termo(pg_temp.al('Bruna Lima Exemplo'), true, 'Responsável Exemplo');
+reset role;
+select pg_temp.ok(app.termo_situacao(pg_temp.al('Bruna Lima Exemplo')) = 'aceito', '...com o papel do responsável, vale');
+select pg_temp.ok(not app.nascimento_valido((now() - interval '7 months')::date) and app.nascimento_valido('1990-05-10'), 'nascimento com o ano atual é recusado');
+set local role authenticated;
+select public.equipe_dar_sensor(pg_temp.al('Bruna Lima Exemplo'), 'A0:9E:1A:00:00:77');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000002');
+select public.pedir_exclusao_dados();
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select public.admin_apagar_dados(pg_temp.al('Bruna Lima Exemplo'));
+select pg_temp.ok(not exists (select 1 from public.pulseiras where dona_id = pg_temp.al('Bruna Lima Exemplo')), 'exclusão a pedido leva o sensor próprio');
+
+-- Horário salvo muda as aulas no lugar.
+reset role;
+create temp table t_gr on commit drop as select gen_random_uuid() as id, gen_random_uuid() as hoje, gen_random_uuid() as com_aluna, gen_random_uuid() as amanha,
+  (now() at time zone 'America/Sao_Paulo')::date as d;
+grant select on t_gr to authenticated;
+insert into public.grades (id, academia_id, tipo_aula_id, sala_id, dias_semana, hora_inicio, duracao_min, vagas)
+  select t_gr.id, '00000000-0000-0000-0000-00000000a001', tipo, sala, '{0,1,2,3,4,5,6}', '00:00', 50, 9 from t_gr, t_fim;
+insert into public.aulas (id, academia_id, grade_id, sala_id, tipo_aula_id, data, inicio_previsto, duracao_min)
+  select x.id, '00000000-0000-0000-0000-00000000a001', t_gr.id, sala, tipo, x.dia, (x.dia + time '00:00') at time zone 'America/Sao_Paulo', 50
+    from t_gr, t_fim, lateral (values (hoje, d), (amanha, d + 1), (com_aluna, d + 2)) x(id, dia);
+insert into public.participacoes (academia_id, aula_id, usuario_id, pulseira_id)
+  select '00000000-0000-0000-0000-00000000a001', com_aluna, pg_temp.al('Carla Souza Exemplo'), pg_temp.pul(44) from t_gr;
+update public.grades set hora_inicio = '23:59' where id = (select id from t_gr);
+set local role authenticated;
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000003');
+select pg_temp.falha($$select public.gestao_aplicar_horario((select id from t_gr))$$, 'não encontrado', 'professora não aplica horário');
+select pg_temp.como('aaaaaaaa-0000-0000-0000-000000000005');
+select public.gestao_aplicar_horario((select id from t_gr));
+select pg_temp.ok((select bool_and((inicio_previsto at time zone 'America/Sao_Paulo')::time = '23:59') and count(*) = 2 from public.aulas where id in (select hoje from t_gr union select amanha from t_gr)),
+  'a de hoje que não aconteceu e a de amanhã mudam, com o mesmo id');
+select pg_temp.ok((select (inicio_previsto at time zone 'America/Sao_Paulo')::time = '00:00' from public.aulas where id = (select com_aluna from t_gr)), '...a que tem aluna fica');
+update public.grades set ativa = false where id = (select id from t_gr);
+select public.gestao_aplicar_horario((select id from t_gr));
+select pg_temp.ok((select count(*) = 1 from public.aulas where grade_id = (select id from t_gr) and inicio_previsto > now()), 'desativado: só fica a que tem aluna');
+
+-- Pulseira excluída não fica reservada.
+select pg_temp.ok(exists (select 1 from public.participacoes where pulseira_id = pg_temp.pul(44) and aula_status = 'agendada'), 'a 44 está reservada');
+create temp table t_44 on commit drop as select pg_temp.pul(44) as id;
+select * from public.excluir_pulseiras(array[(select id from t_44)]);
+select pg_temp.ok(not exists (select 1 from public.participacoes where pulseira_id = (select id from t_44) and aula_status = 'agendada')
+  and (select arquivada_em is not null from public.pulseiras where id = (select id from t_44)), 'arquivada: a reserva sai, o histórico fica');
 
 -- Sem login, nada.
 select pg_temp.como('00000000-0000-0000-0000-000000000000');
