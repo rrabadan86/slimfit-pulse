@@ -6,9 +6,10 @@ import { Avatar, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula, Voltar } f
 import { exigirEquipe } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
+import { esquecida } from '@/lib/inicio';
 import { lerSinal, type Sinal } from '@/lib/sinal';
 import { SeloZona } from '../../../configuracoes/tipos-aula/zonas';
-import { removerAluna, vincularAluna } from '../actions';
+import { encerrarAula, removerAluna, vincularAluna } from '../actions';
 
 type Aula = {
   id: string;
@@ -80,6 +81,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
   const vagas = a.grade_id === null ? Math.max(1, cadastradas.filter((p) => !p.dona_id).length) : (a.grades?.vagas ?? 9);
   const fim = new Date(a.inicio_previsto).getTime() + a.duracao_min * 60_000;
   const editavel = a.status === 'em_andamento' || (a.status === 'agendada' && fim > Date.now());
+  const aberta = esquecida(a);
   const cheia = lista.length >= vagas;
 
   return (
@@ -100,6 +102,17 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
         {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}
         {a.status === 'agendada' && !editavel && <Selo>não aconteceu</Selo>}
       </div>
+
+      {aberta && (
+        <Cartao className="mb-6 !border-yellow-500/60">
+          <h2 className="mb-1 font-bold">Esta aula ficou aberta</h2>
+          <p className="mb-4 text-sm text-suave">
+            Se a TV ainda estiver com ela, finalize por lá: é a TV que envia os pontos. Sem a TV, encerre aqui para liberar a sala. Se a TV enviar os
+            resultados depois, eles entram do mesmo jeito.
+          </p>
+          <FormAcao acao={encerrarAula.bind(null, a.id)} rotulo="Encerrar aula" rotuloEnviando="Encerrando…" discreto confirmar="Encerrar esta aula?" />
+        </Cartao>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <section>
@@ -124,6 +137,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
                         <FormAcao
                           acao={vincularAluna.bind(null, a.id)}
                           rotulo="Trocar"
+                          limpar
                           rotuloEnviando="…"
                           discreto
                           className="flex flex-wrap items-center gap-2"
@@ -172,7 +186,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
               {cheia ? 'Turma cheia.' : 'A professora também pode adicionar pela TV, na hora da aula.'}
             </p>
             {!cheia && (
-              <FormAcao acao={vincularAluna.bind(null, a.id)} rotulo="Adicionar" rotuloEnviando="Adicionando…" className="flex flex-col gap-4">
+              <FormAcao acao={vincularAluna.bind(null, a.id)} rotulo="Adicionar" rotuloEnviando="Adicionando…" limpar className="flex flex-col gap-4">
                 <EscolherAluna name="usuario_id" rotulo="Aluna" alunas={foraDaAula} obrigatoria />
                 <label className="flex flex-col gap-1 text-sm font-semibold">
                   Pulseira

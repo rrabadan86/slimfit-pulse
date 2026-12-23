@@ -1,6 +1,7 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { origemDoSite } from '@/lib/gestao';
+import { caminhoInterno } from '@/lib/permissoes';
 import { supabaseServidor } from '@/lib/supabase/server';
 
 export async function entrar(_: { erro?: string } | undefined, form: FormData) {
@@ -12,7 +13,7 @@ export async function entrar(_: { erro?: string } | undefined, form: FormData) {
   const sb = await supabaseServidor();
   const { error } = await sb.auth.signInWithPassword({ email, password: senha });
   if (error) return { erro: 'E-mail ou senha inválidos.' };
-  redirect(volta.startsWith('/') && !volta.startsWith('//') ? volta : '/');
+  redirect(caminhoInterno(volta));
 }
 
 /** Leva à tela do Google; a volta é em /auth/google. */

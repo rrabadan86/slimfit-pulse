@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aulaDaVez, lerMetrica, lerPeriodo, situacaoAula, valorRanking, type AulaInicio } from './inicio';
+import { aulaDaVez, esquecida, lerMetrica, lerPeriodo, situacaoAula, valorRanking, type AulaInicio } from './inicio';
 
 const agora = new Date('2026-12-21T21:55:00Z'); // 18:55 em Brasília
 const aula = (p: Partial<AulaInicio> & { inicio_previsto: string }): AulaInicio => ({
@@ -32,6 +32,12 @@ describe('aula da vez', () => {
   it('senão a próxima que ainda não passou, pulando as que não aconteceram', () => {
     const aulas = [aula({ inicio_previsto: '2026-12-21T23:30:00Z' }), aula({ inicio_previsto: '2026-12-21T17:00:00Z' }), aula({ inicio_previsto: '2026-12-21T22:45:00Z' })];
     expect(aulaDaVez(aulas, agora)?.inicio_previsto).toBe('2026-12-21T22:45:00Z');
+  });
+  it('aula esquecida aberta não esconde a próxima', () => {
+    const velha = aula({ inicio_previsto: '2026-12-21T10:00:00Z', status: 'em_andamento', iniciada_em: '2026-12-21T10:00:00Z' });
+    const proxima = aula({ inicio_previsto: '2026-12-21T22:45:00Z' });
+    expect(esquecida(velha, agora)).toBe(true);
+    expect(aulaDaVez([velha, proxima], agora)).toBe(proxima);
   });
   it('nada quando o dia acabou', () => {
     expect(aulaDaVez([aula({ inicio_previsto: '2026-12-21T17:00:00Z', status: 'finalizada' })], agora)).toBeUndefined();

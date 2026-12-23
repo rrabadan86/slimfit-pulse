@@ -1,5 +1,5 @@
 'use client';
-import { startTransition, useActionState } from 'react';
+import { startTransition, useActionState, useEffect, useRef } from 'react';
 import { formatarCelular } from '@/lib/celular';
 import type { EstadoForm } from '@/lib/gestao';
 
@@ -18,7 +18,7 @@ export function FormAcao({
   perigo = false,
   discreto = false,
   largo = false,
-  manter = false,
+  limpar = false,
   confirmar,
 }: {
   acao: Acao;
@@ -31,25 +31,27 @@ export function FormAcao({
   discreto?: boolean;
   /** Botão na largura toda (app da aluna). */
   largo?: boolean;
-  /** Não limpa os campos depois de um erro (o React limpa o formulário ao fim da ação). */
-  manter?: boolean;
+  /** Limpa os campos quando dá certo, para o próximo (ex.: adicionar outra aluna). */
+  limpar?: boolean;
   confirmar?: string;
 }) {
   const [estado, executar, enviando] = useActionState(acao, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (limpar && estado?.ok) ref.current?.reset();
+  }, [limpar, estado]);
   return (
     <form
+      ref={ref}
       action={executar}
       className={className}
       onSubmit={(e) => {
-        if (confirmar && !window.confirm(confirmar)) {
-          e.preventDefault();
-          return;
-        }
-        if (manter) {
-          e.preventDefault();
-          const dados = new FormData(e.currentTarget);
-          startTransition(() => executar(dados));
-        }
+        // Enviado pela `action`, o React limparia o formulário no fim: o erro apagava o que foi digitado, e as listas
+        // voltavam ao valor antigo depois de salvar.
+        e.preventDefault();
+        if (confirmar && !window.confirm(confirmar)) return;
+        const dados = new FormData(e.currentTarget);
+        startTransition(() => executar(dados));
       }}
     >
       {children}

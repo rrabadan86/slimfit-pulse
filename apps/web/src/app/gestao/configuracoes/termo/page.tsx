@@ -78,7 +78,6 @@ export default async function PaginaTermo() {
             acao={publicarTermo}
             rotulo={`Publicar versão ${(vigente?.versao ?? 0) + 1}`}
             rotuloEnviando="Publicando…"
-            manter
             confirmar="Publicar esta versão? As alunas verão este texto no próximo acesso."
           >
             <Campo rotulo="Resumo (o que ela lê primeiro)">

@@ -37,7 +37,7 @@ export default async function Confirmar({ searchParams }: { searchParams: Promis
         </p>
       </div>
       {situacao === 'valido' && (
-        <FormAcao acao={confirmarAcesso.bind(null, codigo)} rotulo="Continuar" rotuloEnviando="Conferindo…" className="flex flex-col gap-4" largo manter>
+        <FormAcao acao={confirmarAcesso.bind(null, codigo)} rotulo="Continuar" rotuloEnviando="Conferindo…" className="flex flex-col gap-4" largo>
           <Campo rotulo="Data de nascimento">
             <input name="nascimento" type="date" autoComplete="bday" required className={classeCampo} />
           </Campo>

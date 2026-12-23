@@ -29,19 +29,27 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
     redirect(`/gestao/alunas/${data.id}/editar?criada=1`);
   }
 
-  const { data: antes } = await sb.from('usuarios').select('email, auth_user_id').eq('id', id).single();
+  const { data: antes } = await sb.from('usuarios').select('email, auth_user_id, perfil').eq('id', id).maybeSingle();
+  if (!antes) return { erro: 'Cadastro não encontrado.' };
+  if (eu.perfil !== 'admin' && antes.perfil !== 'aluna') return { erro: 'Só o admin altera o cadastro da equipe.' };
   if (id === eu.id && dados.perfil !== eu.perfil) return { erro: 'Você não pode mudar o seu próprio perfil.' };
-  const { error } = await sb.from('usuarios').update(dados).eq('id', id);
+  const { data: gravou, error } = await sb.from('usuarios').update(dados).eq('id', id).select('id');
   esquecerUsuarios();
   if (error) return { erro: mensagemErroBanco(error) };
+  // A RLS recusa sem dar erro, só não grava. Sem esta conferência, a chave de serviço abaixo mudaria o login assim mesmo (D74).
+  if (!gravou?.length) return { erro: 'Você não tem permissão para esta alteração.' };
 
   // Mudou o e-mail de quem já tem acesso: atualiza o login também.
-  if (antes?.auth_user_id && dados.email && dados.email !== antes.email && temChaveServico()) {
+  if (antes.auth_user_id && dados.email && dados.email !== antes.email && temChaveServico()) {
     const { error: e2 } = await supabaseAdmin().auth.admin.updateUserById(antes.auth_user_id, {
       email: dados.email,
       email_confirm: true,
     });
-    if (e2) return { erro: `Cadastro salvo, mas o e-mail de login não mudou: ${e2.message}` };
+    if (e2) {
+      // O cadastro volta ao e-mail antigo: assim ele continua igual ao do login, e dá para tentar de novo.
+      await sb.from('usuarios').update({ email: antes.email }).eq('id', id);
+      return { erro: `O e-mail não mudou, o resto foi salvo: ${e2.message}` };
+    }
   }
   revalidatePath('/gestao/alunas');
   revalidatePath(`/gestao/alunas/${id}`, 'layout');
@@ -59,7 +67,9 @@ export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Pro
   if (!ext) return { erro: 'Use JPG, PNG ou WebP.' };
 
   const sb = await supabaseServidor();
-  const { data: p } = await sb.from('usuarios').select('foto_url').eq('id', id).single();
+  const { data: p } = await sb.from('usuarios').select('foto_url, perfil').eq('id', id).maybeSingle();
+  if (!p) return { erro: 'Cadastro não encontrado.' };
+  if (eu.perfil !== 'admin' && p.perfil !== 'aluna') return { erro: 'Só o admin altera o cadastro da equipe.' };
   // Nome novo a cada envio, para o navegador não mostrar a foto antiga em cache.
   const caminho = `${eu.academia_id}/${id}-${Date.now()}.${ext}`;
   const { error } = await sb.storage.from('fotos').upload(caminho, arquivo, { contentType: arquivo.type });
@@ -67,7 +77,7 @@ export async function enviarFoto(id: string, _: EstadoForm, form: FormData): Pro
   const { error: e2 } = await sb.from('usuarios').update({ foto_url: caminho }).eq('id', id);
   esquecerUsuarios();
   if (e2) return { erro: mensagemErroBanco(e2) };
-  if (p?.foto_url) await sb.storage.from('fotos').remove([p.foto_url]);
+  if (p.foto_url) await sb.storage.from('fotos').remove([p.foto_url]);
   revalidatePath(`/gestao/alunas/${id}`, 'layout');
   return { ok: 'Foto atualizada.' };
 }

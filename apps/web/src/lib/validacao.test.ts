@@ -38,6 +38,8 @@ describe('esquemaPessoa', () => {
     expect(esquemaPessoa.safeParse({ ...base, peso_kg: '10' }).success).toBe(false);
     expect(esquemaPessoa.safeParse({ ...base, fc_max_manual: '250' }).success).toBe(false);
     expect(esquemaPessoa.safeParse({ ...base, nascimento: '2999-01-01' }).success).toBe(false);
+    // Ano atual no lugar do ano de nascimento.
+    expect(esquemaPessoa.safeParse({ ...base, nascimento: `${new Date().getUTCFullYear()}-01-02` }).success).toBe(false);
     expect(esquemaPessoa.safeParse({ ...base, email: 'sem-arroba' }).success).toBe(false);
   });
   it('celular é guardado só com números', () => {

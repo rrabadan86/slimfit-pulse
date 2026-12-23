@@ -36,7 +36,9 @@ export default async function EditarCadastro({
   const termo = p?.treina ? (((await sb.rpc('gestao_termos', { p_usuario: id })).data as TermoAluna[] | null)?.[0] ?? null) : null;
   const fotos = await urlsDasFotos([p?.foto_url ?? null]);
   const podeEditar = nova || eu.perfil === 'admin' || p?.perfil === 'aluna';
-  const fcIdade = p?.nascimento ? fcMaxPorIdade(idadeEm(p.nascimento, new Date())) : null;
+  const idade = p?.nascimento ? idadeEm(p.nascimento, new Date()) : null;
+  // Ano digitado errado: a ficha precisa abrir para corrigir.
+  const fcIdade = idade && idade > 0 && idade < 120 ? fcMaxPorIdade(idade) : null;
 
   return (
     <>
@@ -133,7 +135,7 @@ export default async function EditarCadastro({
                 <Avatar nome={p!.nome} url={fotos.get(p!.foto_url ?? '')} tamanho={120} />
               </div>
               {podeEditar && (
-                <FormAcao acao={enviarFoto.bind(null, id)} rotulo="Enviar foto" rotuloEnviando="Enviando…" className="flex flex-col gap-3">
+                <FormAcao acao={enviarFoto.bind(null, id)} rotulo="Enviar foto" rotuloEnviando="Enviando…" limpar className="flex flex-col gap-3">
                   <input name="foto" type="file" accept="image/jpeg,image/png,image/webp" capture="user" className={classeArquivo} />
                 </FormAcao>
               )}
@@ -160,7 +162,7 @@ export default async function EditarCadastro({
             </Cartao>
             {termo && (
               <div id="termo" className="scroll-mt-20">
-              <CartaoTermo id={id} nome={p!.nome} t={termo} menor={!!p!.nascimento && idadeEm(p!.nascimento, new Date()) < 18} admin={eu.perfil === 'admin'} />
+              <CartaoTermo id={id} nome={p!.nome} t={termo} menor={idade !== null && idade < 18} admin={eu.perfil === 'admin'} />
               </div>
             )}
           </div>

@@ -25,7 +25,7 @@ export default async function Tv({ params }: { params: Promise<{ id: string }> }
       <Voltar href="/gestao/configuracoes/app-tv">App da TV</Voltar>
       <Titulo>{nova ? 'Cadastrar TV' : tv!.nome}</Titulo>
       <Cartao className="max-w-2xl">
-        <FormAcao acao={salvarTv.bind(null, nova ? null : id)} rotulo={nova ? 'Cadastrar' : 'Salvar'} manter>
+        <FormAcao acao={salvarTv.bind(null, nova ? null : id)} rotulo={nova ? 'Cadastrar' : 'Salvar'}>
           <Campo rotulo="Nome">
             <input name="nome" required maxLength={60} defaultValue={tv?.nome ?? ''} placeholder="Ex.: TV da recepção" className={classeCampo} />
           </Campo>

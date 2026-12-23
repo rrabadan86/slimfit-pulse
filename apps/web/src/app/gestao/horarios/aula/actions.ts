@@ -35,3 +35,19 @@ export async function removerAluna(aulaId: string, usuarioId: string, _: EstadoF
   atualizar(aulaId);
   return { ok: 'Removida.' };
 }
+
+/** Fecha a aula que ficou aberta e ninguém finalizou na TV. O fim é o previsto; se a TV mandar os totais depois, eles entram. */
+export async function encerrarAula(aulaId: string, _: EstadoForm): Promise<EstadoForm> {
+  await exigirEquipe();
+  const sb = await supabaseServidor();
+  const { data: a } = await sb.from('aulas').select('inicio_previsto, duracao_min').eq('id', aulaId).maybeSingle();
+  if (!a) return { erro: 'Aula não encontrada.' };
+  const fim = new Date(a.inicio_previsto).getTime() + a.duracao_min * 60_000;
+  // O banco aceita horários de até 7 dias atrás.
+  const recente = fim > Date.now() - 6 * 24 * 3600_000;
+  const { error } = await sb.rpc('tv_finalizar_aula', { p_aula: aulaId, p_finalizada_em: recente ? new Date(fim).toISOString() : null });
+  if (error) return { erro: mensagemErroBanco(error) };
+  atualizar(aulaId);
+  revalidatePath('/gestao');
+  return { ok: 'Encerrada.' };
+}

@@ -18,10 +18,12 @@ const numero = (min: number, max: number, rotulo: string) =>
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida');
 
+/** Mínimo de 5 anos: pega o ano digitado errado. O banco usa a mesma regra (`app.nascimento_valido`). */
 const nascimento = data.refine((d) => {
-  const ano = Number(d.slice(0, 4));
-  return ano > 1920 && new Date(d) < new Date();
-}, 'Data de nascimento fora do intervalo');
+  const limite = new Date();
+  limite.setUTCFullYear(limite.getUTCFullYear() - 5);
+  return Number(d.slice(0, 4)) > 1920 && new Date(d) <= limite;
+}, 'Confira o ano da data de nascimento');
 
 export const PERFIS = ['aluna', 'coach', 'admin'] as const;
 

@@ -29,7 +29,7 @@ export default async function EditarPerfil() {
       </div>
       <MinhaFoto nome={u.nome} url={fotos.get(u.foto_url ?? '')} />
       <section className="rounded-3xl bg-superficie p-5">
-        <FormAcao acao={salvarMeuPerfil} largo manter>
+        <FormAcao acao={salvarMeuPerfil} largo>
           <CamposPessoa valores={d} nascimento={d.nascimento ? undefined : 'opcional'} sexo={!d.sexo} />
         </FormAcao>
         <Link href="/aluna/perfil" className="mt-2 flex min-h-11 items-center justify-center text-sm font-semibold text-suave">

@@ -4,13 +4,15 @@ export function fcMaxPorIdade(idade: number): number {
   return Math.round(208 - 0.7 * idade);
 }
 
-/** Idade em anos completos na data de referência. Datas ISO `AAAA-MM-DD`. */
+const DIA_NA_ACADEMIA = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Idade em anos completos na data de referência, no fuso da academia (o servidor roda em UTC). Datas ISO `AAAA-MM-DD`. */
 export function idadeEm(nascimento: string, referencia: Date): number {
   const [a, m, d] = nascimento.split('-').map(Number);
   if (!a || !m || !d) throw new RangeError('nascimento deve ser AAAA-MM-DD');
-  let idade = referencia.getFullYear() - a;
-  const mesRef = referencia.getMonth() + 1;
-  if (mesRef < m || (mesRef === m && referencia.getDate() < d)) idade--;
+  const [anoRef, mesRef, diaRef] = DIA_NA_ACADEMIA.format(referencia).split('-').map(Number) as [number, number, number];
+  let idade = anoRef - a;
+  if (mesRef < m || (mesRef === m && diaRef < d)) idade--;
   return idade;
 }
 

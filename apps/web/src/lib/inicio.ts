@@ -38,9 +38,14 @@ export function situacaoAula(a: AulaInicio, agora = new Date()): { texto: string
   return { texto: `abre às ${hora(abre)}`, tom: 'proxima' };
 }
 
+/** Ficou aberta: passou mais de 1 h do fim previsto e ninguém finalizou. */
+export function esquecida(a: AulaInicio, agora = new Date()): boolean {
+  return a.status === 'em_andamento' && fimPrevisto(a) + 60 * 60_000 < agora.getTime();
+}
+
 /** A que está acontecendo; se nenhuma, a próxima agendada que ainda não passou do horário. */
 export function aulaDaVez<T extends AulaInicio>(aulas: T[], agora = new Date()): T | undefined {
-  const emAndamento = aulas.find((a) => a.status === 'em_andamento');
+  const emAndamento = aulas.find((a) => a.status === 'em_andamento' && !esquecida(a, agora));
   if (emAndamento) return emAndamento;
   return [...aulas]
     .filter((a) => a.status === 'agendada' && fimPrevisto(a) > agora.getTime())

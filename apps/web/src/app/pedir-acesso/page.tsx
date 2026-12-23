@@ -29,7 +29,7 @@ export default async function PedirAcesso() {
             <h1 className="text-3xl font-bold">Pedir acesso</h1>
             <p className="mt-2 text-suave">Preencha seus dados. A equipe da SlimFit confere e libera o seu acesso.</p>
           </div>
-          <FormAcao acao={pedirAcesso} rotulo="Enviar pedido" rotuloEnviando="Enviando…" largo manter>
+          <FormAcao acao={pedirAcesso} rotulo="Enviar pedido" rotuloEnviando="Enviando…" largo>
             <CamposPessoa valores={{ nome }} nascimento="obrigatorio" sexo />
             <p className="text-sm text-suave">
               Altura e peso são opcionais. Veja como cuidamos dos seus dados na{' '}

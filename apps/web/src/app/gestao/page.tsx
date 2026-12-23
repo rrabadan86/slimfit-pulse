@@ -3,7 +3,7 @@ import { Abas, LinhaRanking, Pilulas } from '@/components/filtros';
 import { Avatar, Cartao, Selo, maiuscula } from '@/components/ui';
 import { exigirEquipe, hojeNoFuso } from '@/lib/gestao';
 import {
-  aulaDaVez,
+  aulaDaVez, esquecida,
   fimPrevisto,
   hora,
   lerMetrica,
@@ -74,12 +74,14 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
     sb.from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'aluna').eq('ativo', true),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao').is('arquivada_em', null),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'ativa').is('arquivada_em', null).is('dona_id', null),
-    sb.from('aulas').select(SELECT_AULA).eq('data', hoje).order('inicio_previsto'),
+    // A esquecida aberta de outro dia vem junto: ela segura a sala na TV.
+    sb.from('aulas').select(`${SELECT_AULA}, data`).or(`data.eq.${hoje},status.eq.em_andamento`).order('inicio_previsto'),
     sb.from('aulas').select(SELECT_AULA).eq('status', 'agendada').gt('data', hoje).order('inicio_previsto').limit(1).maybeSingle(),
     sb
       .from('participacoes')
-      .select('vinculada_em, usuarios(nome), aulas(status, finalizada_em, inicio_previsto), pulseiras(id, numero, ultimo_sinal, dona_id)')
-      .gte('vinculada_em', desde30h)
+      .select('vinculada_em, usuarios(nome), aulas!inner(status, finalizada_em, inicio_previsto), pulseiras(id, numero, ultimo_sinal, dona_id)')
+      .neq('aula_status', 'agendada')
+      .gte('aulas.inicio_previsto', desde30h)
       .order('vinculada_em', { ascending: false }),
     sb
       .from('participacoes')
@@ -93,14 +95,17 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
     sb.from('usuarios').select('id, nome, inativa_desde').lte('inativa_desde', limiteAviso(agora)).order('inativa_desde').limit(20),
   ]);
 
-  const listaHoje = (aulasHoje.data ?? []) as unknown as Aula[];
-  const daVez = aulaDaVez(listaHoje, agora) ?? ((proxima.data ?? undefined) as unknown as Aula | undefined);
+  const carregadas = (aulasHoje.data ?? []) as unknown as (Aula & { data: string })[];
+  const listaHoje = carregadas.filter((a) => a.data === hoje);
+  const abertas = carregadas.filter((a) => esquecida(a, agora));
+  const daVez = aulaDaVez(carregadas, agora) ?? ((proxima.data ?? undefined) as unknown as Aula | undefined);
   const vagasDe = (a: Aula) => (a.grade_id === null ? Math.max(1, pulseirasAtivas.count ?? 0) : (a.grades?.vagas ?? 9));
   const feitas = listaHoje.filter((a) => a.status === 'finalizada').length;
 
   // Pulseiras para conferir a devolução (D40): o último uso de cada uma nas últimas 30 h.
   const ultimoUso = new Map<string, UsoRecente>();
-  for (const p of (usos.data ?? []) as unknown as UsoRecente[]) if (p.pulseiras && !p.pulseiras.dona_id && !ultimoUso.has(p.pulseiras.id)) ultimoUso.set(p.pulseiras.id, p);
+  const usosPorAula = ((usos.data ?? []) as unknown as UsoRecente[]).sort((a, b) => (b.aulas?.inicio_previsto ?? '').localeCompare(a.aulas?.inicio_previsto ?? ''));
+  for (const p of usosPorAula) if (p.pulseiras && !p.pulseiras.dona_id && !ultimoUso.has(p.pulseiras.id)) ultimoUso.set(p.pulseiras.id, p);
   const conferir = [...ultimoUso.values()]
     .map((p) => {
       const s = situacaoPulseira(
@@ -201,6 +206,13 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
           );
         })}
       </div>
+
+      {abertas.map((a) => (
+        <Link key={a.id} href={`/gestao/horarios/aula/${a.id}`} className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-yellow-400 px-4 py-2 text-sm font-semibold text-stone-900">
+          <span>A aula das {hora(a.inicio_previsto)}{a.data !== hoje && ` de ${a.data.slice(8, 10)}/${a.data.slice(5, 7)}`} ficou aberta: ninguém finalizou.</span>
+          <span className="shrink-0 font-bold">Ver →</span>
+        </Link>
+      ))}
 
       {conferir.map((c) => (
         <div key={c.id} role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-yellow-400 px-3 py-2 text-sm font-semibold text-stone-900 sm:px-4 sm:py-3">

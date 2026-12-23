@@ -26,3 +26,14 @@ export function decidirAcesso(caminho: string, perfil: Perfil | null, treina = t
   if (regra.perfis.includes(perfil) && (treina || regra.prefixo !== '/aluna')) return { tipo: 'permitido' };
   return { tipo: 'negado', destino: AREA_INICIAL[perfil] };
 }
+
+/** Para onde ir depois do login: só páginas daqui. O navegador lê "/\site" e "/<tab>/site" como outro endereço. */
+export function caminhoInterno(volta: string): string {
+  const base = 'http://aqui.invalid';
+  try {
+    const u = new URL(volta, base);
+    return volta.startsWith('/') && u.origin === base && !u.pathname.startsWith('//') ? u.pathname + u.search + u.hash : '/';
+  } catch {
+    return '/';
+  }
+}

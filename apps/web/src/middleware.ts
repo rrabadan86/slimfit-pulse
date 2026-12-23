@@ -60,5 +60,5 @@ export async function middleware(req: NextRequest) {
 export const config = {
   // No mesmo processo das páginas: divide com elas a memória e as conexões abertas (D49).
   runtime: 'nodejs',
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.svg|manifest.webmanifest|sw.js|offline.html).*)'],
 };

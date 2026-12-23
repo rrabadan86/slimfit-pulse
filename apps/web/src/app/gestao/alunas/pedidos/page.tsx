@@ -64,7 +64,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                       ].filter(Boolean).join(' · ')}
                     </p>
                   </div>
-                  <FormAcao key={parecida?.id ?? ''} acao={aprovarPedido.bind(null, p.id)} rotulo="Liberar acesso" rotuloEnviando="Liberando…" className="flex flex-col gap-4" manter>
+                  <FormAcao key={parecida?.id ?? ''} acao={aprovarPedido.bind(null, p.id)} rotulo="Liberar acesso" rotuloEnviando="Liberando…" className="flex flex-col gap-4">
                     <EscolherAluna
                       name="usuario" rotulo="Ela já tem cadastro?" alunas={alunas} inicial={parecida?.id} vazio="Não: criar aluna nova"
                       dica={parecida ? `Parece ser ${parecida.nome}. Confira antes de liberar.` : 'Se já tiver, digite o nome e escolha, para não criar outro cadastro.'}

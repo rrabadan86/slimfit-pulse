@@ -5,38 +5,11 @@ import { exigirAdmin, hojeNoFuso, mensagemErroBanco, type EstadoForm } from '@/l
 import { supabaseServidor } from '@/lib/supabase/server';
 import { esquemaGrade, primeiroErro } from '@/lib/validacao';
 
-type Sb = Awaited<ReturnType<typeof supabaseServidor>>;
-
 /** Soma dias a uma data AAAA-MM-DD. */
 function maisDias(data: string, dias: number): string {
   const d = new Date(`${data}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + dias);
   return d.toISOString().slice(0, 10);
-}
-
-/**
- * Apaga as aulas futuras ainda agendadas e sem nenhuma aluna vinculada de uma
- * grade, para serem geradas de novo com o horário/tipo atualizado.
- */
-async function limparAulasFuturas(sb: Sb, gradeId: string): Promise<number> {
-  const { data: aulas } = await sb
-    .from('aulas')
-    .select('id')
-    .eq('grade_id', gradeId)
-    .eq('status', 'agendada')
-    .gt('inicio_previsto', new Date().toISOString());
-  const ids = (aulas ?? []).map((a) => a.id);
-  if (ids.length === 0) return 0;
-  const { data: ocupadas } = await sb.from('participacoes').select('aula_id').in('aula_id', ids);
-  const comAluna = new Set((ocupadas ?? []).map((p) => p.aula_id));
-  const apagar = ids.filter((i) => !comAluna.has(i));
-  if (apagar.length) await sb.from('aulas').delete().in('id', apagar);
-  return apagar.length;
-}
-
-async function horizonteAtual(sb: Sb): Promise<string | null> {
-  const { data } = await sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle();
-  return data?.data ?? null;
 }
 
 export async function salvarGrade(id: string | null, _: EstadoForm, form: FormData): Promise<EstadoForm> {
@@ -45,18 +18,14 @@ export async function salvarGrade(id: string | null, _: EstadoForm, form: FormDa
   if (!r.success) return { erro: primeiroErro(r.error) };
   const sb = await supabaseServidor();
 
-  if (!id) {
-    const { error } = await sb.from('grades').insert({ ...r.data, academia_id: eu.academia_id });
-    if (error) return { erro: mensagemErroBanco(error) };
-  } else {
-    const { error } = await sb.from('grades').update(r.data).eq('id', id);
-    if (error) return { erro: mensagemErroBanco(error) };
-    await limparAulasFuturas(sb, id);
-  }
-  // Mantém o calendário até onde já estava gerado.
-  const ate = await horizonteAtual(sb);
-  const hoje = hojeNoFuso();
-  if (ate && ate >= hoje) await sb.rpc('gerar_aulas', { p_academia: eu.academia_id, p_de: hoje, p_ate: ate });
+  const { data: g, error } = id
+    ? await sb.from('grades').update(r.data).eq('id', id).select('id').single()
+    : await sb.from('grades').insert({ ...r.data, academia_id: eu.academia_id }).select('id').single();
+  if (error) return { erro: mensagemErroBanco(error) };
+  // Atualiza as aulas já criadas e completa o calendário até onde ele já ia (D24).
+  const { error: e2 } = await sb.rpc('gestao_aplicar_horario', { p_grade: g.id });
+  if (e2) return { erro: `O horário foi salvo, mas as aulas já criadas não mudaram: ${mensagemErroBanco(e2)}. Salve de novo.` };
+  revalidatePath('/gestao');
   revalidatePath('/gestao/horarios');
   if (!id) redirect('/gestao/horarios');
   return { ok: r.data.ativa ? 'Salvo. Aulas futuras sem alunas foram atualizadas.' : 'Horário desativado e aulas futuras sem alunas removidas.' };

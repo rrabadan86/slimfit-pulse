@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decidirAcesso } from './permissoes';
+import { caminhoInterno, decidirAcesso } from './permissoes';
 
 describe('decidirAcesso', () => {
   it('rotas públicas', () => {
@@ -24,5 +24,16 @@ describe('decidirAcesso', () => {
     expect(decidirAcesso('/aluna/historico', 'coach', true)).toEqual({ tipo: 'permitido' });
     expect(decidirAcesso('/aluna', 'coach', false)).toEqual({ tipo: 'negado', destino: '/gestao' });
     expect(decidirAcesso('/gestao', 'coach', false)).toEqual({ tipo: 'permitido' });
+  });
+});
+
+describe('caminhoInterno', () => {
+  it('aceita páginas daqui', () => {
+    expect(caminhoInterno('/aluna/perfil?x=1#y')).toBe('/aluna/perfil?x=1#y');
+    expect(caminhoInterno('/')).toBe('/');
+  });
+  it('recusa outro site, em qualquer disfarce', () => {
+    for (const v of ['//evil.example', '/\\evil.example/icon.svg', '/\t/evil.example', '\\\\evil.example', 'https://evil.example', 'javascript:alert(1)', '/..//evil.example', ''])
+      expect(caminhoInterno(v), v).toBe('/');
   });
 });
