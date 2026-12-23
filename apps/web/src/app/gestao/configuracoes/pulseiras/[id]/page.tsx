@@ -17,19 +17,27 @@ export default async function Pulseira({ params }: { params: Promise<{ id: strin
     ? { data: null }
     : await sb
         .from('pulseiras_resumo')
-        .select('id, numero, modelo, ble_id, ant_id, status, arquivada_em, tem_historico, ultimo_sinal')
+        .select('id, numero, modelo, ble_id, ant_id, status, arquivada_em, tem_historico, ultimo_sinal, dona_id, dona_nome')
         .eq('id', id)
         .maybeSingle();
   if (!nova && !p) notFound();
   const usos = nova ? [] : (((await sb.rpc('pulseira_historico', { p_pulseira: id, p_limite: 20 })).data ?? []) as UsoPulseira[]);
   const fotos = await urlsDasFotos(usos.map((u) => u.foto_url));
   const ultimo = usos[0];
-  const situacao = situacaoPulseira(ultimo, p?.ultimo_sinal ?? null);
+  // Sensor próprio vai embora com a dona: não há devolução para conferir (D66).
+  const s = situacaoPulseira(ultimo, p?.ultimo_sinal ?? null);
+  const situacao = p?.dona_id && s?.tipo === 'conferir' ? null : s;
 
   return (
     <>
       <Voltar href="/gestao/configuracoes/pulseiras">Pulseiras</Voltar>
-      <Titulo>{nova ? 'Nova pulseira' : `Pulseira ${p!.numero}`}</Titulo>
+      <Titulo>{nova ? 'Nova pulseira' : p!.dona_id ? `Sensor próprio ${p!.numero}` : `Pulseira ${p!.numero}`}</Titulo>
+      {p?.dona_id && (
+        <p className="-mt-2 mb-4 max-w-2xl text-sm text-suave">
+          É de <Link href={`/gestao/alunas/${p.dona_id}`} className="font-semibold text-texto hover:text-rosa">{p.dona_nome}</Link>. Só ela usa este número, e as
+          outras alunas não veem.
+        </p>
+      )}
       {p?.arquivada_em && (
         <Cartao className="mb-4 max-w-2xl border-yellow-500/40">
           <p className="mb-3 text-sm">

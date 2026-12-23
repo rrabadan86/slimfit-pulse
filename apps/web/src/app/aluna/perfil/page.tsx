@@ -19,10 +19,11 @@ export default async function Perfil() {
   const u = await usuarioAtual();
   if (!u) redirect('/login?volta=/aluna/perfil');
   const sb = await supabaseServidor();
-  const [fotos, termo, { data: d }] = await Promise.all([
+  const [fotos, termo, { data: d }, { data: sensor }] = await Promise.all([
     urlsDasFotos([u.foto_url]),
     meuTermo(),
     sb.from('usuarios').select('nascimento, peso_kg, altura_cm, fc_max').eq('id', u.id).maybeSingle(),
+    sb.from('pulseiras').select('numero, modelo').eq('dona_id', u.id).is('arquivada_em', null).not('ble_id', 'is', null).maybeSingle(),
   ]);
   return (
     <>
@@ -44,6 +45,13 @@ export default async function Perfil() {
         </dl>
         <p className="mt-4 text-sm text-suave">Usamos esses dados para calcular sua zona e suas calorias.</p>
       </section>
+      <Link href="/aluna/perfil/sensor" className="flex items-center justify-between gap-3 rounded-3xl bg-superficie p-5">
+        <span className="min-w-0">
+          <span className="block font-bold">Meu sensor{sensor && ` · ${sensor.numero}`}</span>
+          <span className="block text-sm text-suave [overflow-wrap:anywhere]">{sensor ? sensor.modelo : 'Tem uma cinta ou braçadeira sua? Cadastre aqui.'}</span>
+        </span>
+        <span aria-hidden className="shrink-0 text-rosa">→</span>
+      </Link>
       {termo && (termo.versao || termo.ultima_acao) && <Privacidade t={termo} />}
       <Link href="/privacidade" className="mx-auto flex min-h-11 items-center text-sm text-suave underline">
         Política de privacidade

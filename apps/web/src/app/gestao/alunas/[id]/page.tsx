@@ -52,12 +52,13 @@ export default async function PerfilAluna({
       .eq('usuario_id', id)
       .eq('aulas.status', 'finalizada');
 
-  const [{ data: p }, resumos, daSemana, historico, termos] = await Promise.all([
+  const [{ data: p }, resumos, daSemana, historico, termos, { data: sensor }] = await Promise.all([
     sb.from('usuarios').select('nome, treina, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde').eq('id', id).maybeSingle(),
     sb.rpc('gestao_resumo_aluna', { p_usuario: id, p_periodo: periodo }),
     feitas().gte('aulas.data', semana).lt('aulas.data', somarDias(semana, 7)),
     feitas().order('aulas(inicio_previsto)', { ascending: false }).limit(ver),
     sb.rpc('gestao_termos', { p_usuario: id }),
+    sb.from('pulseiras').select('numero, modelo').eq('dona_id', id).is('arquivada_em', null).not('ble_id', 'is', null).maybeSingle(),
   ]);
   if (!p) notFound();
   // Da equipe, só quem faz aula tem histórico (D60).
@@ -101,6 +102,7 @@ export default async function PerfilAluna({
               {p.nome} {!p.ativo && <Selo>inativa</Selo>}
             </h1>
             <p className="mt-1 text-sm text-zinc-300">{medidas.length ? medidas.join(' · ') : 'Sem idade, peso e altura no cadastro'}</p>
+            {sensor && <p className="text-sm text-zinc-300">Sensor próprio: {sensor.numero} ({sensor.modelo})</p>}
             <p className="text-sm text-suave">No SlimFit Pulse desde {DATA.format(new Date(p.criado_em))}</p>
           </div>
           <div className="w-full sm:w-auto [&>a]:w-full [&>a]:justify-center">

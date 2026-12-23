@@ -44,6 +44,7 @@ export function mensagemErroBanco(e: { code?: string; message?: string } | null)
     if (e.message?.includes('numero')) return 'Já existe uma pulseira com este número.';
     if (e.message?.includes('ble_id')) return 'Este ID Bluetooth já está em outra pulseira.';
     if (e.message?.includes('ant_id')) return 'Este ID ANT+ já está em outra pulseira.';
+    if (e.message?.includes('uma_por_dona')) return 'Esta aluna já tem outro sensor próprio em uso.';
     if (e.message?.includes('nome')) return 'Já existe um cadastro com este nome.';
     return 'Registro duplicado.';
   }

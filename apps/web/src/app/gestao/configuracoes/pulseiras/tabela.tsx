@@ -19,6 +19,9 @@ export type Pulseira = {
   ultimo_batimento: string | null;
   tem_historico: boolean;
   arquivada_em: string | null;
+  /** Sensor próprio (D66): a dona. */
+  dona_id: string | null;
+  dona_nome: string | null;
 };
 
 const QUANDO = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
@@ -97,13 +100,13 @@ export function TabelaPulseiras({ lista }: { lista: Pulseira[] }) {
             </label>
             <Link href={`/gestao/configuracoes/pulseiras/${p.id}`} className="min-w-0 flex-1 py-4 pr-4">
               <span className="flex items-center justify-between gap-2">
-                <span className="text-xl font-bold">{p.numero}</span>
+                <span className="flex items-center gap-2 text-xl font-bold">{p.numero} {p.dona_id && <Selo>da aluna</Selo>}</span>
                 <span className="flex items-center gap-2 text-sm">
                   {p.bateria != null && <span className={p.bateria <= 15 ? 'font-bold text-red-400' : 'text-suave'}>bateria {p.bateria}%</span>}
                   {p.status === 'ativa' ? <Selo cor="ok">ativa</Selo> : <Selo cor="alerta">manutenção</Selo>}
                 </span>
               </span>
-              <span className="mt-1 block text-sm">{p.ultima_aluna ? `Última: ${p.ultima_aluna}` : 'Nunca usada'}</span>
+              <span className="mt-1 block text-sm">{p.dona_nome ? `Sensor de ${p.dona_nome}` : p.ultima_aluna ? `Última: ${p.ultima_aluna}` : 'Nunca usada'}</span>
               <span className="block text-xs text-suave">
                 {p.ultimo_sinal ? `Último sinal ${QUANDO.format(new Date(p.ultimo_sinal))}` : 'Sem sinal ainda'}
               </span>
@@ -153,7 +156,10 @@ export function TabelaPulseiras({ lista }: { lista: Pulseira[] }) {
                     {p.numero}
                   </Link>
                 </td>
-                <td className="p-4">{p.modelo}</td>
+                <td className="p-4">
+                  {p.modelo}
+                  {p.dona_nome && <span className="block text-xs text-suave">sensor de {p.dona_nome}</span>}
+                </td>
                 <td className="p-4 font-mono text-xs">
                   {p.ble_id && <div>BLE {p.ble_id}</div>}
                   {p.ant_id != null && <div>ANT+ {p.ant_id}</div>}

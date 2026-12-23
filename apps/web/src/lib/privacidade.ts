@@ -23,7 +23,7 @@ const ROTULOS: Record<keyof typeof DADOS_ACADEMIA, string> = {
   paisServidor: 'país do servidor',
 };
 
-export const ATUALIZADA_EM = '22/12/2026';
+export const ATUALIZADA_EM = '23/12/2026';
 
 export function textoPrivacidade(d: typeof DADOS_ACADEMIA = DADOS_ACADEMIA): string {
   const v = (c: keyof typeof DADOS_ACADEMIA) => d[c] ?? `[a preencher: ${ROTULOS[c]}]`;
@@ -35,7 +35,7 @@ ${v('razaoSocial')}, CNPJ ${v('cnpj')}, endereço ${v('endereco')}, é a control
 ## Que dados usamos
 - Cadastro: nome, e-mail, celular, foto, data de nascimento, sexo, peso e altura.
 - Dados de saúde: frequência cardíaca durante a aula e o que calculamos com ela (zona de esforço, calorias, pontos e minutos em cada zona).
-- Participação: aulas feitas, pulseira usada, posição na turma e nos rankings.
+- Participação: aulas feitas, pulseira usada (ou o seu sensor próprio, se você cadastrar um), posição na turma e nos rankings.
 - Acesso: registros técnicos de login, como data, hora e endereço IP.
 
 ## Para que usamos

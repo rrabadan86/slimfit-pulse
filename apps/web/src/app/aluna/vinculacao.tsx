@@ -68,6 +68,8 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
     if (escolhida && dados.pulseiras.find((p) => p.pulseira_id === escolhida)?.estado !== 'livre') setEscolhida(null);
   }, [dados.pulseiras, escolhida]);
 
+  const meuSensor = dados.pulseiras.find((p) => p.propria) ?? null;
+  const doStudio = dados.pulseiras.filter((p) => !p.propria);
   const minha = dados.pulseiras.find((p) => p.estado === 'minha') ?? null;
 
   async function vincular() {
@@ -85,7 +87,7 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
   }
 
   async function desvincular() {
-    if (!dados.aula || !window.confirm('Sair desta aula? A pulseira fica livre para outra aluna.')) return;
+    if (!dados.aula || !window.confirm(minha?.propria ? 'Sair desta aula?' : 'Sair desta aula? A pulseira fica livre para outra aluna.')) return;
     setEnviando(true);
     setErro(null);
     const { error } = await supabaseNavegador().rpc('desvincular_pulseira', { p_aula: dados.aula.id });
@@ -110,7 +112,7 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
       ) : dados.estado === 'fechada' ? (
         <Fechada aula={dados.aula} abreEm={dados.abreEm!} faltaMs={faltaMs} agora={agora} />
       ) : dados.estado === 'em_andamento' && minha ? (
-        <NaAula aula={dados.aula} numero={minha.numero} />
+        <NaAula aula={dados.aula} numero={minha.numero} propria={minha.propria} />
       ) : dados.estado === 'em_andamento' && !atrasada ? (
         <Bloqueado
           titulo={dados.proxima ? `Aula das ${hora(dados.proxima.inicio_previsto)}` : 'Aula em andamento'}
@@ -124,7 +126,7 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
         />
       ) : minha && !trocando ? (
         <Confirmada
-          aula={dados.aula} numero={minha.numero} agora={agora} enviando={enviando} erro={erro}
+          aula={dados.aula} numero={minha.numero} propria={minha.propria} agora={agora} enviando={enviando} erro={erro}
           aoTrocar={() => { setErro(null); setTrocando(true); }} aoSair={desvincular}
         />
       ) : (
@@ -141,17 +143,24 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
           </section>
 
           <section>
-            <h2 className="mb-3 text-lg font-bold">{minha ? `Trocar a pulseira ${minha.numero} por qual?` : 'Escolha sua pulseira'}</h2>
-            {dados.pulseiras.length === 0 ? (
+            <h2 className="mb-3 text-lg font-bold">{minha ? `Trocar ${minha.propria ? 'o seu sensor' : `a pulseira ${minha.numero}`} por qual?` : 'Escolha sua pulseira'}</h2>
+            {meuSensor && <BotaoMeuSensor p={meuSensor} selecionada={escolhida === meuSensor.pulseira_id} aoEscolher={() => setEscolhida(meuSensor.pulseira_id)} />}
+            {meuSensor && doStudio.length > 0 && <p className="mb-3 mt-4 text-sm font-semibold text-suave">Ou uma do studio</p>}
+            {doStudio.length === 0 ? (
               <p className="text-sm text-suave">Nenhuma pulseira cadastrada.</p>
             ) : (
               <div className="grid grid-cols-4 gap-3">
-                {dados.pulseiras.map((p) => (
+                {doStudio.map((p) => (
                   <BotaoPulseira key={p.pulseira_id} p={p} selecionada={escolhida === p.pulseira_id} aoEscolher={() => setEscolhida(p.pulseira_id)} />
                 ))}
               </div>
             )}
             <Legenda />
+            {!meuSensor && (
+              <Link href="/aluna/perfil/sensor" className="mt-1 flex min-h-11 w-fit items-center text-sm font-semibold text-suave underline">
+                Tem um sensor seu? Cadastre aqui
+              </Link>
+            )}
           </section>
 
           {/* Fica colado acima do menu enquanto a lista não cabe na tela (D44). */}
@@ -166,7 +175,9 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
               {enviando
                 ? 'Enviando…'
                 : escolhida
-                  ? `${minha ? 'Trocar para' : 'Vincular'} pulseira ${dados.pulseiras.find((p) => p.pulseira_id === escolhida)?.numero}`
+                  ? escolhida === meuSensor?.pulseira_id
+                    ? `${minha ? 'Trocar para' : 'Vincular'} meu sensor`
+                    : `${minha ? 'Trocar para' : 'Vincular'} pulseira ${dados.pulseiras.find((p) => p.pulseira_id === escolhida)?.numero}`
                   : minha ? 'Toque na nova pulseira' : 'Escolha uma pulseira'}
             </button>
           </div>
@@ -176,7 +187,7 @@ export function Vinculacao({ inicial, nome, foto, bloqueio = null, aviso = null 
               onClick={() => { setErro(null); setEscolhida(null); setTrocando(false); }}
               className="-mt-3 min-h-11 text-center text-sm font-semibold text-suave underline"
             >
-              Continuar com a {minha.numero}
+              Continuar com {minha.propria ? 'o meu sensor' : `a ${minha.numero}`}
             </button>
           ) : (
             <p className="-mt-3 text-center text-sm text-suave">Seu nome aparece na TV assim que vincular</p>
@@ -225,6 +236,20 @@ function BotaoPulseira({ p, selecionada, aoEscolher }: { p: PulseiraGrade; selec
   );
 }
 
+/** O sensor dela, acima das pulseiras do studio (D66). */
+function BotaoMeuSensor({ p, selecionada, aoEscolher }: { p: PulseiraGrade; selecionada: boolean; aoEscolher: () => void }) {
+  return (
+    <button
+      type="button" disabled={p.estado !== 'livre'} onClick={aoEscolher} aria-pressed={selecionada}
+      className={`flex h-16 w-full items-center justify-center rounded-2xl text-xl font-bold ${
+        selecionada ? 'border-2 border-[#F9A8D4] bg-rosa text-white' : p.estado === 'minha' ? 'border-2 border-rosa bg-rosa/20 text-rosa' : 'border border-[#71717A] bg-[#3F3F46] text-white'
+      }`}
+    >
+      Meu sensor · {p.numero}
+    </button>
+  );
+}
+
 function Legenda() {
   const item = (cor: string, texto: string) => (
     <span className="flex items-center gap-1.5">
@@ -263,8 +288,8 @@ function Fechada({ aula, abreEm, faltaMs, agora }: { aula: InfoAula; abreEm: str
 }
 
 /** Pulseira vinculada, antes de a aula começar: deixa claro que não falta nada (D48). */
-function Confirmada({ aula, numero, agora, enviando, erro, aoTrocar, aoSair }: {
-  aula: InfoAula; numero: number; agora: number; enviando: boolean; erro: string | null; aoTrocar: () => void; aoSair: () => void;
+function Confirmada({ aula, numero, propria, agora, enviando, erro, aoTrocar, aoSair }: {
+  aula: InfoAula; numero: number; propria?: boolean; agora: number; enviando: boolean; erro: string | null; aoTrocar: () => void; aoSair: () => void;
 }) {
   return (
     <>
@@ -275,19 +300,19 @@ function Confirmada({ aula, numero, agora, enviando, erro, aoTrocar, aoSair }: {
           </svg>
           Tudo certo!
         </p>
-        <p className="mt-4 text-sm font-semibold">Sua pulseira é a</p>
+        <p className="mt-4 text-sm font-semibold">{propria ? 'Seu sensor é o' : 'Sua pulseira é a'}</p>
         <p className="text-7xl font-extrabold leading-tight">{numero}</p>
         <p className="mt-3 text-lg font-bold">{aula.tipo} · {hora(aula.inicio_previsto)}</p>
         <p suppressHydrationWarning className="text-sm font-semibold">
           {textoComeco(aula.inicio_previsto, new Date(agora))}
           {aula.zona_alvo ? ` · zona-alvo Z${aula.zona_alvo}` : ''}
         </p>
-        <p className="mt-4 text-sm font-semibold">Coloque no braço. Seu nome já aparece na TV.</p>
+        <p className="mt-4 text-sm font-semibold">{propria ? 'Coloque o seu sensor e feche o app dele no celular.' : 'Coloque no braço.'} Seu nome já aparece na TV.</p>
       </section>
       {erro && <p role="alert" className="rounded-2xl bg-red-950 px-4 py-3 text-sm font-semibold text-red-300">{erro}</p>}
       <div className="grid grid-cols-2 gap-3">
         <button type="button" disabled={enviando} onClick={aoTrocar} className="min-h-12 rounded-2xl border border-borda px-3 text-sm font-bold">
-          Trocar pulseira
+          {propria ? 'Usar outra' : 'Trocar pulseira'}
         </button>
         <button type="button" disabled={enviando} onClick={aoSair} className="min-h-12 rounded-2xl border border-borda px-3 text-sm font-bold text-suave">
           {enviando ? 'Enviando…' : 'Não vou mais'}
@@ -312,12 +337,12 @@ function Bloqueado({ titulo, texto, aviso, extra }: { titulo: string; texto: str
   );
 }
 
-function NaAula({ aula, numero }: { aula: InfoAula; numero: number }) {
+function NaAula({ aula, numero, propria }: { aula: InfoAula; numero: number; propria?: boolean }) {
   return (
     <section className="flex flex-col items-center rounded-3xl bg-rosa px-6 py-8 text-center text-white">
       <p className="text-xs font-bold tracking-widest">VOCÊ ESTÁ NA AULA</p>
       <p className="mt-3 text-7xl font-extrabold leading-tight">{numero}</p>
-      <p className="text-sm font-semibold">sua pulseira</p>
+      <p className="text-sm font-semibold">{propria ? 'seu sensor' : 'sua pulseira'}</p>
       <p className="mt-5 text-lg font-bold">{aula.tipo} · {hora(aula.inicio_previsto)}</p>
       {aula.zona_alvo > 0 && <p className="text-sm font-semibold">zona-alvo Z{aula.zona_alvo}</p>}
       <p className="mt-5 text-sm font-semibold">Seu resumo aparece aqui quando a aula terminar.</p>

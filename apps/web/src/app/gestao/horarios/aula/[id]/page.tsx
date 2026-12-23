@@ -33,6 +33,8 @@ type Part = {
   pulseiras: { id: string; numero: number } | null;
 };
 
+type Livre = { id: string; numero: number; dona_id: string | null; dona: { nome: string } | null };
+
 const HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 
@@ -53,7 +55,13 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
       .select('id, usuario_id, pontos, calorias, min_alvo, posicao, usuarios(nome, foto_url), pulseiras(id, numero)')
       .eq('aula_id', id),
     sb.from('usuarios').select('id, nome').eq('treina', true).eq('ativo', true).order('nome'),
-    sb.from('pulseiras').select('id, numero').eq('status', 'ativa').is('arquivada_em', null).order('numero'),
+    sb
+      .from('pulseiras')
+      .select('id, numero, dona_id, dona:usuarios!pulseiras_dona_id_fkey(nome)')
+      .eq('status', 'ativa')
+      .is('arquivada_em', null)
+      .or('dona_id.is.null,ble_id.not.is.null')
+      .order('numero'),
   ]);
   const lista = ((parts ?? []) as unknown as Part[]).sort((x, y) =>
     a.status === 'finalizada' ? (x.posicao ?? 99) - (y.posicao ?? 99) : (x.pulseiras?.numero ?? 0) - (y.pulseiras?.numero ?? 0),
@@ -61,10 +69,13 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
   const fotos = await urlsDasFotos(lista.map((p) => p.usuarios?.foto_url ?? null));
   const naAula = new Set(lista.map((p) => p.usuario_id));
   const pulseirasUsadas = new Set(lista.map((p) => p.pulseiras?.id));
-  const livres = (pulseiras ?? []).filter((p) => !pulseirasUsadas.has(p.id));
+  const cadastradas = (pulseiras ?? []) as unknown as Livre[];
+  const doStudio = cadastradas.filter((p) => !p.dona_id && !pulseirasUsadas.has(p.id));
+  // Sensor próprio (D66): só a dona pode usar.
+  const proprios = cadastradas.filter((p) => p.dona_id && !naAula.has(p.dona_id));
   const foraDaAula = (alunas ?? []).filter((u) => !naAula.has(u.id));
   // Aula avulsa (D39) não tem grade: o limite são as pulseiras ativas.
-  const vagas = a.grade_id === null ? Math.max(1, (pulseiras ?? []).length) : (a.grades?.vagas ?? 9);
+  const vagas = a.grade_id === null ? Math.max(1, cadastradas.filter((p) => !p.dona_id).length) : (a.grades?.vagas ?? 9);
   const fim = new Date(a.inicio_previsto).getTime() + a.duracao_min * 60_000;
   const editavel = a.status === 'em_andamento' || (a.status === 'agendada' && fim > Date.now());
   const cheia = lista.length >= vagas;
@@ -120,11 +131,10 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
                             <option value="" disabled>
                               Nova pulseira
                             </option>
-                            {livres.map((l) => (
-                              <option key={l.id} value={l.id}>
-                                {l.numero}
-                              </option>
-                            ))}
+                            {cadastradas
+                              .filter((l) => l.dona_id === p.usuario_id && l.id !== p.pulseiras?.id)
+                              .map((l) => <option key={l.id} value={l.id}>{l.numero} · sensor dela</option>)}
+                            {doStudio.map((l) => <option key={l.id} value={l.id}>{l.numero}</option>)}
                           </select>
                         </FormAcao>
                         <FormAcao
@@ -167,11 +177,12 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
                     <option value="" disabled>
                       Escolha
                     </option>
-                    {livres.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.numero}
-                      </option>
-                    ))}
+                    {doStudio.map((l) => <option key={l.id} value={l.id}>{l.numero}</option>)}
+                    {proprios.length > 0 && (
+                      <optgroup label="Sensor da própria aluna">
+                        {proprios.map((l) => <option key={l.id} value={l.id}>{l.numero} · {l.dona?.nome}</option>)}
+                      </optgroup>
+                    )}
                   </select>
                 </label>
               </FormAcao>

@@ -4,7 +4,7 @@ export const FUSO = 'America/Sao_Paulo';
 
 export type EstadoVez = 'em_andamento' | 'aberta' | 'fechada';
 export type EstadoPulseira = 'livre' | 'em_uso' | 'minha';
-export type PulseiraGrade = { pulseira_id: string; numero: number; estado: EstadoPulseira };
+export type PulseiraGrade = { pulseira_id: string; numero: number; estado: EstadoPulseira; /** O sensor dela mesma (D66). */ propria?: boolean };
 
 /** Uma linha de `aluna_aulas`. Numéricos chegam como número ou texto, conforme o PostgREST. */
 export type AulaAluna = {
@@ -131,6 +131,7 @@ export function erroVinculo(msg: string | undefined) {
   if (/termo/.test(msg)) return 'Para usar a pulseira, leia e aceite o termo no Perfil.';
   if (/turma cheia/.test(msg)) return 'A turma está cheia.';
   if (/vinculação fechada/.test(msg)) return 'A vinculação desta aula está fechada.';
+  if (/está sem sensor/.test(msg)) return 'Seu sensor não está cadastrado. Escolha de novo em Perfil → Meu sensor.';
   if (/indisponível/.test(msg)) return 'Essa pulseira não está disponível. Escolha outra.';
   return 'Não deu para vincular. Tente de novo.';
 }

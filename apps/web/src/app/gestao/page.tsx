@@ -35,7 +35,7 @@ type UsoRecente = {
   vinculada_em: string;
   usuarios: { nome: string } | null;
   aulas: { status: UsoPulseira['status']; finalizada_em: string | null; inicio_previsto: string } | null;
-  pulseiras: { id: string; numero: number; ultimo_sinal: string | null } | null;
+  pulseiras: { id: string; numero: number; ultimo_sinal: string | null; dona_id: string | null } | null;
 };
 type Treino = {
   vinculada_em: string;
@@ -73,12 +73,12 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
   const [alunas, manutencao, pulseirasAtivas, aulasHoje, proxima, usos, treinos, ranking, ultimaGerada, pedidos, saindo] = await Promise.all([
     sb.from('usuarios').select('id', { count: 'exact', head: true }).eq('perfil', 'aluna').eq('ativo', true),
     sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'manutencao').is('arquivada_em', null),
-    sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'ativa').is('arquivada_em', null),
+    sb.from('pulseiras').select('id', { count: 'exact', head: true }).eq('status', 'ativa').is('arquivada_em', null).is('dona_id', null),
     sb.from('aulas').select(SELECT_AULA).eq('data', hoje).order('inicio_previsto'),
     sb.from('aulas').select(SELECT_AULA).eq('status', 'agendada').gt('data', hoje).order('inicio_previsto').limit(1).maybeSingle(),
     sb
       .from('participacoes')
-      .select('vinculada_em, usuarios(nome), aulas(status, finalizada_em, inicio_previsto), pulseiras(id, numero, ultimo_sinal)')
+      .select('vinculada_em, usuarios(nome), aulas(status, finalizada_em, inicio_previsto), pulseiras(id, numero, ultimo_sinal, dona_id)')
       .gte('vinculada_em', desde30h)
       .order('vinculada_em', { ascending: false }),
     sb
@@ -100,7 +100,7 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
 
   // Pulseiras para conferir a devolução (D40): o último uso de cada uma nas últimas 30 h.
   const ultimoUso = new Map<string, UsoRecente>();
-  for (const p of (usos.data ?? []) as unknown as UsoRecente[]) if (p.pulseiras && !ultimoUso.has(p.pulseiras.id)) ultimoUso.set(p.pulseiras.id, p);
+  for (const p of (usos.data ?? []) as unknown as UsoRecente[]) if (p.pulseiras && !p.pulseiras.dona_id && !ultimoUso.has(p.pulseiras.id)) ultimoUso.set(p.pulseiras.id, p);
   const conferir = [...ultimoUso.values()]
     .map((p) => {
       const s = situacaoPulseira(
