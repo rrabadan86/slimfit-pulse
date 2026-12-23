@@ -9,6 +9,7 @@ import { urlsDasFotos } from '@/lib/fotos';
 import { esquecida } from '@/lib/inicio';
 import { lerSinal, type Sinal } from '@/lib/sinal';
 import { SeloZona } from '../../../configuracoes/tipos-aula/zonas';
+import { cancelarAula, restaurarAula } from '../../actions';
 import { encerrarAula, removerAluna, vincularAluna } from '../actions';
 
 type Aula = {
@@ -16,7 +17,7 @@ type Aula = {
   data: string;
   inicio_previsto: string;
   duracao_min: number;
-  status: 'agendada' | 'em_andamento' | 'finalizada';
+  status: 'agendada' | 'em_andamento' | 'finalizada' | 'cancelada';
   iniciada_em: string | null;
   finalizada_em: string | null;
   tipos_aula: { nome: string; zona_alvo: number } | null;
@@ -42,7 +43,7 @@ const HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digi
 const DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 
 export default async function PaginaAula({ params }: { params: Promise<{ id: string }> }) {
-  await exigirEquipe();
+  const eu = await exigirEquipe();
   const { id } = await params;
   const sb = await supabaseServidor();
   const { data: a } = await sb
@@ -100,6 +101,7 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
         </span>
         {a.status === 'em_andamento' && <Selo cor="rosa">ao vivo</Selo>}
         {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}
+        {a.status === 'cancelada' && <Selo>cancelada</Selo>}
         {a.status === 'agendada' && !editavel && <Selo>não aconteceu</Selo>}
       </div>
 
@@ -114,7 +116,17 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
         </Cartao>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      {a.status === 'cancelada' && (
+        <Cartao className="mb-6">
+          <h2 className="mb-1 font-bold">Esta aula foi cancelada</h2>
+          <p className="mb-4 text-sm text-suave">Ela não aparece na TV nem no app das alunas.</p>
+          {eu.perfil === 'admin' && fim > Date.now() && (
+            <FormAcao acao={restaurarAula.bind(null, a.id)} rotulo="Restaurar aula" rotuloEnviando="Restaurando…" discreto />
+          )}
+        </Cartao>
+      )}
+
+      {a.status !== 'cancelada' && <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <section>
           <h2 className="mb-3 text-lg font-bold">Alunas na aula</h2>
           {lista.length === 0 ? (
@@ -206,7 +218,19 @@ export default async function PaginaAula({ params }: { params: Promise<{ id: str
             )}
           </Cartao>
         )}
-      </div>
+      </div>}
+
+      {eu.perfil === 'admin' && a.status === 'agendada' && editavel && (
+        <div className="mt-8">
+          <FormAcao
+            acao={cancelarAula.bind(null, a.id)}
+            rotulo="Cancelar aula"
+            rotuloEnviando="Cancelando…"
+            perigo
+            confirmar={lista.length ? `Cancelar esta aula? ${lista.length === 1 ? 'A reserva de 1 aluna sai' : `As reservas de ${lista.length} alunas saem`}.` : 'Cancelar esta aula?'}
+          />
+        </div>
+      )}
     </>
   );
 }

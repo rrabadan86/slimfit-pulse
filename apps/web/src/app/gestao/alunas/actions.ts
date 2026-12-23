@@ -33,6 +33,7 @@ export async function salvarPessoa(id: string | null, _: EstadoForm, form: FormD
   if (!antes) return { erro: 'Cadastro não encontrado.' };
   if (eu.perfil !== 'admin' && antes.perfil !== 'aluna') return { erro: 'Só o admin altera o cadastro da equipe.' };
   if (id === eu.id && dados.perfil !== eu.perfil) return { erro: 'Você não pode mudar o seu próprio perfil.' };
+  if (id === eu.id && !dados.ativo) return { erro: 'Você não pode desativar o seu próprio cadastro: peça a outro admin.' };
   const { data: gravou, error } = await sb.from('usuarios').update(dados).eq('id', id).select('id');
   esquecerUsuarios();
   if (error) return { erro: mensagemErroBanco(error) };

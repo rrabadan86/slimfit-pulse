@@ -53,6 +53,16 @@ describe('salvarPessoa', () => {
     expect((await salvarPessoa('x', undefined, form()))?.erro).toBeTruthy();
     expect(mudarLogin).not.toHaveBeenCalled();
   });
+  it('ninguém desativa o próprio cadastro (D80)', async () => {
+    eu.perfil = 'admin';
+    antes.perfil = 'admin';
+    const f = form();
+    f.set('perfil', 'admin');
+    f.delete('ativo');
+    expect((await salvarPessoa('coach', undefined, f))?.erro).toContain('desativar');
+    expect(gravados).toEqual([]);
+    expect(await salvarPessoa('outra', undefined, f)).toEqual({ ok: 'Salvo.' });
+  });
   it('se o banco não gravou nada, o login não muda', async () => {
     gravou = [];
     expect((await salvarPessoa('x', undefined, form()))?.erro).toBeTruthy();

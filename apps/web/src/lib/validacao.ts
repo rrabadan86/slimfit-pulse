@@ -25,6 +25,9 @@ const nascimento = data.refine((d) => {
   return Number(d.slice(0, 4)) > 1920 && new Date(d) <= limite;
 }, 'Confira o ano da data de nascimento');
 
+/** Dia escolhido para cancelar as aulas (D81). */
+export const esquemaDia = z.string({ message: 'Escolha o dia' }).pipe(z.iso.date('Escolha o dia'));
+
 export const PERFIS = ['aluna', 'coach', 'admin'] as const;
 
 const marcado = z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.boolean());

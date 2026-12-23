@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { exigirAdmin, hojeNoFuso, mensagemErroBanco, type EstadoForm } from '@/lib/gestao';
 import { supabaseServidor } from '@/lib/supabase/server';
-import { esquemaGrade, primeiroErro } from '@/lib/validacao';
+import { esquemaDia, esquemaGrade, primeiroErro } from '@/lib/validacao';
 
 /** Soma dias a uma data AAAA-MM-DD. */
 function maisDias(data: string, dias: number): string {
@@ -45,4 +45,44 @@ export async function gerarAulas(_: EstadoForm, form: FormData): Promise<EstadoF
   revalidatePath('/gestao/horarios');
   revalidatePath('/gestao');
   return { ok: data ? `${data} aula(s) nova(s) gerada(s).` : 'Nada novo: as aulas desse período já existiam.' };
+}
+
+function atualizarAulas(aulaId?: string) {
+  revalidatePath('/gestao');
+  revalidatePath('/gestao/horarios');
+  if (aulaId) revalidatePath(`/gestao/horarios/aula/${aulaId}`);
+}
+
+/** Feriado ou folga: cancela o que ainda não começou naquele dia (D81). */
+export async function cancelarDia(_: EstadoForm, form: FormData): Promise<EstadoForm> {
+  await exigirAdmin();
+  const r = esquemaDia.safeParse(form.get('dia'));
+  if (!r.success) return { erro: primeiroErro(r.error) };
+  if (r.data < hojeNoFuso()) return { erro: 'Esse dia já passou.' };
+  const sb = await supabaseServidor();
+  const { data: aulas, error: e1 } = await sb.from('aulas').select('id').eq('data', r.data).eq('status', 'agendada').gt('inicio_previsto', new Date().toISOString());
+  if (e1) return { erro: mensagemErroBanco(e1) };
+  if (!aulas.length) return { erro: 'Nenhuma aula marcada nesse dia. Se ele ainda não foi gerado, gere as aulas antes de cancelar.' };
+  const { data: n, error } = await sb.rpc('gestao_cancelar_aulas', { p_aulas: aulas.map((a) => a.id) });
+  if (error) return { erro: mensagemErroBanco(error) };
+  atualizarAulas();
+  return { ok: n === 1 ? '1 aula cancelada.' : `${n} aulas canceladas.` };
+}
+
+export async function cancelarAula(aulaId: string, _: EstadoForm): Promise<EstadoForm> {
+  await exigirAdmin();
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc('gestao_cancelar_aulas', { p_aulas: [aulaId] });
+  if (error) return { erro: mensagemErroBanco(error) };
+  atualizarAulas(aulaId);
+  return { ok: 'Cancelada.' };
+}
+
+export async function restaurarAula(aulaId: string, _: EstadoForm): Promise<EstadoForm> {
+  await exigirAdmin();
+  const sb = await supabaseServidor();
+  const { error } = await sb.rpc('gestao_restaurar_aula', { p_aula: aulaId });
+  if (error) return { erro: mensagemErroBanco(error) };
+  atualizarAulas(aulaId);
+  return { ok: 'A aula voltou.' };
 }

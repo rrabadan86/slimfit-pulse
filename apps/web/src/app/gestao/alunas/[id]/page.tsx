@@ -50,7 +50,8 @@ export default async function PerfilAluna({
       .from('participacoes')
       .select('aula_id, pontos, calorias, posicao, aulas!inner(data, inicio_previsto, grade_id, status, tipos_aula(nome))', { count: 'exact' })
       .eq('usuario_id', id)
-      .eq('aulas.status', 'finalizada');
+      .eq('aulas.status', 'finalizada')
+      .eq('fez_aula', true); // na lista sem batimentos não conta, como no resumo e nos rankings (D77)
 
   const [{ data: p }, resumos, daSemana, historico, termos, { data: sensor }] = await Promise.all([
     sb.from('usuarios').select('nome, treina, nascimento, peso_kg, altura_cm, fc_max, foto_url, ativo, criado_em, inativa_desde').eq('id', id).maybeSingle(),

@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { FormAcao } from '@/components/formulario';
 import { BotaoLink, Cartao, Selo, Titulo, Vazio, classeCampo, maiuscula } from '@/components/ui';
 import { exigirEquipe, hojeNoFuso } from '@/lib/gestao';
+import { acabandoEm } from '@/lib/calendario';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { textoDias } from '@/lib/validacao';
 import { SeloZona } from '../configuracoes/tipos-aula/zonas';
-import { gerarAulas } from './actions';
+import { cancelarDia, gerarAulas, restaurarAula } from './actions';
 
 type Grade = {
   id: string;
@@ -21,7 +22,7 @@ type Aula = {
   id: string;
   data: string;
   inicio_previsto: string;
-  status: 'agendada' | 'em_andamento' | 'finalizada';
+  status: 'agendada' | 'em_andamento' | 'finalizada' | 'cancelada';
   grade_id: string | null;
   tipos_aula: { nome: string } | null;
   participacoes: { count: number }[];
@@ -40,7 +41,7 @@ export default async function Horarios() {
   const em7 = new Date(`${hoje}T12:00:00Z`);
   em7.setUTCDate(em7.getUTCDate() + 6);
 
-  const [{ data: grades }, { data: aulas }] = await Promise.all([
+  const [{ data: grades }, { data: aulas }, { data: canceladas }, { data: ultima }] = await Promise.all([
     sb
       .from('grades')
       .select('id, dias_semana, hora_inicio, duracao_min, vagas, ativa, tipos_aula(nome, zona_alvo), salas(nome)')
@@ -52,9 +53,19 @@ export default async function Horarios() {
       .gte('data', hoje)
       .lte('data', em7.toISOString().slice(0, 10))
       .order('inicio_previsto'),
+    sb
+      .from('aulas')
+      .select('id, data, inicio_previsto, tipos_aula(nome)')
+      .eq('status', 'cancelada')
+      .gt('inicio_previsto', new Date().toISOString())
+      .order('inicio_previsto')
+      .limit(60),
+    sb.from('aulas').select('data').not('grade_id', 'is', null).order('data', { ascending: false }).limit(1).maybeSingle(),
   ]);
   const listaGrades = (grades ?? []) as unknown as Grade[];
   const listaAulas = (aulas ?? []) as unknown as Aula[];
+  const listaCanceladas = (canceladas ?? []) as unknown as Pick<Aula, 'id' | 'data' | 'inicio_previsto' | 'tipos_aula'>[];
+  const acaba = listaGrades.some((g) => g.ativa) ? acabandoEm(ultima?.data ?? null, hoje) : null;
   const porDia = new Map<string, Aula[]>();
   for (const a of listaAulas) porDia.set(a.data, [...(porDia.get(a.data) ?? []), a]);
 
@@ -128,8 +139,9 @@ export default async function Horarios() {
         <Cartao className="mt-6">
           <h2 className="mb-1 font-bold">Gerar aulas</h2>
           <p className="mb-4 text-sm text-suave">
-            Cria as aulas da grade a partir de hoje. Pode repetir: aulas que já existem não são duplicadas.
+            Cria as aulas da grade a partir de hoje. Pode repetir: aulas que já existem não são duplicadas, e as canceladas não voltam.
           </p>
+          {acaba && <p className="mb-4 text-sm font-semibold text-yellow-300">{acaba}</p>}
           <FormAcao acao={gerarAulas} rotulo="Gerar aulas" rotuloEnviando="Gerando…" className="flex flex-wrap items-end gap-4">
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Período
@@ -141,6 +153,44 @@ export default async function Horarios() {
               </select>
             </label>
           </FormAcao>
+        </Cartao>
+      )}
+
+      {admin && (
+        <Cartao className="mt-6">
+          <h2 className="mb-1 font-bold">Feriado ou folga</h2>
+          <p className="mb-4 text-sm text-suave">
+            Cancela todas as aulas de um dia que ainda não começaram. Elas somem da TV e do app das alunas. Para cancelar uma só, abra a aula.
+          </p>
+          <FormAcao
+            acao={cancelarDia}
+            rotulo="Cancelar aulas do dia"
+            rotuloEnviando="Cancelando…"
+            perigo
+            confirmar="Cancelar todas as aulas desse dia?"
+            className="flex flex-wrap items-end gap-4"
+          >
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Dia
+              <input type="date" name="dia" required min={hoje} className={`${classeCampo} w-48`} />
+            </label>
+          </FormAcao>
+          {listaCanceladas.length > 0 && (
+            <details className="mt-5">
+              <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">Aulas canceladas · {listaCanceladas.length}</summary>
+              <ul className="mt-1 divide-y divide-borda text-sm">
+                {listaCanceladas.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                    <span>
+                      {maiuscula(FORMATO_DIA.format(new Date(`${a.data}T12:00:00Z`)))} · <strong>{FORMATO_HORA.format(new Date(a.inicio_previsto))}</strong>
+                      <span className="text-suave"> · {a.tipos_aula?.nome}</span>
+                    </span>
+                    <FormAcao acao={restaurarAula.bind(null, a.id)} rotulo="Restaurar" rotuloEnviando="…" discreto className="" />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </Cartao>
       )}
 
@@ -159,9 +209,10 @@ export default async function Horarios() {
                     <Link href={`/gestao/horarios/aula/${a.id}`} className="-mx-2 flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 hover:bg-fundo">
                       <span className="w-12 font-bold">{FORMATO_HORA.format(new Date(a.inicio_previsto))}</span>
                       <span className="flex-1">{a.tipos_aula?.nome}{a.grade_id === null && <> <Selo>avulsa</Selo></>}</span>
-                      <span className="text-suave">{textoAlunas(a.participacoes[0]?.count ?? 0)}</span>
+                      {a.status !== 'cancelada' && <span className="text-suave">{textoAlunas(a.participacoes[0]?.count ?? 0)}</span>}
                       {a.status === 'em_andamento' && <Selo cor="rosa">ao vivo</Selo>}
                       {a.status === 'finalizada' && <Selo cor="ok">finalizada</Selo>}
+                      {a.status === 'cancelada' && <Selo>cancelada</Selo>}
                       <span className="text-rosa" aria-hidden>›</span>
                     </Link>
                   </li>

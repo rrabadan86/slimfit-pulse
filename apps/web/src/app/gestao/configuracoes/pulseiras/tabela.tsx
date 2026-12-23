@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { Selo } from '@/components/ui';
 import { textoConfirmacao } from '@/lib/pulseiras';
 import { excluirPulseiras } from './actions';
+import { comRede } from '@/lib/semRede';
 
 export type Pulseira = {
   id: string;
@@ -30,7 +31,7 @@ const caixa = 'h-5 w-5 cursor-pointer accent-rosa';
 /** Lista de pulseiras com seleção para excluir em lote. */
 export function TabelaPulseiras({ lista }: { lista: Pulseira[] }) {
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set());
-  const [estado, executar, enviando] = useActionState(excluirPulseiras, undefined);
+  const [estado, executar, enviando] = useActionState(comRede(excluirPulseiras), undefined);
 
   useEffect(() => {
     if (estado?.ok) setMarcadas(new Set());

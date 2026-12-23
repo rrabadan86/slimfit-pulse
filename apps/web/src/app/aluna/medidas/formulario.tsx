@@ -2,6 +2,7 @@
 import { startTransition, useActionState } from 'react';
 import { Campo, classeCampo } from '@/components/ui';
 import { adiarMedidas, salvarMedidas } from './actions';
+import { comRede } from '@/lib/semRede';
 
 function Medida({ rotulo, nome, unidade, exemplo, valor }: { rotulo: string; nome: string; unidade: string; exemplo: string; valor: string }) {
   return (
@@ -19,7 +20,7 @@ function Medida({ rotulo, nome, unidade, exemplo, valor }: { rotulo: string; nom
 }
 
 export function FormularioMedidas({ peso, altura, nascimento, sexo }: { peso: string; altura: string; nascimento: boolean; sexo: boolean }) {
-  const [estado, salvar, enviando] = useActionState(salvarMedidas, undefined);
+  const [estado, salvar, enviando] = useActionState(comRede(salvarMedidas), undefined);
   return (
     <form
       className="group flex flex-1 flex-col gap-5"

@@ -19,6 +19,7 @@ import { limiteAviso, quandoApaga } from '@/lib/exclusao';
 import { doisNomes } from '@/lib/perfil';
 import { situacaoPulseira, type UsoPulseira } from '@/lib/pulseiras';
 import { temChaveServico } from '@/lib/supabase/admin';
+import { acabandoEm } from '@/lib/calendario';
 import { supabaseServidor } from '@/lib/supabase/server';
 import { urlsDasFotos } from '@/lib/fotos';
 import { AtualizarSozinha } from '@/components/atualizarSozinha';
@@ -90,16 +91,18 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
       .order('vinculada_em', { ascending: false })
       .limit(40),
     sb.rpc('gestao_ranking', { p_metrica: metrica, p_periodo: periodo, p_limite: 10 }),
-    sb.from('aulas').select('data').order('data', { ascending: false }).limit(1).maybeSingle(),
+    sb.from('aulas').select('data').not('grade_id', 'is', null).order('data', { ascending: false }).limit(1).maybeSingle(),
     sb.from('pedidos_acesso').select('id', { count: 'exact', head: true }).is('recusado_em', null),
     sb.from('usuarios').select('id, nome, inativa_desde').lte('inativa_desde', limiteAviso(agora)).order('inativa_desde').limit(20),
   ]);
 
   const carregadas = (aulasHoje.data ?? []) as unknown as (Aula & { data: string })[];
   const listaHoje = carregadas.filter((a) => a.data === hoje);
+  const valendo = listaHoje.filter((a) => a.status !== 'cancelada').length;
   const abertas = carregadas.filter((a) => esquecida(a, agora));
   const daVez = aulaDaVez(carregadas, agora) ?? ((proxima.data ?? undefined) as unknown as Aula | undefined);
   const vagasDe = (a: Aula) => (a.grade_id === null ? Math.max(1, pulseirasAtivas.count ?? 0) : (a.grades?.vagas ?? 9));
+  const acaba = ultimaGerada.data ? acabandoEm(ultimaGerada.data.data, hoje) : null;
   const feitas = listaHoje.filter((a) => a.status === 'finalizada').length;
 
   // Pulseiras para conferir a devolução (D40): o último uso de cada uma nas últimas 30 h.
@@ -146,9 +149,9 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
   const numeros = [
     { rotulo: 'Alunas ativas', curto: 'Alunas', valor: alunas.count ?? 0, href: '/gestao/alunas' },
     {
-      rotulo: listaHoje.length ? `Aulas hoje · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje',
-      curto: listaHoje.length ? `Aulas · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje',
-      valor: listaHoje.length,
+      rotulo: valendo ? `Aulas hoje · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje',
+      curto: valendo ? `Aulas · ${feitas} ${feitas === 1 ? 'feita' : 'feitas'}` : 'Aulas hoje',
+      valor: valendo,
       href: '/gestao/horarios',
     },
     ...(conferir.length
@@ -213,6 +216,13 @@ export default async function Gestao({ searchParams }: { searchParams: Promise<R
           <span className="shrink-0 font-bold">Ver →</span>
         </Link>
       ))}
+
+      {admin && acaba && (
+        <Link href="/gestao/horarios" className="flex min-h-12 items-center justify-between gap-3 rounded-xl bg-yellow-400/15 px-4 py-2 text-sm font-semibold text-yellow-200">
+          <span>{acaba}</span>
+          <span className="shrink-0 font-bold">Gerar aulas →</span>
+        </Link>
+      )}
 
       {conferir.map((c) => (
         <div key={c.id} role="status" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-yellow-400 px-3 py-2 text-sm font-semibold text-stone-900 sm:px-4 sm:py-3">

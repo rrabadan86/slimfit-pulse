@@ -2,6 +2,7 @@
 import { startTransition, useActionState, useEffect, useRef } from 'react';
 import { formatarCelular } from '@/lib/celular';
 import type { EstadoForm } from '@/lib/gestao';
+import { comRede } from '@/lib/semRede';
 
 type Acao = (estado: EstadoForm, form: FormData) => Promise<EstadoForm>;
 
@@ -35,7 +36,7 @@ export function FormAcao({
   limpar?: boolean;
   confirmar?: string;
 }) {
-  const [estado, executar, enviando] = useActionState(acao, undefined);
+  const [estado, executar, enviando] = useActionState(comRede(acao), undefined);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (limpar && estado?.ok) ref.current?.reset();
