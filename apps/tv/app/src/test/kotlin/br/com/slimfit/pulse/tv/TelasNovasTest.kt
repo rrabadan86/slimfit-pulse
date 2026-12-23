@@ -365,4 +365,53 @@ class TelasNovasTest : ControleRemoto() {
         assertEquals("finalizar", feitos.first())
         assertEquals(emptyList<String>(), feitos.filter { it in listOf("virou", "adicionar", "trocar", "tirar") })
     }
+
+    // ----------------------------------------- quem passa do limite cresce (D90)
+
+    private fun aulaComLimite(vararg quem: Int, somenteVer: Boolean = false): androidx.compose.runtime.MutableState<Set<Int>> {
+        val base = AulaAoVivo(DemoSimulacao.tipoSlimFit, DemoSimulacao.participantes, emptyMap()).apply { iniciar(0) }.estado(60_000)
+        val grandes = mutableStateOf(quem.toSet())
+        mostrar {
+            val e = base.copy(cards = base.cards.mapIndexed { i, c -> if (i in grandes.value) c.copy(bpm = 141, pctFcMax = 80.0, acimaDoLimite = true, frase = "Baixe para 13$i") else c })
+            TelaAulaAoVivo(e, "SlimFit · 18:15", {}, { feitos += "finalizar" }, {}, aoAdicionar = { feitos += "adicionar" }, somenteVer = somenteVer, aoVirar = { if (it != null) feitos += "${it.first}/${it.second}" })
+        }
+        return grandes
+    }
+
+    @Test
+    fun `limite - com cards de tamanhos diferentes o controle ainda chega em todos e volta ao topo`() {
+        val grandes = aulaComLimite()
+        for (g in listOf(emptySet(), setOf(6), setOf(4), setOf(0, 8), setOf(1, 4, 7))) {
+            grandes.value = g
+            esperar()
+            feitos.clear()
+            // Passeia sempre pelo mesmo caminho sorteado. Dois OK viram o card, ou abrem e fecham a pergunta do topo.
+            val sorteio = kotlin.random.Random(7)
+            val visitados = mutableSetOf<Int>()
+            var passos = 0
+            while (visitados.size < 9 && passos++ < 150) {
+                teclar(listOf(CIMA, BAIXO, BAIXO, ESQUERDA, DIREITA).random(sorteio), OK, OK)
+                feitos.filter { '/' in it }.mapTo(visitados) { it.substringBefore('/').toInt() }
+            }
+            assertEquals("grandes $g", (40..48).toSet(), visitados)
+            teclar(*IntArray(6) { CIMA }, *IntArray(3) { DIREITA }, OK, ESQUERDA, OK)
+            assertEquals("a pergunta abre e Continuar fecha", emptyList<String>(), feitos.filter { it == "finalizar" })
+        }
+    }
+
+    @Test
+    fun `limite - crescer nao tira o controle do card em que ele estava`() {
+        val grandes = aulaComLimite()
+        teclar(BAIXO, OK, OK, OK)
+        val onde = feitos.last().substringBefore('/')
+        feitos.clear()
+        grandes.value = setOf(6)
+        esperar()
+        teclar(OK)
+        assertEquals(listOf("$onde/1"), feitos)
+        grandes.value = emptySet()
+        esperar()
+        teclar(OK)
+        assertEquals(listOf("$onde/1", "$onde/2"), feitos)
+    }
 }

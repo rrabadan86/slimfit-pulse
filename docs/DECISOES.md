@@ -762,3 +762,10 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 ### D89. TV 0.14.1: quem está por cima fica com o controle
 - Relato no Chromecast: com "Finalizar a aula?" aberto, as setas andavam pelos cards de trás. O mesmo acontecia com o "Pular", no fim da aula.
 - Enquanto a pergunta, a largada ou a apresentação do fim cobre a aula, nada por trás recebe o controle. Ao fechar, ele volta para o botão do topo.
+
+### D90. TV 0.15.0: quem passa do limite cresce na tela
+- **Completa a D83.** Só para quem tem limite de bpm. Ao entrar o aviso, o card dela cresce (3 vezes numa turma de nove) e os outros diminuem. Nada apaga nem perde a cor: as outras também precisam de atenção (pedido do Rodrigo).
+- Até três ao mesmo tempo crescem. Com mais (ou três em turma de até cinco) não sobra tela: fica a grade normal, com o contorno branco pulsando em cada uma.
+- Faltando 5 bpm para o limite, contorno amarelo e "Perto do limite"; some 8 bpm abaixo, para não piscar. Já baixando, "Isso, continue" no lugar de "Baixe para 135".
+- Cada card vai para a vaga mais próxima de onde estava e volta ao lugar no fim (`LayoutTv.lugares`). O controle continua no mesmo card.
+- O movimento só desliza e estica o card já montado no tamanho novo, para não pesar no Chromecast. O espelho faz igual (`perto` no retrato).

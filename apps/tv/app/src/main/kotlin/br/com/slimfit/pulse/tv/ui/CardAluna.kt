@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +64,7 @@ const val LARGURA_BASE_COMPACTO = 299f
 
 private val RAIO_CARD = 28.dp
 /** O card dela apaga quando sai do alvo e acende quando entra; a frase diz o que fazer. */
-private enum class Forma { DEITADO, ALTO, EM_PE, COMPACTO }
+private enum class Forma { DEITADO, ALTO, EM_PE, COMPACTO, QUADRADO }
 
 /**
  * Card de uma aluna (SPEC → Telas → Aula ao vivo; D87): os batimentos são o maior número, em volta da foto o arco de 50% a 100% da
@@ -112,7 +114,24 @@ fun CardAluna(
             2 -> EscalaPorEspaco(LARGURA_BASE_CARD, ALTURA_BASE_CARD, minimo = 0.5f) { VersoPulseira(card, aoTrocarPulseira, aoTirarDaAula) }
             else -> FrenteCard(card, zonaAlvo, compacto, dicaSemSinal, comLugar)
         }
+        ContornoLimite(card, sobreCor = visivel == 0 && card.bpm != null && card.aceso(zonaAlvo))
     }
+}
+
+/** O aviso de limite vale também com o card virado: amarelo parado chegando perto, branco pulsando depois de passar (D83, D90). */
+@Composable
+private fun BoxScope.ContornoLimite(card: EstadoCard, sobreCor: Boolean) {
+    if (!card.acimaDoLimite && !card.pertoDoLimite) return
+    val volta = if (card.acimaDoLimite) rememberVolta(1_000f) else null
+    Box(Modifier.matchParentSize().drawBehind {
+        val t = (if (volta != null) 9.dp else 7.dp).toPx()
+        // Amarelo direto sobre o laranja some: um filete preto separa os dois.
+        if (volta == null && sobreCor) drawRoundRect(Cores.Fundo, Offset(t, t), Size(size.width - 2 * t, size.height - 2 * t), CornerRadius(RAIO_CARD.toPx() - t), Stroke(t))
+        drawRoundRect(
+            if (volta != null) Color.White else Cores.Alerta, Offset(t / 2, t / 2), Size(size.width - t, size.height - t), CornerRadius(RAIO_CARD.toPx() - t / 2), Stroke(t),
+            alpha = if (volta != null) 0.25f + 0.75f * abs(1f - 2f * volta.floatValue) else 1f,
+        )
+    })
 }
 
 @Composable
@@ -123,19 +142,24 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, dica
     val cor = if (card.acimaDoLimite) Cores.Limite else card.zona?.let { Cores.zona(it) } ?: Cores.Texto
     val luz by animateFloatAsState(if (aceso) 1f else 0f, if (animar) tween(800, easing = Abre) else snap(), label = "luz")
     // Apagando, o círculo encolhe ainda na cor em que estava.
-    val corLuz by animateColorAsState(if (aceso || luz == 0f) cor else Cores.zona(zonaAlvo), if (animar) tween(500) else snap(), label = "corLuz")
+    val corLuz by animateColorAsState(if (aceso || luz == 0f) cor else Cores.zona(zonaAlvo), if (animar && luz > 0.05f && !card.acimaDoLimite) tween(500) else snap(), label = "corLuz")
     val tinta by animateColorAsState(if (aceso) Cores.Fundo else Cores.Texto, if (animar) tween(300) else snap(), label = "tinta")
+    // Apagando, o número muda junto com o fundo: verde sobre laranja não se lê.
+    val corNumero by animateColorAsState(if (aceso) Cores.Fundo else cor, if (animar) tween(300) else snap(), label = "corNumero")
     val batida = if (comSinal) rememberBatida(card.bpm!!) else null
 
     BoxWithConstraints {
         val forma = when {
-            compacto -> Forma.COMPACTO
+            // Pequeno porque outra cresceu: cada formato aproveita o espaço que sobrou, para o bpm continuar grande.
+            compacto && maxHeight / maxWidth in 0.7f..1.2f -> Forma.QUADRADO
+            compacto && maxHeight / maxWidth < 0.7f -> Forma.COMPACTO
             maxHeight / maxWidth > 0.85f -> Forma.EM_PE
             maxHeight / maxWidth > 0.6f -> Forma.ALTO
             else -> Forma.DEITADO
         }
         val (l, a) = when (forma) {
             Forma.COMPACTO -> LARGURA_BASE_COMPACTO to ALTURA_BASE_CARD
+            Forma.QUADRADO -> 270f to 204f
             Forma.EM_PE -> 402f to 560f
             Forma.ALTO -> 402f to 294f
             Forma.DEITADO -> LARGURA_BASE_CARD to ALTURA_BASE_CARD
@@ -147,27 +171,22 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, dica
                     val h = maxHeight
                     val anel = when (forma) {
                         Forma.COMPACTO -> 116.dp
+                        Forma.QUADRADO -> 98.dp
                         Forma.EM_PE -> 288.dp
-                        Forma.ALTO -> 196.dp
+                        Forma.ALTO -> if (h / w > 0.68f) 160.dp else 196.dp
                         Forma.DEITADO -> 141.dp
                     }
-                    val margem = if (forma == Forma.COMPACTO) 16.dp else 24.dp
+                    val margem = if (forma == Forma.COMPACTO || forma == Forma.QUADRADO) 16.dp else 24.dp
                     // Canto de cima do anel.
                     val x = if (forma == Forma.EM_PE) (w - anel) / 2 else w - anel - margem + 4.dp
-                    val y = if (forma == Forma.EM_PE) 76.dp else if (forma == Forma.COMPACTO) 14.dp else (h - anel) / 2 - 1.dp
+                    val y = if (forma == Forma.EM_PE) 76.dp else if (forma == Forma.COMPACTO) 14.dp else if (forma == Forma.QUADRADO) (h - anel) / 2 + 4.dp else (h - anel) / 2 - 1.dp
                     Box(Modifier.fillMaxSize().drawBehind {
                         // O círculo nasce atrás da foto e toma o card inteiro.
                         if (luz > 0f) drawCircle(corLuz, radius = maxOf(size.width, size.height) * 1.25f * luz, center = Offset((x + anel / 2).toPx(), (y + anel * 0.47f).toPx()))
                     })
                     AnelDaAluna(card, zonaAlvo, aceso, cor, batida, anel, comLugar, Modifier.offset(x, y))
-                    TextosDaFrente(card, forma, cor, aceso, dica, x, margem)
-                    if (card.acimaDoLimite) {
-                        val volta = rememberVolta(1_000f)
-                        Box(Modifier.fillMaxSize().drawBehind {
-                            val t = 9.dp.toPx()
-                            drawRoundRect(Color.White, Offset(t / 2, t / 2), Size(size.width - t, size.height - t), CornerRadius(RAIO_CARD.toPx() - t / 2), Stroke(t), alpha = 0.25f + 0.75f * abs(1f - 2f * volta.floatValue))
-                        })
-                    }
+                    // Ao mudar de tamanho, os textos medem de novo o que cabe.
+                    key(w, h) { TextosDaFrente(card, forma, corNumero, dica, x, margem) }
                 }
             }
         }
@@ -175,11 +194,10 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, dica
 }
 
 @Composable
-private fun TextosDaFrente(card: EstadoCard, forma: Forma, cor: Color, aceso: Boolean, dica: String, xAnel: Dp, margem: Dp) {
+private fun TextosDaFrente(card: EstadoCard, forma: Forma, corNumero: Color, dica: String, xAnel: Dp, margem: Dp) {
     val comSinal = card.bpm != null
     val pontos = if (comSinal) "${card.pontos.roundToInt()} pts" else "pulseira ${card.numeroPulseira}"
     val frase = if (comSinal) card.frase else dica
-    val corNumero = if (aceso) Cores.Fundo else cor
     val numero = @Composable { tam: Float, unidadeEmbaixo: Boolean ->
         if (!comSinal) TituloQueCabe("Sem sinal", tam * 0.55f, largo = false)
         else if (unidadeEmbaixo) Column {
@@ -200,7 +218,7 @@ private fun TextosDaFrente(card: EstadoCard, forma: Forma, cor: Color, aceso: Bo
                     Txt(pontos, 20f, Modifier.alignByBaseline(), peso = MeioNegrito)
                     if (fraco) IconeBateria(card.bateriaPct, modifier = Modifier.align(Alignment.CenterVertically).size(28.dp, 16.dp))
                 }
-                Box(Modifier.offset(margem - 3.dp, if (forma == Forma.ALTO) 82.dp else 58.dp).width(coluna)) { numero(if (forma == Forma.ALTO) 96f else 80f, forma == Forma.ALTO) }
+                Box(Modifier.offset(margem - 3.dp, if (forma == Forma.ALTO) 82.dp else 58.dp).width(coluna)) { numero(if (forma == Forma.ALTO) minOf(96f, coluna.value / 2.05f) else 80f, forma == Forma.ALTO) }
                 Box(Modifier.align(Alignment.BottomStart).padding(start = margem, bottom = if (forma == Forma.ALTO) 22.dp else 14.dp).width(coluna + 6.dp)) { TituloQueCabe(frase, if (forma == Forma.ALTO) 27f else 24f, largo = false, peso = Negrito, minimo = 0.7f) }
             }
             Forma.COMPACTO -> {
@@ -211,6 +229,15 @@ private fun TextosDaFrente(card: EstadoCard, forma: Forma, cor: Color, aceso: Bo
                     if (fraco) IconeBateria(card.bateriaPct, modifier = Modifier.size(24.dp, 14.dp))
                     Txt(pontos, 17f, peso = MeioNegrito)
                 }
+            }
+            Forma.QUADRADO -> {
+                Row(Modifier.padding(start = margem, top = 11.dp, end = margem).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).alignByBaseline()) { TituloQueCabe(card.primeiroNome, 25f, largo = false, minimo = 0.7f) }
+                    if (fraco) IconeBateria(card.bateriaPct, modifier = Modifier.align(Alignment.CenterVertically).size(24.dp, 14.dp))
+                    Txt(pontos, 17f, Modifier.alignByBaseline(), peso = MeioNegrito)
+                }
+                Box(Modifier.align(Alignment.CenterStart).offset(margem - 2.dp, 5.dp).width(xAnel - margem)) { numero(68f, true) }
+                Box(Modifier.align(Alignment.BottomStart).padding(start = margem, end = margem, bottom = 11.dp)) { TituloQueCabe(frase, 22f, largo = false, peso = Negrito, minimo = 0.7f) }
             }
             Forma.EM_PE -> {
                 Row(Modifier.padding(start = margem, top = 24.dp, end = margem).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

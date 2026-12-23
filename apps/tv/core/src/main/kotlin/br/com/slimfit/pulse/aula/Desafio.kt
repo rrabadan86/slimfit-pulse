@@ -20,6 +20,11 @@ object Desafio {
     /** Tempo acima do limite até o aviso, e de volta até ele sumir. */
     const val SEG_ACIMA = 5
     const val SEG_DE_VOLTA = 10
+    /** Faltando isso para o limite, o contorno amarelo avisa (D90). Some um pouco mais abaixo, para não piscar. */
+    const val BPM_PERTO = 5
+    const val BPM_LONGE = 8
+    const val PERTO_DO_LIMITE = "Perto do limite"
+    const val BAIXANDO = "Isso, continue"
     const val SEG_TODAS = 10
     const val ENTRE_TODAS_MS = 10 * 60_000L
     const val MOSTRA_TODAS_MS = 4_000L
@@ -41,10 +46,14 @@ object Desafio {
 
     /** O que o card diz. Para quem tem limite, a TV nunca pede para subir nem fala em recorde. */
     fun frase(
-        pct: Double, zona: Zona?, alvo: Zona, segundosSeguidos: Int, limite: Int?, acimaDoLimite: Boolean,
+        pct: Double, zona: Zona?, alvo: Zona, segundosSeguidos: Int, limite: Int?, acimaDoLimite: Boolean, pertoDoLimite: Boolean, bpm: Int,
         muitoAlto: Boolean, retaFinal: Boolean, pontos: Double, recorde: Double?,
     ): String {
-        if (limite != null) return if (acimaDoLimite) "Baixe para $limite" else NO_SEU_RITMO
+        if (limite != null) return when {
+            acimaDoLimite -> if (bpm > limite) "Baixe para $limite" else BAIXANDO
+            pertoDoLimite -> PERTO_DO_LIMITE
+            else -> NO_SEU_RITMO
+        }
         if (muitoAlto) return "Acima de 95%, alivie"
         if (retaFinal && recorde != null && recorde > 0) {
             val falta = recorde.roundToInt() - pontos.roundToInt()

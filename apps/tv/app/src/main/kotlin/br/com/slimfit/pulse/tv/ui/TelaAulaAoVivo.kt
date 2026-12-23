@@ -1,5 +1,7 @@
 package br.com.slimfit.pulse.tv.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -22,8 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -35,8 +37,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -47,15 +49,17 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import br.com.slimfit.pulse.aula.Desafio
 import br.com.slimfit.pulse.aula.EstadoAula
 import br.com.slimfit.pulse.aula.FaseAula
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.tela.LayoutTv
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
-import kotlin.math.ceil
 
 /** Depois disso sem ninguém tocar no controle, o contorno branco some: na aula quem manda na tela são as alunas. */
 private const val FOCO_VISIVEL_MS = 8_000L
@@ -255,35 +259,80 @@ private fun GradeCards(
         }
         return
     }
-    val colunas = LayoutTv.colunasDaGrade(cards.size)
-    val linhas = ceil(cards.size / colunas.toDouble()).toInt()
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (l in 0 until linhas) {
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (c in 0 until colunas) {
-                    val card = cards.getOrNull(l * colunas + c)
-                    if (card != null) key(card.numeroPulseira) {
-                        val n = card.numeroPulseira
-                        val lado = virado?.takeIf { it.first == n }?.second ?: 0
-                        CardAluna(
-                            card, estado.tipo.zonaAlvo, Modifier.weight(1f).fillMaxHeight(),
-                            lado = lado,
-                            compacto = colunas >= 4,
-                            dicaSemSinal = dicaSemSinal,
-                            aoTocar = if (somenteVer) null else ({ viradoAqui = proximoLado(lado).takeIf { it != 0 }?.let { n to it } }),
-                            aoTrocarPulseira = aoTrocarPulseira?.let { f -> { viradoAqui = null; f(n) } },
-                            aoTirarDaAula = aoTirarDaAula?.let { f -> { viradoAqui = null; f(n) } },
-                            comLugar = estado.restanteMs == null,
-                            focoVisivel = focoVisivel,
-                        )
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-        }
+    // Quem passou do limite dela cresce; as outras cedem espaço e continuam com as cores (D90).
+    val grandes = cards.indices.filterTo(mutableSetOf()) { cards[it].acimaDoLimite }
+    val lugares = remember(cards.size, grandes) { LayoutTv.lugares(cards.size, grandes) }
+    CardsNosLugares(cards.map { it.numeroPulseira }, lugares, modifier.fillMaxWidth()) { i ->
+        val card = cards[i]
+        val n = card.numeroPulseira
+        val lado = virado?.takeIf { it.first == n }?.second ?: 0
+        CardAluna(
+            card, estado.tipo.zonaAlvo, Modifier.fillMaxSize(),
+            lado = lado,
+            compacto = lugares[i].largura < 0.26f,
+            dicaSemSinal = dicaSemSinal,
+            aoTocar = if (somenteVer) null else ({ viradoAqui = proximoLado(lado).takeIf { it != 0 }?.let { n to it } }),
+            aoTrocarPulseira = aoTrocarPulseira?.let { f -> { viradoAqui = null; f(n) } },
+            aoTirarDaAula = aoTirarDaAula?.let { f -> { viradoAqui = null; f(n) } },
+            comLugar = estado.restanteMs == null,
+            focoVisivel = focoVisivel,
+        )
     }
 }
+
+/** De onde cada card saiu e quanto já andou. */
+private class Mudanca(val de: Map<Int, LayoutTv.Lugar>, val chaves: List<Int>, val ate: List<LayoutTv.Lugar>, val p: Animatable<Float, AnimationVector1D>) {
+    fun agora(i: Int): LayoutTv.Lugar {
+        val b = ate[i]
+        val a = de[chaves[i]] ?: return b
+        val f = p.value
+        fun m(x: Float, y: Float) = x + (y - x) * f
+        return LayoutTv.Lugar(m(a.x, b.x), m(a.y, b.y), m(a.largura, b.largura), m(a.altura, b.altura))
+    }
+}
+
+/**
+ * Cards com medidas livres. Na mudança cada um é montado uma vez só, já no tamanho novo, e desliza e estica até lá: remontar os nove a
+ * cada quadro travaria o Chromecast.
+ */
+@Composable
+private fun CardsNosLugares(chaves: List<Int>, lugares: List<LayoutTv.Lugar>, modifier: Modifier, card: @Composable (Int) -> Unit) {
+    val animar = LocalAnimar.current
+    val guardada = remember { arrayOfNulls<Mudanca>(1) }
+    val mudanca = remember(chaves, lugares) {
+        val antes = guardada[0]
+        val de = if (antes == null || !animar) emptyMap() else antes.chaves.indices.associate { antes.chaves[it] to antes.agora(it) }
+        Mudanca(de, chaves, lugares, Animatable(if (de.isEmpty()) 1f else 0f)).also { guardada[0] = it }
+    }
+    LaunchedEffect(mudanca) { if (mudanca.p.value < 1f) mudanca.p.animateTo(1f, tween(600, easing = Abre)) }
+    Layout(modifier = modifier, content = {
+        for (i in chaves.indices) key(chaves[i]) {
+            Box(Modifier.graphicsLayer {
+                val para = mudanca.ate.getOrNull(i) ?: return@graphicsLayer
+                if (mudanca.p.value >= 1f) return@graphicsLayer
+                val a = mudanca.agora(i)
+                val vao = VAO_CARDS.toPx()
+                // A área inteira, com um vão a mais em cada direção, a partir do tamanho deste card.
+                val w = (size.width + vao) / para.largura
+                val h = (size.height + vao) / para.altura
+                transformOrigin = TransformOrigin(0f, 0f)
+                translationX = (a.x - para.x) * w
+                translationY = (a.y - para.y) * h
+                scaleX = (a.largura * w - vao) / size.width
+                scaleY = (a.altura * h - vao) / size.height
+            }) { card(i) }
+        }
+    }) { medidos, limites ->
+        val vao = VAO_CARDS.toPx()
+        val w = limites.maxWidth + vao
+        val h = limites.maxHeight + vao
+        val prontos = medidos.mapIndexed { i, m -> m.measure(Constraints.fixed((lugares[i].largura * w - vao).roundToInt(), (lugares[i].altura * h - vao).roundToInt())) }
+        // Quem é maior passa por cima das outras no caminho.
+        layout(limites.maxWidth, limites.maxHeight) { prontos.forEachIndexed { i, p -> p.place((lugares[i].x * w).roundToInt(), (lugares[i].y * h).roundToInt(), lugares[i].largura) } }
+    }
+}
+
+private val VAO_CARDS = 12.dp
 
 /** Frente → aluna → pulseira → frente. */
 internal fun proximoLado(lado: Int): Int = (lado + 1) % 3

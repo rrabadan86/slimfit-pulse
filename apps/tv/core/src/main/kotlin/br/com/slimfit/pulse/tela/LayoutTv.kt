@@ -13,6 +13,90 @@ object LayoutTv {
         else -> 4
     }
 
+    /** Pedaço da área dos cards, de 0 a 1. */
+    data class Lugar(val x: Float, val y: Float, val largura: Float, val altura: Float) {
+        val meioX get() = x + largura / 2
+        val meioY get() = y + altura / 2
+    }
+
+    /** Grade de [colunas]×[linhas] em que cada card grande ocupa [largura]×[altura] casas e os outros, uma. */
+    private data class Grade(val colunas: Int, val linhas: Int, val largura: Int, val altura: Int)
+
+    private fun gradeCom(n: Int, grandes: Int): Grade? = when (grandes) {
+        1 -> when (n) {
+            2 -> Grade(3, 1, 2, 1)
+            3 -> Grade(3, 2, 2, 2)
+            4 -> Grade(3, 3, 2, 3)
+            5 -> Grade(4, 2, 2, 2)
+            6 -> Grade(3, 3, 2, 2)
+            7 -> Grade(4, 3, 2, 3)
+            8, 9 -> Grade(4, 3, 2, 2)
+            10 -> Grade(5, 3, 3, 2)
+            11, 12 -> Grade(5, 3, 2, 2)
+            else -> null
+        }
+        2 -> when (n) {
+            3 -> Grade(5, 1, 2, 1)
+            4 -> Grade(5, 2, 2, 2)
+            5 -> Grade(5, 3, 2, 3)
+            6 -> Grade(4, 3, 2, 2)
+            8, 9 -> Grade(5, 3, 2, 2)
+            10 -> Grade(4, 4, 2, 2)
+            else -> null
+        }
+        else -> null
+    }
+
+    /**
+     * Onde fica cada um dos [n] cards, na ordem deles (D90). Quem está em [grandes] passou do limite de bpm: cresce perto de onde
+     * estava, e as outras vão para a vaga mais próxima. Com muitas ao mesmo tempo não sobra tela para crescer: fica a grade normal.
+     */
+    fun lugares(n: Int, grandes: Set<Int> = emptySet()): List<Lugar> {
+        val colunas = colunasDaGrade(n)
+        val linhas = (n + colunas - 1) / colunas
+        val normal = List(n) { Lugar((it % colunas) / colunas.toFloat(), (it / colunas) / linhas.toFloat(), 1f / colunas, 1f / linhas) }
+        val g = grandes.filter { it in 0 until n }.sorted()
+        if (g.isEmpty() || g.size == n) return normal
+        val outras = (0 until n) - g.toSet()
+        fun custo(i: Int, l: Lugar): Float { val dx = (normal[i].meioX - l.meioX) * 2; val dy = normal[i].meioY - l.meioY; return dx * dx + dy * dy }
+
+        val grade = gradeCom(n, g.size)
+        val vagasGrandes: List<Lugar>
+        val vagas: List<Lugar>
+        if (grade != null) {
+            fun bloco(c: Int, l: Int, larg: Int, alt: Int) = Lugar(c / grade.colunas.toFloat(), l / grade.linhas.toFloat(), larg / grade.colunas.toFloat(), alt / grade.linhas.toFloat())
+            val cantos = (0..grade.linhas - grade.altura).flatMap { l -> (0..grade.colunas - grade.largura).map { c -> c to l } }
+            fun lugar(p: Pair<Int, Int>) = bloco(p.first, p.second, grade.largura, grade.altura)
+            fun livre(a: Pair<Int, Int>, b: Pair<Int, Int>) = kotlin.math.abs(a.first - b.first) >= grade.largura || kotlin.math.abs(a.second - b.second) >= grade.altura
+            val escolhidos = if (g.size == 1) listOf(cantos.minBy { custo(g[0], lugar(it)) })
+            else cantos.flatMap { a -> cantos.filter { livre(a, it) }.map { listOf(a, it) } }.minBy { (a, b) -> custo(g[0], lugar(a)) + custo(g[1], lugar(b)) }
+            vagasGrandes = escolhidos.map(::lugar)
+            vagas = (0 until grade.linhas).flatMap { l -> (0 until grade.colunas).map { it to l } }
+                .filter { (c, l) -> escolhidos.none { (bc, bl) -> c in bc until bc + grade.largura && l in bl until bl + grade.altura } }
+                .map { (c, l) -> bloco(c, l, 1, 1) }
+        } else {
+            // Sem um encaixe bom: as grandes numa fila em cima, as outras embaixo.
+            if (g.size > 3 || g.size == 3 && n < 6) return normal
+            val filas = if (outras.size <= 5) 1 else if (outras.size <= 10) 2 else 3
+            val porFila = (outras.size + filas - 1) / filas
+            val altura = 2f / (2 + filas)
+            vagasGrandes = g.indices.map { Lugar(it / g.size.toFloat(), 0f, 1f / g.size, altura) }
+            vagas = List(filas * porFila) { Lugar((it % porFila) / porFila.toFloat(), altura + (it / porFila) / (2f + filas), 1f / porFila, 1f / (2 + filas)) }
+        }
+        // Começa na ordem de leitura e troca de vaga enquanto alguém andar menos.
+        val vagaDe = IntArray(vagas.size) { it }
+        fun soma(k: Int, vaga: Int) = if (k < outras.size) custo(outras[k], vagas[vaga]) else 0f
+        var mudou = true
+        var voltas = 0
+        while (mudou && voltas++ < 20) {
+            mudou = false
+            for (a in vagaDe.indices) for (b in a + 1 until vagaDe.size) {
+                if (soma(a, vagaDe[b]) + soma(b, vagaDe[a]) < soma(a, vagaDe[a]) + soma(b, vagaDe[b]) - 1e-4f) { val t = vagaDe[a]; vagaDe[a] = vagaDe[b]; vagaDe[b] = t; mudou = true }
+            }
+        }
+        return List(n) { i -> val k = g.indexOf(i); if (k >= 0) vagasGrandes[k] else vagas[vagaDe[outras.indexOf(i)]] }
+    }
+
     /** Posição (0–1) no medidor de 50% a 100% da FC máxima. */
     fun fracaoMedidor(pct: Double): Float = ((pct - 50.0) / 50.0).coerceIn(0.0, 1.0).toFloat()
 

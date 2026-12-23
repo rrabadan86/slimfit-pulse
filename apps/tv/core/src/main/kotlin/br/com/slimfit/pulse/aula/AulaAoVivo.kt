@@ -108,6 +108,8 @@ data class EstadoCard(
     val frase: String = "",
     /** Passou do limite dela (D83). */
     val acimaDoLimite: Boolean = false,
+    /** Quase no limite dela, ou acima dele há pouco tempo (D90). */
+    val pertoDoLimite: Boolean = false,
     /** Só no fim da aula (D85). */
     val conquista: String? = null,
 ) {
@@ -115,7 +117,7 @@ data class EstadoCard(
     val minutosAlvo: Int get() = segundosAlvo / 60
     val bateriaBaixa: Boolean get() = (bateriaPct ?: 100) <= 20
     /** O card acende no alvo, acima dele ou com aviso. Quem tem limite só acende acima do alvo se passar do limite dela. */
-    fun aceso(alvo: Zona): Boolean = naZonaAlvo || acimaDoLimite || alerta || (zona != null && zona > alvo && frase != Desafio.NO_SEU_RITMO)
+    fun aceso(alvo: Zona): Boolean = naZonaAlvo || acimaDoLimite || alerta || (zona != null && zona > alvo && !pertoDoLimite && frase != Desafio.NO_SEU_RITMO)
 }
 
 /** Mini gráfico: um ponto a cada 5 s, janela de 5 min. */
@@ -207,6 +209,7 @@ class AulaAoVivo(
         var acima = 0
         var deVolta = 0
         var acimaDoLimite = false
+        var perto = false
     }
 
     private class MedidorSinal {
@@ -283,7 +286,7 @@ class AulaAoVivo(
         acc.ultimaLeituraMs = null; acc.tinhaSinal = false
         acc.sinal = MedidorSinal(); acc.bpmAntes = null; acc.buraco = 0
         acc.ultimos.clear()
-        acc.acimaDoLimite = false; acc.acima = 0; acc.deVolta = 0; acc.seguidos = 0; acc.fora = 0
+        acc.acimaDoLimite = false; acc.perto = false; acc.acima = 0; acc.deVolta = 0; acc.seguidos = 0; acc.fora = 0
         participantes.add(novo)
         participantes.sortBy { it.numeroPulseira }
         porSensor[novo.sensor] = acc
@@ -303,7 +306,7 @@ class AulaAoVivo(
         if (a.p.ficha.limiteBpm == bpm) return
         a.p = a.p.copy(ficha = a.p.ficha.copy(limiteBpm = bpm))
         participantes[i] = a.p
-        a.acimaDoLimite = false; a.acima = 0; a.deVolta = 0
+        a.acimaDoLimite = false; a.perto = false; a.acima = 0; a.deVolta = 0
     }
 
     val numeros: List<Int> get() = participantes.map { it.numeroPulseira }
@@ -411,6 +414,7 @@ class AulaAoVivo(
         if (bpm != null && bpm > limite) { a.acima++; a.deVolta = 0 } else { a.deVolta++; a.acima = 0 }
         if (a.acima >= Desafio.SEG_ACIMA) a.acimaDoLimite = true
         else if (a.deVolta >= Desafio.SEG_DE_VOLTA) a.acimaDoLimite = false
+        a.perto = bpm != null && bpm >= limite - if (a.perto) Desafio.BPM_LONGE else Desafio.BPM_PERTO
     }
 
     /** Quem tem limite não entra na conta: a turma não depende dela, nem a TV a empurra para a zona. */
@@ -496,9 +500,10 @@ class AulaAoVivo(
             ),
             qualidade = a.sinal.ler(a.buraco),
             frase = if (pct == null) "" else Desafio.frase(
-                pct, zona, tipo.zonaAlvo, a.seguidos, a.p.ficha.limiteBpm, a.acimaDoLimite, a.segundosAcima95 > 120, retaFinal, a.pontos, a.p.ficha.recordePontos,
+                pct, zona, tipo.zonaAlvo, a.seguidos, a.p.ficha.limiteBpm, a.acimaDoLimite, a.perto, bpm ?: 0, a.segundosAcima95 > 120, retaFinal, a.pontos, a.p.ficha.recordePontos,
             ),
             acimaDoLimite = a.acimaDoLimite && bpm != null,
+            pertoDoLimite = a.perto && !a.acimaDoLimite && bpm != null,
             conquista = if (fase != FaseAula.FINALIZADA) null
                 else Desafio.conquista(a.pontos, a.segundosAlvo, a.segundosAtivos, a.p.ficha.recordePontos, a.p.ficha.historico, a.p.ficha.limiteBpm != null),
         )

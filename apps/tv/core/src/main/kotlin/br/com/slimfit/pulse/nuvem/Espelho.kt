@@ -102,6 +102,7 @@ object EspelhoJson {
         if (c.frase.isNotEmpty()) put("diz", c.frase)
         // O limite em si não vai (D83): só o aviso, que já aparece na TV.
         if (c.acimaDoLimite) put("acima", true)
+        if (c.pertoDoLimite) put("perto", true)
         c.conquista?.let { put("conquista", it) }
         c.ficha.posicao?.takeIf { it <= 3 }?.let { put("lugar", it) }
     }
@@ -144,7 +145,7 @@ object EspelhoJson {
             historicoPct = c.lista("hist").map { (it as? JsonPrimitive)?.doubleOrNull },
             bateriaPct = c.inteiro("bat"), sinal = c.inteiro("sinal") ?: 0, alerta = c.logico("alerta") == true,
             primeiroNome = c.texto("curto") ?: nome.substringBefore(' '),
-            frase = c.texto("diz") ?: "", acimaDoLimite = c.logico("acima") == true, conquista = c.texto("conquista"),
+            frase = c.texto("diz") ?: "", acimaDoLimite = c.logico("acima") == true, pertoDoLimite = c.logico("perto") == true, conquista = c.texto("conquista"),
             ficha = FichaCard(posicao = c.inteiro("lugar")),
         )
     }
@@ -185,7 +186,7 @@ class AcompanhaEspelho {
         val andou = e.copy(decorridoMs = ms, restanteMs = e.restanteMs?.let { it - (ms - e.decorridoMs) }?.takeIf { it > 0 })
         if (idade <= SEM_CONTATO_MS || e.fase == FaseAula.FINALIZADA) return Exibicao(q.copy(estado = andou), null)
         // Batimento velho parado na tela pareceria de agora.
-        val parados = e.cards.map { it.copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0, alerta = false, tendencia = Tendencia.ESTAVEL, frase = "", acimaDoLimite = false) }
+        val parados = e.cards.map { it.copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0, alerta = false, tendencia = Tendencia.ESTAVEL, frase = "", acimaDoLimite = false, pertoDoLimite = false) }
         val aviso = if (semInternet) "Esta TV está sem internet. A aula continua na TV principal." else "Sem contato com a TV principal. A aula continua lá; esta tela volta sozinha."
         return Exibicao(q.copy(estado = andou.copy(cards = parados), virado = null), aviso)
     }

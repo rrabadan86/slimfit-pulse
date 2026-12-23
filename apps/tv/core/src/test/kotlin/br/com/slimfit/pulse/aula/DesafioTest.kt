@@ -34,15 +34,32 @@ class DesafioTest {
     fun `limite avisa depois de 5 s acima e some apos 10 s de volta`() {
         val a = Aula(aluna(40, FichaAluna(limiteBpm = 130)))
         fun EstadoAula.card() = cards.single()
-        assertEquals("No seu ritmo", a.andar(20, 128).card().frase)
+        assertEquals("No seu ritmo", a.andar(20, 124).card().frase)
         assertFalse(a.andar(3, 134).card().acimaDoLimite, "um pico curto não avisa")
         val c = a.andar(12, 134).card()
         assertTrue(c.acimaDoLimite)
         assertEquals("Baixe para 130", c.frase)
-        assertTrue(a.andar(5, 126).card().acimaDoLimite)
-        val volta = a.andar(12, 126).card()
+        val baixando = a.andar(5, 121).card()
+        assertTrue(baixando.acimaDoLimite)
+        assertEquals("Isso, continue", baixando.frase)
+        val volta = a.andar(12, 121).card()
         assertFalse(volta.acimaDoLimite)
         assertEquals("No seu ritmo", volta.frase)
+    }
+
+    @Test
+    fun `perto do limite avisa antes, sem piscar`() {
+        val a = Aula(aluna(40, FichaAluna(limiteBpm = 130)))
+        fun EstadoAula.card() = cards.single()
+        assertFalse(a.andar(10, 124).card().pertoDoLimite)
+        val perto = a.andar(1, 125).card()
+        assertTrue(perto.pertoDoLimite && !perto.acimaDoLimite)
+        assertEquals("Perto do limite", perto.frase)
+        assertTrue(a.andar(3, 123).card().pertoDoLimite, "oscilar 2 bpm não apaga o aviso")
+        assertFalse(a.andar(1, 121).card().pertoDoLimite)
+        val passou = a.andar(8, 134).card()
+        assertTrue(passou.acimaDoLimite && !passou.pertoDoLimite, "um aviso de cada vez")
+        assertFalse(Aula(aluna(41)).andar(20, 170).card().pertoDoLimite, "quem não tem limite nunca recebe")
     }
 
     @Test
@@ -61,7 +78,7 @@ class DesafioTest {
         assertEquals("Suba 5%", a.andar(10, 150).cards.single().frase)
         assertTrue(a.andar(76, 170).cards.single().frase.matches(Regex("No alvo 1:1\\d")))
         assertEquals("Alivie um pouco", a.andar(15, 184).cards.single().frase)
-        fun f(final: Boolean, pts: Double, rec: Double?, lim: Int? = null) = Desafio.frase(75.0, Zona.Z3, Zona.Z4, 0, lim, false, false, final, pts, rec)
+        fun f(final: Boolean, pts: Double, rec: Double?, lim: Int? = null) = Desafio.frase(75.0, Zona.Z3, Zona.Z4, 0, lim, false, false, 130, false, final, pts, rec)
         assertEquals("Suba 5%", f(false, 91.0, 100.0))
         assertEquals("Recorde em 9 pts", f(true, 91.0, 100.0))
         assertEquals("Recorde em 1 pt", f(true, 99.0, 100.0))

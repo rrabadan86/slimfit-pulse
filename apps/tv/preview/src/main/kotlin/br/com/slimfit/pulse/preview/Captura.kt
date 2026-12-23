@@ -139,6 +139,21 @@ fun main(args: Array<String>) {
         }
     })
     aoVivo("14-limite-e-sem-sinal", dificil, aviso = "Sem internet: 864 batimentos guardados na TV, com envio automático")
+    // Quem passa do limite cresce (D90): uma, duas e três ao mesmo tempo, em cada tamanho de turma.
+    fun comLimite(e: EstadoAula, vararg quem: Int, perto: Int? = null) = e.copy(cards = e.cards.mapIndexed { i, c ->
+        when (i) {
+            in quem -> c.copy(bpm = 138 + i, pctFcMax = 79.0, zona = Zona.Z3, naZonaAlvo = false, acimaDoLimite = true, frase = "Baixe para 135")
+            perto -> c.copy(bpm = 132, pctFcMax = 76.0, zona = Zona.Z3, naZonaAlvo = false, pertoDoLimite = true, frase = "Perto do limite")
+            else -> c.copy(frase = if (c.frase.startsWith("No seu")) "Suba 4%" else c.frase)
+        }
+    })
+    val dez = oito.copy(cards = oito.cards + oito.cards.first().copy(numeroPulseira = 49, primeiroNome = "Maximiliana"))
+    for (n in 2..10) {
+        val e = if (n == 10) dez else rodar(8 * 60 + 14, n = n)
+        aoVivo("14c-limite-$n-uma", comLimite(e, n / 2, perto = 0.takeIf { n > 2 }))
+        if (n > 2) aoVivo("14c-limite-$n-duas", comLimite(e, 0, n - 2))
+        if (n > 5) aoVivo("14c-limite-$n-tres", comLimite(e, 1, 3, n - 1))
+    }
     val doze = dificil.copy(cards = (dificil.cards + dificil.cards.take(3)).mapIndexed { i, c -> c.copy(numeroPulseira = 40 + i, primeiroNome = listOf("Ana P.", "Maximiliana", "Ana C.", "Fernanda")[i % 4]) }, pulseirasSemAluna = listOf(52))
     aoVivo("15-ao-vivo-12", doze, titulo = "Circuito avulsa · 07:00")
     aoVivo("15b-ao-vivo-10", doze.copy(cards = doze.cards.take(10), pulseirasSemAluna = emptyList()))

@@ -48,7 +48,7 @@ São três frentes: a TV da sala, o app da aluna e a gestão. O visual segue o m
    - Cada aluna fica sempre na mesma posição, por ordem de pulseira.
    - Batimentos como maior número do card, com o medidor em volta da foto, % da FC máxima, pontos e uma frase curta.
    - Card inteiro na cor da zona só para quem está na zona-alvo ou acima dela.
-   - Aluna com limite de bpm: aviso quando passa dele, e nunca um pedido para subir.
+   - Aluna com limite de bpm: contorno amarelo chegando perto; passando dele, o card dela cresce e os outros diminuem, sem perder a cor (D90). Nunca um pedido para subir.
    - Calorias, minutos na zona-alvo e mini gráfico no verso do card. Bateria e sinal só quando há problema.
    - Meta da turma no topo, "Todas no alvo", reta final nos últimos 5 min; cronômetro e botão Finalizar.
    - Layout se adapta de 1 a 9 alunas ou mais.

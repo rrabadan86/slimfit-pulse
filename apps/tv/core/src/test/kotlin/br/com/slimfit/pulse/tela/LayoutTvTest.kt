@@ -1,5 +1,7 @@
 package br.com.slimfit.pulse.tela
 
+import kotlin.test.assertTrue
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -93,5 +95,62 @@ class LayoutTest {
             assertEquals(n, filas.sum(), "todas aparecem com $n")
             assertEquals(filas.sorted(), filas, "as filas de cima nunca têm mais que as de baixo ($n)")
         }
+    }
+
+    // ------------------------------------------------ quem passou do limite (D90)
+
+    private fun area(l: LayoutTv.Lugar) = l.largura * l.altura
+
+    @Test
+    fun `lugares - ninguem sai da tela nem fica por cima de outra, em qualquer turma`() {
+        for (n in 1..16) for (a in 0 until n) for (b in a until n) for (c in b until n) {
+            val grandes = setOf(a, b, c)
+            val ls = LayoutTv.lugares(n, grandes)
+            assertEquals(n, ls.size)
+            for (i in ls.indices) {
+                val l = ls[i]
+                assertTrue(l.x >= -1e-4 && l.y >= -1e-4 && l.x + l.largura <= 1.0001 && l.y + l.altura <= 1.0001, "$n $grandes $l")
+                for (j in 0 until i) {
+                    val o = ls[j]
+                    val larg = minOf(l.x + l.largura, o.x + o.largura) - maxOf(l.x, o.x)
+                    val alt = minOf(l.y + l.altura, o.y + o.altura) - maxOf(l.y, o.y)
+                    assertTrue(larg < 1e-3 || alt < 1e-3, "$n $grandes: $i em cima de $j")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `lugares - ate duas crescem em toda turma, e as outras ficam iguais entre si`() {
+        for (n in 2..12) for (a in 0 until n) for (b in a until n) {
+            val grandes = setOf(a, b)
+            if (grandes.size == n) continue
+            val normal = LayoutTv.lugares(n)
+            val ls = LayoutTv.lugares(n, grandes)
+            val outras = ls.indices.filter { it !in grandes }
+            for (g in grandes) {
+                assertTrue(area(ls[g]) > area(normal[g]) * 1.15, "$n $grandes")
+                assertTrue(outras.all { area(ls[g]) > area(ls[it]) * 1.9 }, "$n $grandes")
+            }
+            assertEquals(1, outras.map { (area(ls[it]) * 1000).roundToInt() }.toSet().size)
+        }
+    }
+
+    @Test
+    fun `lugares - na turma de nove ela triplica e cresce no canto em que estava`() {
+        val normal = LayoutTv.lugares(9)
+        for (i in 0..8) assertEquals(3.0, area(LayoutTv.lugares(9, setOf(i))[i]) / area(normal[i]).toDouble(), 0.01)
+        val l = LayoutTv.lugares(9, setOf(6))[6]
+        assertEquals(0f, l.x)
+        assertEquals(1f, l.y + l.altura, 0.001f)
+        val tres = LayoutTv.lugares(9, setOf(0, 4, 8))
+        assertTrue(listOf(0, 4, 8).all { area(tres[it]) > area(tres[1]) * 1.9 })
+    }
+
+    @Test
+    fun `lugares - com quatro ou mais ao mesmo tempo fica a grade normal`() {
+        assertEquals(LayoutTv.lugares(9), LayoutTv.lugares(9, setOf(0, 1, 2, 3)))
+        assertEquals(LayoutTv.lugares(2), LayoutTv.lugares(2, setOf(0, 1)))
+        assertEquals(LayoutTv.lugares(9), LayoutTv.lugares(9, setOf(20)))
     }
 }
