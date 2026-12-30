@@ -34,7 +34,9 @@ import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.receiver.LeituraPulseira
 import br.com.slimfit.pulse.receiver.Protocolos
 import br.com.slimfit.pulse.receiver.RodizioBusca
+import br.com.slimfit.pulse.receiver.ResultadoAnuncio
 import br.com.slimfit.pulse.receiver.SinalFraco
+import br.com.slimfit.pulse.receiver.TesteAnuncio
 import br.com.slimfit.pulse.receiver.TipoReceptor
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -92,6 +94,16 @@ class AndroidBleHeartRateReceiver(
 
     /** O que o rádio ouve agora; null com a busca parada. */
     val diagnostico: StateFlow<DiagnosticoBle?> = _diagnostico.asStateFlow()
+
+    @Volatile private var pedidoTeste: String? = null
+
+    private val _teste = MutableStateFlow<ResultadoAnuncio?>(null)
+
+    /** Teste de leitura sem conectar em andamento (D93). */
+    val teste: StateFlow<ResultadoAnuncio?> = _teste.asStateFlow()
+
+    /** Solta esta pulseira e mostra o que ela transmite sozinha; null volta ao normal. Termina só depois de [TesteAnuncio.PRAZO_MS]. */
+    fun testarSemConectar(endereco: String?) { pedidoTeste = endereco?.uppercase() }
 
     override val tipo = TipoReceptor.BLE
     override val nome = "Bluetooth (0x180D)"
@@ -166,6 +178,7 @@ class AndroidBleHeartRateReceiver(
         /** Ouvidas agora e sem conexão: até quando valem, no [tempo]. */
         val querem = ConcurrentHashMap<String, Long>()
         val fila = FilaConexoes()
+        var teste: TesteAnuncio? = null
         val sinalFraco = SinalFraco()
         val filasLeitura = ConcurrentHashMap<String, ArrayDeque<Pair<UUID, UUID>>>()
         var escaneando = false
@@ -383,6 +396,18 @@ class AndroidBleHeartRateReceiver(
             querem[device.address] = tempo() + OUVIDA_MS
         }
 
+        /** Começa, mantém ou encerra o teste sem conexão: durante ele, a pulseira fica solta. */
+        fun cuidarDoTeste() {
+            val agora = tempo()
+            if (teste?.let { agora - it.inicioMs > TesteAnuncio.PRAZO_MS } == true) pedidoTeste = null
+            val pedido = pedidoTeste
+            if (pedido != teste?.endereco) {
+                teste = pedido?.let { TesteAnuncio(it, agora, infos[it]?.bpm) }
+                pedido?.let { e -> if (gatts.containsKey(e)) { fila.falhou(e, FilaConexoes.SEM_RESPOSTA, agora); fechar(e) }; desistir(e); querem.remove(e) }
+            }
+            _teste.value = teste?.resultado()
+        }
+
         /** Conecta a próxima da fila, se ninguém estiver conectando. */
         fun conectarProxima() {
             val agora = tempo()
@@ -432,6 +457,10 @@ class AndroidBleHeartRateReceiver(
                 i.rssi = r.rssi
                 i.ultimoSinalMs = agora
                 if (anunciaHr) i.anunciaHr = true
+                if (endereco == pedidoTeste) {
+                    anuncio?.bytes?.let { b -> teste?.takeIf { it.endereco == endereco }?.receber(b, infos.values.firstOrNull { it.conectado && it.bpm != null }?.bpm) }
+                    return
+                }
                 querConectar(r.device)
             }
         }
@@ -466,7 +495,7 @@ class AndroidBleHeartRateReceiver(
             val gerente = ctx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
             runCatching { gerente.getConnectedDevices(BluetoothProfile.GATT) }.getOrNull().orEmpty().forEach { d ->
                 val endereco = d.address
-                if (gatts.containsKey(endereco)) return@forEach
+                if (gatts.containsKey(endereco) || endereco == pedidoTeste) return@forEach
                 val nome = runCatching { d.name }.getOrNull()
                 val conhecida = cadastradas().any { it.equals(endereco, ignoreCase = true) }
                 if (!conhecida && !DescobertaBle.pareceMonitorCardiaco(nome, false)) return@forEach
@@ -478,7 +507,7 @@ class AndroidBleHeartRateReceiver(
 
         /** Mantém um pedido de conexão aberto para as pulseiras com número que sumiram (D71). */
         fun manterEsperas() {
-            val quer = ConexoesBle.aguardar(ouvidas.keys.filter { !querem.containsKey(it) }, gatts.keys, maxConexoes, prioridade)
+            val quer = ConexoesBle.aguardar(ouvidas.keys.filter { !querem.containsKey(it) && it != pedidoTeste }, gatts.keys, maxConexoes, prioridade)
             esperas.keys.filter { it !in quer }.forEach(::desistir)
             quer.filter { !esperas.containsKey(it) }.forEach { e ->
                 ouvidas[e]?.connectGatt(ctx, true, callbackGatt, BluetoothDevice.TRANSPORT_LE)?.let { esperas[e] = it }
@@ -517,6 +546,7 @@ class AndroidBleHeartRateReceiver(
                     aproveitarConectadas()
                     manterEsperas()
                 }
+                cuidarDoTeste()
                 conectarProxima()
                 publicar()
                 vizinhos.values.removeAll { agora - it > 60_000 }
@@ -537,6 +567,7 @@ class AndroidBleHeartRateReceiver(
             infos.clear()
             _dispositivos.value = emptyList()
             _diagnostico.value = null
+            _teste.value = null
             _estado.value = EstadoReceptor.Parado
         }
     }

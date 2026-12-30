@@ -18,6 +18,8 @@ import br.com.slimfit.pulse.nuvem.RetratoEspelho
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.receiver.ResultadoAnuncio
+import br.com.slimfit.pulse.receiver.TesteAnuncio
 import br.com.slimfit.pulse.simulacao.DemoSimulacao
 import br.com.slimfit.pulse.simulacao.SimuladorBatimentos
 import br.com.slimfit.pulse.tela.PainelPulseiras
@@ -206,10 +208,10 @@ fun main(args: Array<String>) {
     val cadastro = (40..52).map { n -> PulseiraNuvem("$n", n, "HW9", if (n in listOf(48, 49)) null else mac(n), n != 51, 70, if (n == 47) null else 50_000L) }
     val ligadas = listOf(d(40, 121, -52, 80), d(41, 148, -66, 64), d(42, 162, -75, 12), d(43, 96, -88, 55), d(44, null, -60, 90, semContato = true), d(90, 88, -48, 77), d(91, 74, -71, 60))
     val usos = nove.take(6).mapIndexed { i, n -> 40 + i to UsoPulseira(n.substringBefore(' '), 182) }.toMap()
-    fun pulseiras(nome: String, escolhida: String?, estado: EstadoReceptor, cadastradas: List<PulseiraNuvem> = cadastro, msg: String? = null, vistas: List<DispositivoDetectado> = ligadas, comBanco: Boolean = true, ouvindo: String? = "Ouvindo 14 aparelhos Bluetooth · busca 1 · Chromecast, Android 14", surdo: Boolean = false) = tela(nome) {
+    fun pulseiras(nome: String, escolhida: String?, estado: EstadoReceptor, cadastradas: List<PulseiraNuvem> = cadastro, msg: String? = null, vistas: List<DispositivoDetectado> = ligadas, comBanco: Boolean = true, ouvindo: String? = "Ouvindo 14 aparelhos Bluetooth · busca 1 · Chromecast, Android 14", surdo: Boolean = false, teste: ResultadoAnuncio? = null) = tela(nome) {
         TelaPulseiras(
             estado, PainelPulseiras.montar(cadastradas, vistas, usos, agora), agora, msg, {}, {},
-            if (comBanco) ({}) else null, if (comBanco) ({}) else null, escolhida, {}, ouvindo = ouvindo, surdo = surdo,
+            if (comBanco) ({}) else null, if (comBanco) ({}) else null, escolhida, {}, ouvindo = ouvindo, surdo = surdo, teste = teste, aoTestar = {},
         )
     }
     pulseiras("40-pulseiras", "n:42", EstadoReceptor.Ativo(6))
@@ -217,6 +219,11 @@ fun main(args: Array<String>) {
     pulseiras("40c-pulseiras-dela", "n:104", EstadoReceptor.Ativo(6), cadastro + PulseiraNuvem("104", 104, "Polar H10", mac(104), true, 88, 50_000L, "u", "Fernanda Alves"), vistas = ligadas + d(104, 132, -58, 88))
     pulseiras("40d-pulseiras-surdo", "n:49", EstadoReceptor.Ativo(0), vistas = emptyList(), ouvindo = "Nenhum Bluetooth por perto · busca 2 · falhas ao conectar: 3 (código 133) · Chromecast HD, Android 14", surdo = true)
     pulseiras("40g-pulseiras-nao-conecta", "n:44", EstadoReceptor.Ativo(6), vistas = ligadas.map { if (it.sensor == IdSensor.Ble(mac(44))) it.copy(conectado = false, semContato = false, falhas = 2, codigoFalha = 133) else it }, ouvindo = "Ouvindo 16 aparelhos Bluetooth · melhor pulseira -59 dBm · busca 1 · falhas ao conectar: 2 (código 133) · Intelbras IZY Play, Android 11")
+    val livre46 = ligadas + d(46, 84, -61, 53)
+    pulseiras("40h-pulseiras-livre", "n:46", EstadoReceptor.Ativo(6), vistas = livre46)
+    val anuncio = TesteAnuncio(mac(46), 0, 89).apply { repeat(12) { receber(byteArrayOf(2, 1, 6, 3, 3, 0x0D, 0x18, 9, -1, 72, 19, 1, 0, 88, 53, 7, 12, 9, 48, 57, 53, 45, 48, 48, 49, 50, 51, 52, 53), null) } }.resultado()
+    pulseiras("40i-pulseiras-teste", "n:46", EstadoReceptor.Ativo(6), vistas = livre46, teste = anuncio)
+    pulseiras("40j-pulseiras-teste-espera", "n:46", EstadoReceptor.Ativo(6), vistas = livre46, teste = TesteAnuncio(mac(46), 0, null).resultado())
     pulseiras("40e-pulseiras-sem-bluetooth", "n:48", EstadoReceptor.Indisponivel("O Bluetooth está desligado."), vistas = emptyList())
     pulseiras("40f-pulseiras-vazia", null, EstadoReceptor.Procurando, emptyList(), vistas = emptyList())
     tela("41-avulsa") { TelaAulaAvulsa(listOf(OpcaoTipoAula("1", "SlimFit", Zona.Z4), OpcaoTipoAula("2", "Funcional", Zona.Z3), OpcaoTipoAula("3", "Evento especial", Zona.Z5)), null, false, { _, _ -> }, {}) }

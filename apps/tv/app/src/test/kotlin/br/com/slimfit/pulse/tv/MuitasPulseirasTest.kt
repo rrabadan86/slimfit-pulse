@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.content.pm.PackageManager
@@ -88,7 +89,7 @@ class MuitasPulseirasTest {
             maisJuntas = maxOf(maisJuntas, pulseiras.sumOf { it.abertas.size })
             pulseiras.forEach { it.responder(); it.baterCoracao() }
             val ouvintes = shadowOf(adaptador.bluetoothLeScanner).scanCallbacks.toList()
-            pulseiras.filter { !it.conectada }.forEach { p -> ouvintes.forEach { it.onScanResult(1, ScanResult(p.device, null, -60, 0)) } }
+            pulseiras.filter { !it.conectada }.forEach { p -> ouvintes.forEach { it.onScanResult(1, ScanResult(p.device, ANUNCIO, -60, 0)) } }
         }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
     }
@@ -124,7 +125,27 @@ class MuitasPulseirasTest {
         assertEquals(listOf(60), comBatimento())
     }
 
+    @Test
+    fun `teste sem conectar solta a pulseira, le o que ela transmite e depois reconecta`() {
+        val todas = listOf(Pulseira(43), Pulseira(44))
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(todas, 10)
+        assertEquals(listOf(43, 44), comBatimento())
+        ble.testarSemConectar(todas[1].device.address)
+        ligar(todas, 20)
+        assertEquals("só ela fica solta", listOf(43), comBatimento())
+        val r = ble.teste.value!!
+        assertEquals(90, r.referencia)
+        assertEquals(listOf("campo FF, posição 3"), r.palpites)
+        ble.testarSemConectar(null)
+        ligar(todas, 10)
+        assertEquals(listOf(43, 44), comBatimento())
+        assertEquals(null, ble.teste.value)
+    }
+
     private companion object {
+        val ANUNCIO: ScanRecord = ScanRecord::class.java.getMethod("parseFromBytes", ByteArray::class.java).invoke(null, byteArrayOf(4, -1, 72, 19, 91)) as ScanRecord
+
         val BATIMENTO: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_SERVICE)
         val MEDIDA: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_MEASUREMENT)
         val BATERIA: UUID = UUID.fromString(BleHeartRateReceiver.UUID_BATTERY_SERVICE)

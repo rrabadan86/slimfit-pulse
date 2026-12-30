@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -183,6 +184,8 @@ class MainActivity : ComponentActivity() {
                 var agora by remember { mutableLongStateOf(vm.agora()) }
                 LaunchedEffect(Unit) { while (true) { agora = vm.agora(); delay(1_000) } }
                 val cartoes = remember(agora) { vm.cartoesPulseiras() }
+                val teste by vm.ble.teste.collectAsStateWithLifecycle()
+                DisposableEffect(Unit) { onDispose { vm.ble.testarSemConectar(null) } }
                 TelaPulseiras(
                     estado = estado,
                     cartoes = cartoes,
@@ -197,6 +200,8 @@ class MainActivity : ComponentActivity() {
                     ouvindo = diagnostico?.texto(vm.aparelho),
                     surdo = diagnostico?.surdo == true,
                     sinalFraco = diagnostico?.fraco == true,
+                    teste = teste,
+                    aoTestar = { vm.ble.testarSemConectar(it?.endereco) },
                 )
             }
             is Tela.VincularBle -> {

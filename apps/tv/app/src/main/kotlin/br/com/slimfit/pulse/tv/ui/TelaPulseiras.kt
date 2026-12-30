@@ -52,6 +52,7 @@ import br.com.slimfit.pulse.receiver.DescobertaBle
 import br.com.slimfit.pulse.receiver.DiagnosticoBle
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.receiver.ResultadoAnuncio
 import br.com.slimfit.pulse.tela.CartaoPulseira
 import br.com.slimfit.pulse.tela.CartaoPulseira.Situacao
 import br.com.slimfit.pulse.tela.LayoutTv
@@ -85,6 +86,9 @@ fun TelaPulseiras(
     ouvindo: String? = null,
     surdo: Boolean = false,
     sinalFraco: Boolean = false,
+    /** Leitura sem conectar (D93): o que a pulseira em teste transmite, e como começar ou parar (null). */
+    teste: ResultadoAnuncio? = null,
+    aoTestar: ((IdSensor.Ble?) -> Unit)? = null,
 ) {
     var filtro by rememberSaveable { mutableStateOf(Filtro.TODAS) }
     val lista = when (filtro) {
@@ -171,7 +175,7 @@ fun TelaPulseiras(
                         }
                     }
                 }
-                if (atual != null) Detalhe(atual, agoraMs, focoPainel, focoCartao, voltaParaCartao, aoDarNumero, aoDesvincular)
+                if (atual != null) Detalhe(atual, agoraMs, focoPainel, focoCartao, voltaParaCartao, aoDarNumero, aoDesvincular, teste, aoTestar)
             }
         }
     }
@@ -252,11 +256,21 @@ private fun Detalhe(
     volta: Modifier,
     aoDarNumero: ((IdSensor.Ble) -> Unit)?,
     aoDesvincular: ((IdSensor.Ble) -> Unit)?,
+    teste: ResultadoAnuncio?,
+    aoTestar: ((IdSensor.Ble?) -> Unit)?,
 ) = NaCor(Cores.Fundo) {
     // Dois toques para desvincular; mudar de pulseira ou sair do botão desfaz a pergunta.
     var confirmar by remember(c.chave) { mutableStateOf(false) }
     Column(Modifier.padding(top = 8.dp).width(372.dp).fillMaxHeight().background(Cores.Rosa, RoundedCornerShape(28.dp)).padding(horizontal = 26.dp, vertical = 22.dp)) {
-        TituloQueCabe(c.numero?.toString() ?: "Nova", if (c.nova) 92f else 132f)
+        val emTeste = teste?.takeIf { it.endereco.equals(c.sensor?.endereco, ignoreCase = true) }
+        val podeTestar = aoTestar != null && !c.nova && c.uso == null && c.dona == null && (c.ligada || c.situacao == Situacao.CONECTANDO)
+        if (emTeste != null && aoTestar != null) {
+            PainelTeste(c, emTeste)
+            Spacer(Modifier.weight(1f))
+            BotaoTv("Voltar a conectar", { runCatching { focoCartao.requestFocus() }; aoTestar(null) }, volta.fillMaxWidth().focusRequester(foco), estilo = Estilo.PRETO)
+            return@Column
+        }
+        TituloQueCabe(c.numero?.toString() ?: "Nova", if (c.nova || podeTestar) 92f else 132f)
         (c.uso?.nome ?: c.dona)?.let { TituloQueCabe(it, 36f, largo = false) }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Linha(
@@ -294,7 +308,20 @@ private fun Detalhe(
                     estilo = if (confirmar) Estilo.PRETO else Estilo.CONTORNO,
                 )
             }
+            if (podeTestar) BotaoTv("Testar sem conectar", { runCatching { focoCartao.requestFocus() }; aoTestar?.invoke(sensor) }, volta.fillMaxWidth(), estilo = Estilo.CONTORNO)
         }
+    }
+}
+
+/** Letra grande de propósito: este painel é lido por foto. */
+@Composable
+private fun PainelTeste(c: CartaoPulseira, t: ResultadoAnuncio) {
+    TituloQueCabe("${c.numero} sem conexão", 40f)
+    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Linha(t.referencia?.let { "Batimento para comparar: $it" } ?: "Sem batimento para comparar", 21f)
+        Linha(if (t.anuncios == 0) "Esperando a pulseira transmitir. Deixe-a no braço." else "${t.anuncios} transmissões ouvidas")
+        t.linhas.forEach { Linha(it, 20f) }
+        if (t.anuncios > 0) Linha(if (t.palpites.isEmpty()) "Nenhum valor acompanha o batimento." else "Pode ser o batimento: ${t.palpites.joinToString("; ")}")
     }
 }
 

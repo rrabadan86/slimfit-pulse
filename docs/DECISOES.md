@@ -786,3 +786,11 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 - Conectada, a pulseira passa ao ritmo econômico do Bluetooth: sobra rádio para as outras.
 - Limite de conexões de 9 para 12. Se o aparelho aguentar menos, a aluna da aula que falhar duas vezes toma o lugar de uma pulseira sem uso.
 - Pulseiras mostra "Está ligada, mas ainda não conectou", com as tentativas e o motivo, e o diagnóstico do rádio em duas linhas.
+
+### D93. TV 0.15.3: limite de 6 conexões na TV box, e teste de leitura sem conectar
+- Medido na sala com a 0.15.2 (Box R Lite 4K, Android 14): só 6 pulseiras conectam por vez; as outras falham com o código 133. Desligada uma, a próxima
+  entra. A D92 supunha que não havia limite: errado. O descarte definitivo existia e foi corrigido, mas não era a única causa.
+- O Moovz lia 10 na mesma box; não sabemos como. Hipótese a testar: a pulseira transmite o batimento no próprio anúncio Bluetooth.
+- **Pulseiras → número livre → Testar sem conectar**: solta a pulseira e mostra, em decimal, o que ela transmite, com o batimento de outra pulseira
+  conectada para comparar e o palpite da posição. Volta ao normal ao sair da tela ou em 5 min. Não aparece para pulseira em uso na aula.
+- Se o batimento estiver lá, a TV passa a ler sem conectar. Se não, as opções são rodízio de conexões e o pendrive ANT+; aguardam o resultado.

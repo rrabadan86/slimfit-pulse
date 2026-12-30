@@ -5,6 +5,8 @@ import br.com.slimfit.pulse.aula.AulaAoVivo
 import br.com.slimfit.pulse.dominio.Zona
 import br.com.slimfit.pulse.receiver.EstadoReceptor
 import br.com.slimfit.pulse.receiver.IdSensor
+import br.com.slimfit.pulse.receiver.ResultadoAnuncio
+import br.com.slimfit.pulse.receiver.TesteAnuncio
 import br.com.slimfit.pulse.simulacao.DemoSimulacao
 import br.com.slimfit.pulse.tela.CartaoPulseira
 import br.com.slimfit.pulse.tela.CartaoPulseira.Situacao
@@ -36,6 +38,7 @@ class TelasNovasTest : ControleRemoto() {
     private fun numero(n: Int) = CartaoPulseira(n, sensor(n), Situacao.LIGADA, 100, -60, 80, ultimoSinalMs = 0)
     private val nova = CartaoPulseira(null, sensor(99), Situacao.LIGADA, 88, -50, 80, nomeSensor = "HW9", ultimoSinalMs = 0)
     private val cartoes = mutableStateOf(emptyList<CartaoPulseira>())
+    private val teste = mutableStateOf<ResultadoAnuncio?>(null)
     private val marcada = mutableStateOf<String?>(null)
 
     private fun pulseiras(lista: List<CartaoPulseira>) {
@@ -44,7 +47,8 @@ class TelasNovasTest : ControleRemoto() {
             TelaPulseiras(
                 EstadoReceptor.Ativo(1), cartoes.value, 0L, null, { feitos += "voltar" }, {},
                 { feitos += "numero ${it.endereco.takeLast(2)}" }, { feitos += "desvincular ${it.endereco.takeLast(2)}" },
-                marcada.value, { marcada.value = it },
+                marcada.value, { marcada.value = it }, teste = teste.value,
+                aoTestar = { s -> feitos += "testar ${s?.endereco?.takeLast(2)}"; teste.value = s?.let { TesteAnuncio(it.endereco, 0, 90).resultado() } },
             )
         }
     }
@@ -61,6 +65,17 @@ class TelasNovasTest : ControleRemoto() {
         // Depois de desvincular, o foco volta para o mesmo cartão.
         teclar(BAIXO, OK, OK)
         assertEquals("numero 46", feitos.last())
+    }
+
+    @Test
+    fun `pulseiras - testar sem conectar e voltar so com o controle`() {
+        pulseiras((40..47).map(::numero))
+        teclar(DIREITA, OK, BAIXO, BAIXO, OK)
+        assertEquals(listOf("testar 41"), feitos)
+        teclar(OK, OK)
+        assertEquals(listOf("testar 41", "testar null"), feitos)
+        teclar(OK, OK)
+        assertEquals("numero 41", feitos.last())
     }
 
     @Test
