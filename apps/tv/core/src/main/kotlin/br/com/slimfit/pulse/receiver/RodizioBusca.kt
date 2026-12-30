@@ -59,7 +59,7 @@ data class DiagnosticoBle(
         when (vizinhos) { 0 -> "Nenhum Bluetooth por perto"; 1 -> "Ouvindo 1 aparelho Bluetooth"; else -> "Ouvindo $vizinhos aparelhos Bluetooth" },
         melhorSinal?.let { "melhor pulseira $it dBm" },
         if (modo == RodizioBusca.Modo.AMPLA) "busca 1" else "busca 2",
-        if (falhas > 0) "falhas ao conectar: $falhas (código $ultimaFalha)" else null,
+        if (falhas > 0) "falhas ao conectar: $falhas (${FilaConexoes.motivo(ultimaFalha)})" else null,
         aparelho,
     ).joinToString(" · ")
 

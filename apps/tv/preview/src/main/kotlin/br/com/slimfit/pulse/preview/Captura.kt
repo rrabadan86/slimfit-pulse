@@ -216,6 +216,7 @@ fun main(args: Array<String>) {
     pulseiras("40b-pulseiras-nova", "ble:${mac(90)}", EstadoReceptor.Ativo(6), cadastro.take(4), msg = "Pronto: a pulseira 44 está sem sensor. O sensor aparece em Novas.")
     pulseiras("40c-pulseiras-dela", "n:104", EstadoReceptor.Ativo(6), cadastro + PulseiraNuvem("104", 104, "Polar H10", mac(104), true, 88, 50_000L, "u", "Fernanda Alves"), vistas = ligadas + d(104, 132, -58, 88))
     pulseiras("40d-pulseiras-surdo", "n:49", EstadoReceptor.Ativo(0), vistas = emptyList(), ouvindo = "Nenhum Bluetooth por perto · busca 2 · falhas ao conectar: 3 (código 133) · Chromecast HD, Android 14", surdo = true)
+    pulseiras("40g-pulseiras-nao-conecta", "n:44", EstadoReceptor.Ativo(6), vistas = ligadas.map { if (it.sensor == IdSensor.Ble(mac(44))) it.copy(conectado = false, semContato = false, falhas = 2, codigoFalha = 133) else it }, ouvindo = "Ouvindo 16 aparelhos Bluetooth · melhor pulseira -59 dBm · busca 1 · falhas ao conectar: 2 (código 133) · Intelbras IZY Play, Android 11")
     pulseiras("40e-pulseiras-sem-bluetooth", "n:48", EstadoReceptor.Indisponivel("O Bluetooth está desligado."), vistas = emptyList())
     pulseiras("40f-pulseiras-vazia", null, EstadoReceptor.Procurando, emptyList(), vistas = emptyList())
     tela("41-avulsa") { TelaAulaAvulsa(listOf(OpcaoTipoAula("1", "SlimFit", Zona.Z4), OpcaoTipoAula("2", "Funcional", Zona.Z3), OpcaoTipoAula("3", "Evento especial", Zona.Z5)), null, false, { _, _ -> }, {}) }

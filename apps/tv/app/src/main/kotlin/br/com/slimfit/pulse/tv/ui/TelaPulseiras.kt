@@ -116,7 +116,7 @@ fun TelaPulseiras(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     TituloQueCabe("Pulseiras", 52f)
-                    if (ouvindo != null) Txt(ouvindo, 15f, cor = Cores.TextoSuave, peso = MeioNegrito)
+                    if (ouvindo != null) Txt(ouvindo, 15f, cor = Cores.TextoSuave, peso = MeioNegrito, linhas = 2)
                 }
                 fun estilo(f: Filtro) = if (filtro == f) Estilo.MARCADO else if (f == Filtro.NOVAS && novas > 0) Estilo.AVISO else Estilo.LINHA
                 BotaoTv("Todas ${cartoes.size}", { filtro = Filtro.TODAS }, desceParaCartao.focusRequester(focoFiltro), estilo = estilo(Filtro.TODAS))
@@ -270,6 +270,7 @@ private fun Detalhe(
                 },
                 24f,
             )
+            c.falha?.let { Linha("Está ligada, mas ainda não conectou: $it.") }
             c.dona?.let { Linha("Sensor próprio: só $it usa este número") }
             if (c.situacao == Situacao.SEM_SENSOR) {
                 Linha("Coloque a pulseira no braço. Ela aparece aqui como Nova: escolha-a e dê o número ${c.numero}.")

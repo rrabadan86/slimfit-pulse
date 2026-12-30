@@ -20,6 +20,18 @@ class ConexoesBleTest {
     }
 
     @Test
+    fun `aparelho que aguenta menos - a da aula que falhou tira uma que ninguem usa`() {
+        val quatro = listOf("studio", "aula2", "s2", "s3")
+        fun d(novo: String, falhas: Int, conectados: List<String> = quatro) =
+            ConexoesBle.decidirComFalhas(conectados, novo, 12, falhas) { nivel[it] ?: 1 }
+        assertEquals(Decisao.Conectar, d("aula1", falhas = 1))
+        assertEquals(Decisao.Trocar("studio"), d("aula1", falhas = 2))
+        assertEquals(Decisao.Conectar, d("s4", falhas = 5), "livre não tira ninguém")
+        assertEquals(Decisao.Conectar, d("aula1", falhas = 5, conectados = listOf("studio")), "com uma só, o problema é outro")
+        assertEquals(Decisao.Conectar, ConexoesBle.decidirComFalhas(List(5) { "a$it" }, "aula1", 12, 3) { 2 }, "todas da aula: só tenta de novo")
+    }
+
+    @Test
     fun `cheio, ninguem sai para alguem igual ou menor`() {
         assertEquals(Decisao.Esperar, decidir(listOf("aula1"), "aula2", max = 1))
         assertEquals(Decisao.Esperar, decidir(listOf("rua"), "outro da rua", max = 1))

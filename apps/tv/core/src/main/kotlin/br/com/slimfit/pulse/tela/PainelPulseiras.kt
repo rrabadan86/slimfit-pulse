@@ -2,6 +2,7 @@ package br.com.slimfit.pulse.tela
 
 import br.com.slimfit.pulse.nuvem.PulseiraNuvem
 import br.com.slimfit.pulse.receiver.DispositivoDetectado
+import br.com.slimfit.pulse.receiver.FilaConexoes
 import br.com.slimfit.pulse.receiver.IdSensor
 import java.time.Instant
 import java.time.ZoneId
@@ -25,6 +26,8 @@ data class CartaoPulseira(
     val ultimoSinalMs: Long? = null,
     /** Sensor próprio (D66): nome da dona. */
     val dona: String? = null,
+    /** Ligada e ouvida, mas a conexão falhou: "2 tentativas, código 133". */
+    val falha: String? = null,
 ) {
     enum class Situacao { LIGADA, SEM_CONTATO, CONECTANDO, DESLIGADA, SEM_SENSOR, MANUTENCAO }
 
@@ -61,12 +64,13 @@ object PainelPulseiras {
                 bpm = d?.let(::bpmDe), rssiDbm = d?.rssiDbm, bateria = d?.bateriaPct ?: p.bateria,
                 uso = usos[p.numero], nomeSensor = d?.nome, ultimoSinalMs = d?.ultimoSinalMs ?: p.ultimoSinalMs,
                 dona = p.donaId?.let { p.donaNome?.substringBefore(' ') ?: "aluna" },
+                falha = d?.let(::falhaDe),
             )
         }
         val conhecidos = cadastradas.mapNotNull { it.bleId?.uppercase() }.toSet()
         val novas = porMac.filterKeys { it !in conhecidos }
             .map { (mac, d) ->
-                CartaoPulseira(null, IdSensor.Ble(mac), situacaoDe(d), bpmDe(d), d.rssiDbm, d.bateriaPct, null, d.nome, d.ultimoSinalMs)
+                CartaoPulseira(null, IdSensor.Ble(mac), situacaoDe(d), bpmDe(d), d.rssiDbm, d.bateriaPct, null, d.nome, d.ultimoSinalMs, falha = falhaDe(d))
             }
             .sortedWith(compareByDescending<CartaoPulseira> { it.rssiDbm ?: Int.MIN_VALUE }.thenBy { it.chave })
         return comNumero + novas
@@ -77,6 +81,10 @@ object PainelPulseiras {
         d.semContato -> CartaoPulseira.Situacao.SEM_CONTATO
         else -> CartaoPulseira.Situacao.LIGADA
     }
+
+    private fun falhaDe(d: DispositivoDetectado): String? =
+        if (d.conectado || d.falhas == 0) null
+        else "${d.falhas} ${if (d.falhas == 1) "tentativa" else "tentativas"}, ${FilaConexoes.motivo(d.codigoFalha)}"
 
     private fun bpmDe(d: DispositivoDetectado) = d.bpm?.takeIf { it > 0 && d.conectado && !d.semContato }
 

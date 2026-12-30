@@ -1,0 +1,132 @@
+package br.com.slimfit.pulse.tv
+
+import android.Manifest
+import android.app.Application
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattService
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.ScanResult
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Looper
+import android.os.SystemClock
+import androidx.test.core.app.ApplicationProvider
+import br.com.slimfit.pulse.receiver.BleHeartRateReceiver
+import br.com.slimfit.pulse.receiver.ConexoesBle
+import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.UUID
+
+/** O receptor de verdade com um rádio de mentira: 10 pulseiras ligadas ao mesmo tempo, como na sala (D92). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class MuitasPulseirasTest {
+    private inner class Pulseira(val numero: Int, var pelaMetade: Int = 0, var muda: Int = 0) {
+        val device: BluetoothDevice = adaptador.getRemoteDevice("C4:8A:1F:00:00:%02X".format(numero)).also { shadowOf(it).setName("HW807") }
+        val respondidas = mutableSetOf<BluetoothGatt>()
+        var gatt: BluetoothGatt? = null
+        val conectada get() = gatt?.let { !shadowOf(it).isClosed } == true
+        val abertas get() = shadowOf(device).bluetoothGatts.filter { it !in respondidas && !shadowOf(it).isClosed }
+
+        fun responder() = abertas.forEach { g ->
+            respondidas += g
+            if (muda > 0) { muda--; return@forEach }
+            gatt = g
+            val servico = if (pelaMetade > 0) { pelaMetade--; BluetoothGattService(BATERIA, 0) }
+            else BluetoothGattService(BATIMENTO, 0).also { it.addCharacteristic(BluetoothGattCharacteristic(MEDIDA, 16, 1)) }
+            shadowOf(g).addDiscoverableService(servico)
+            shadowOf(g).gattCallback.onConnectionStateChange(g, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED)
+        }
+
+        fun baterCoracao() {
+            val g = gatt?.takeIf { conectada } ?: return
+            val c = g.getService(BATIMENTO)?.getCharacteristic(MEDIDA) ?: return
+            shadowOf(g).gattCallback.onCharacteristicChanged(g, c, byteArrayOf(0x06, 90))
+        }
+    }
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val adaptador: BluetoothAdapter = (app.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+    private val escopo = CoroutineScope(Dispatchers.Main)
+    private lateinit var ble: AndroidBleHeartRateReceiver
+    private var busca: Job? = null
+    private var maisJuntas = 0
+
+    @Before
+    fun preparar() {
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE, true)
+        shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        shadowOf(adaptador).setEnabled(true)
+        ble = AndroidBleHeartRateReceiver(app, relogio = { SystemClock.elapsedRealtime() + 1_000_000 })
+    }
+
+    @After
+    fun fechar() = escopo.cancel()
+
+    private fun ligar(pulseiras: List<Pulseira>, segundos: Int) {
+        if (busca == null) busca = escopo.launch { ble.leituras().collect { } }
+        repeat(segundos * 2) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            maisJuntas = maxOf(maisJuntas, pulseiras.sumOf { it.abertas.size })
+            pulseiras.forEach { it.responder(); it.baterCoracao() }
+            val ouvintes = shadowOf(adaptador.bluetoothLeScanner).scanCallbacks.toList()
+            pulseiras.filter { !it.conectada }.forEach { p -> ouvintes.forEach { it.onScanResult(1, ScanResult(p.device, null, -60, 0)) } }
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+    }
+
+    private fun comBatimento() = ble.dispositivos.value.filter { it.conectado && it.bpm == 90 }.map { it.sensor.chave.takeLast(2).toInt(16) }.sorted()
+
+    @Test
+    fun `dez ligadas juntas, tres respondem pela metade na primeira vez - todas mandam batimento`() {
+        val todas = (40..49).map { Pulseira(it, pelaMetade = if (it in listOf(41, 42, 44)) 1 else 0) }
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(todas, 40)
+        assertEquals((40..49).toList(), comBatimento())
+        assertEquals("uma conexão por vez", 1, maisJuntas)
+    }
+
+    @Test
+    fun `uma que nunca responde nao segura as outras`() {
+        val todas = listOf(Pulseira(40, muda = 99)) + (41..44).map { Pulseira(it) }
+        ble.prioridade = { if (it.endsWith("28")) ConexoesBle.NA_AULA else ConexoesBle.CADASTRADO }
+        ligar(todas, 60)
+        assertEquals((41..44).toList(), comBatimento())
+        val muda = ble.dispositivos.value.single { it.sensor.chave.endsWith("28") }
+        assertTrue("aparece como ligada, com o motivo: $muda", !muda.conectado && muda.falhas > 0)
+    }
+
+    @Test
+    fun `desconhecida sem batimentos sai da lista, e volta quando ganha numero`() {
+        val p = Pulseira(60, pelaMetade = 3)
+        ligar(listOf(p), 25)
+        assertEquals(emptyList<Int>(), ble.dispositivos.value.map { it.sensor.chave })
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(listOf(p), 25)
+        assertEquals(listOf(60), comBatimento())
+    }
+
+    private companion object {
+        val BATIMENTO: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_SERVICE)
+        val MEDIDA: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_MEASUREMENT)
+        val BATERIA: UUID = UUID.fromString(BleHeartRateReceiver.UUID_BATTERY_SERVICE)
+    }
+}

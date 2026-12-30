@@ -52,4 +52,13 @@ class PainelPulseirasTest {
         assertEquals("vista 19/12", PainelPulseiras.vista(ms("2026-12-19T20:00:00Z"), hoje, fuso))
         assertEquals("sem sinal ainda", PainelPulseiras.vista(null, hoje, fuso))
     }
+
+    @Test
+    fun `ligada que nao conecta diz por que`() {
+        val d = DispositivoDetectado(IdSensor.Ble("AA:00:00:00:00:77"), "HW807", -60, null, null, conectado = false, ultimoSinalMs = 1_000, falhas = 2, codigoFalha = 133)
+        fun cartao(x: DispositivoDetectado) = PainelPulseiras.montar(emptyList(), listOf(x), emptyMap(), 1_000).single()
+        assertEquals("2 tentativas, código 133", cartao(d).falha)
+        assertEquals("1 tentativa, sem resposta", cartao(d.copy(falhas = 1, codigoFalha = -1)).falha)
+        assertEquals(null, cartao(d.copy(conectado = true)).falha)
+    }
 }

@@ -774,3 +774,15 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 - Relato: 13 pulseiras cadastradas, a TV mostrava só 9, o número de vagas. Enquanto há vaga, todas as livres aparecem; o limite da turma continua valendo na hora de adicionar.
 - Pulseira livre sem sensor vinculado diz "sem sensor". Na aula, o card dela diz "Sem sensor, vincule em Pulseiras" em vez de "Sem sinal, chegue perto da TV", que mandava procurar no lugar errado.
 - A foto não fica mais apagada quando falta sinal: parecia foto ruim. O contorno tracejado e o texto já avisam.
+
+### D92. TV 0.15.2: muitas pulseiras ligadas ao mesmo tempo
+- Relato na sala: com 9 pulseiras ligadas, 6 conectaram; a 41, a 42 e a 44 ficaram "desligada" depois de vinculadas. O Moovz, na mesma TV box e por
+  Bluetooth, lia 10 juntas: não é limite da box.
+- Causa provável, pelo código (falta confirmar na sala): se a pulseira conectava e a lista de serviços vinha sem o batimento, o app a deixava de lado
+  para sempre e a escondia, mesmo ligada e com número. Isso acontece quando várias conexões abrem no mesmo instante, que era o que o app fazia.
+- **Uma conexão por vez** (`FilaConexoes`), primeiro quem está na aula. Sem resposta em 15 s, passa a vez. Quem falha espera 3, 6 e 12 s.
+- Pulseira com número, ou que anuncia batimentos, nunca é descartada; o app apaga a lista guardada pelo Android e tenta de novo. A desconhecida fica de
+  lado por 2 min depois de 3 respostas sem batimentos.
+- Conectada, a pulseira passa ao ritmo econômico do Bluetooth: sobra rádio para as outras.
+- Limite de conexões de 9 para 12. Se o aparelho aguentar menos, a aluna da aula que falhar duas vezes toma o lugar de uma pulseira sem uso.
+- Pulseiras mostra "Está ligada, mas ainda não conectou", com as tentativas e o motivo, e o diagnóstico do rádio em duas linhas.
