@@ -275,4 +275,26 @@ class SessaoAulaTest {
         assertEquals(0.0, zero.estado.value.cards.first { it.numeroPulseira == 43 }.pontos)
         e3.cancel()
     }
+
+    @Test fun `sensor vinculado no meio da aula - o aviso some e o batimento chega`() {
+        val escopo = TestScope(StandardTestDispatcher())
+        val daBia = flow {
+            while (true) { emit(LeituraPulseira(IdSensor.Ble("AA:00:00:00:00:44"), 140, inicio + escopo.testScheduler.currentTime)); delay(1000) }
+        }
+        val s = SessaoAula(
+            escopo, dados(), { daBia }, emptyMap(), FilaOffline(FilaEmMemoria()), "rec-1",
+            relogio = { inicio + escopo.testScheduler.currentTime }, hoje = LocalDate.of(2026, 12, 22), trilho = StandardTestDispatcher(escopo.testScheduler),
+        )
+        fun card(n: Int) = s.estado.value.cards.first { it.numeroPulseira == n }
+        escopo.runCurrent()
+        s.iniciar()
+        escopo.advanceTimeBy(5_000)
+        assertTrue(card(44).semSensor && card(44).bpm == null)
+        assertTrue(!card(43).semSensor, "tem sensor, só não chegou sinal")
+        s.trocarPulseiras(listOf(44 to part(44, "AA:00:00:00:00:44", "Bia Teste")))
+        escopo.advanceTimeBy(5_000)
+        assertEquals(140, card(44).bpm)
+        assertTrue(!card(44).semSensor)
+        escopo.cancel()
+    }
 }

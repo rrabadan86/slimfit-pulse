@@ -769,3 +769,8 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 - Faltando 5 bpm para o limite, contorno amarelo e "Perto do limite"; some 8 bpm abaixo, para não piscar. Já baixando, "Isso, continue" no lugar de "Baixe para 135".
 - Cada card vai para a vaga mais próxima de onde estava e volta ao lugar no fim (`LayoutTv.lugares`). O controle continua no mesmo card.
 - O movimento só desliza e estica o card já montado no tamanho novo, para não pesar no Chromecast. O espelho faz igual (`perto` no retrato).
+
+### D91. TV 0.15.1: todas as pulseiras na chegada, e "sem sensor" às claras
+- Relato: 13 pulseiras cadastradas, a TV mostrava só 9, o número de vagas. Enquanto há vaga, todas as livres aparecem; o limite da turma continua valendo na hora de adicionar.
+- Pulseira livre sem sensor vinculado diz "sem sensor". Na aula, o card dela diz "Sem sensor, vincule em Pulseiras" em vez de "Sem sinal, chegue perto da TV", que mandava procurar no lugar errado.
+- A foto não fica mais apagada quando falta sinal: parecia foto ruim. O contorno tracejado e o texto já avisam.

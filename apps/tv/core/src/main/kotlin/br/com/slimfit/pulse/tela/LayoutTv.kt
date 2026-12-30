@@ -152,13 +152,12 @@ object LayoutTv {
     }
 
     /**
-     * Pulseiras na tela de chegada: as da turma e as que ligaram entram sempre; as livres completam as vagas.
+     * Pulseiras na tela de chegada: as da turma e as que ligaram entram sempre. Enquanto há vaga, todas as livres aparecem, mesmo que
+     * sejam mais que as vagas: a professora escolhe qualquer uma (D91). Turma cheia, nenhuma.
      * Em ordem de número, para cada uma ficar no seu lugar.
      */
     fun lugares(daTurma: List<Int>, ligadas: List<Int>, livres: List<Int>, vagas: Int): List<Int> {
-        val certas = (daTurma + ligadas).distinct()
-        val sobram = (vagas - certas.size).coerceAtLeast(0)
-        return (certas + livres.filter { it !in certas }.sorted().take(sobram)).sorted()
+        return (daTurma + ligadas + if (daTurma.size < vagas) livres else emptyList()).distinct().sorted()
     }
 
     /** Círculos em grade: colunas e tamanho para [n] caberem em [largura]×[altura], com [texto] embaixo de cada um. */

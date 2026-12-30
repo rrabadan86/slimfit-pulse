@@ -103,6 +103,7 @@ object EspelhoJson {
         // O limite em si não vai (D83): só o aviso, que já aparece na TV.
         if (c.acimaDoLimite) put("acima", true)
         if (c.pertoDoLimite) put("perto", true)
+        if (c.semSensor) put("semSensor", true)
         c.conquista?.let { put("conquista", it) }
         c.ficha.posicao?.takeIf { it <= 3 }?.let { put("lugar", it) }
     }
@@ -145,7 +146,7 @@ object EspelhoJson {
             historicoPct = c.lista("hist").map { (it as? JsonPrimitive)?.doubleOrNull },
             bateriaPct = c.inteiro("bat"), sinal = c.inteiro("sinal") ?: 0, alerta = c.logico("alerta") == true,
             primeiroNome = c.texto("curto") ?: nome.substringBefore(' '),
-            frase = c.texto("diz") ?: "", acimaDoLimite = c.logico("acima") == true, pertoDoLimite = c.logico("perto") == true, conquista = c.texto("conquista"),
+            frase = c.texto("diz") ?: "", acimaDoLimite = c.logico("acima") == true, pertoDoLimite = c.logico("perto") == true, semSensor = c.logico("semSensor") == true, conquista = c.texto("conquista"),
             ficha = FichaCard(posicao = c.inteiro("lugar")),
         )
     }

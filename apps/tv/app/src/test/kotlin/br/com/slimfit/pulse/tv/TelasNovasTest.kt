@@ -212,7 +212,15 @@ class TelasNovasTest : ControleRemoto() {
     fun `chegada - dos botoes aos lugares e de volta`() {
         chegada(alunas = 4)
         teclar(CIMA, OK, DIREITA, OK, BAIXO, OK, ESQUERDA, ESQUERDA, OK)
-        assertEquals(listOf("aluna 40", "aluna 41", "livre 44", "iniciar"), feitos)
+        assertEquals(listOf("aluna 40", "aluna 41", "livre 46", "iniciar"), feitos)
+    }
+
+    @Test
+    fun `chegada - com mais pulseiras que vagas, o controle chega em todas`() {
+        chegada(alunas = 0)
+        teclar(CIMA, OK)
+        for (linha in 0..2) { repeat(4) { teclar(DIREITA, OK) }; teclar(BAIXO, OK, *IntArray(4) { ESQUERDA }, DIREITA, ESQUERDA) ; teclar(CIMA, *IntArray(linha + 1) { BAIXO }, OK) }
+        assertEquals((40..52).toSet(), feitos.filter { it.startsWith("livre") }.map { it.substringAfter(' ').toInt() }.toSet())
     }
 
     @Test

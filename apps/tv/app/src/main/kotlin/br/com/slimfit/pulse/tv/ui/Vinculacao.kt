@@ -31,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -244,7 +243,7 @@ fun TelaOpcoesAluna(
             Spacer(Modifier.weight(1f))
             val semSinal = aluna.semId || aluna.comSinal == false
             Box(Modifier.size(380.dp).align(Alignment.CenterHorizontally)) {
-                if (semSinal) Box(Modifier.fillMaxSize().background(Cores.Texto, CircleShape).tracejado(380.dp, 12.dp, Cores.Fundo), contentAlignment = Alignment.Center) { Box(Modifier.alpha(0.5f)) { AvatarTv(aluna.nome, aluna.fotoUrl, 356.dp) } }
+                if (semSinal) Box(Modifier.fillMaxSize().background(Cores.Texto, CircleShape).tracejado(380.dp, 12.dp, Cores.Fundo), contentAlignment = Alignment.Center) { AvatarTv(aluna.nome, aluna.fotoUrl, 340.dp) }
                 else FotoComBorda(aluna.nome, aluna.fotoUrl, 380f, 14f, Cores.Fundo, aluna.bpm?.let { Modifier.batendo(rememberBatida(it)) } ?: Modifier)
             }
             Spacer(Modifier.weight(1f))

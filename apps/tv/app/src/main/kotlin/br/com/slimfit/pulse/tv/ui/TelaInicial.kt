@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -193,7 +192,7 @@ private fun CartaoAula(a: AulaDoDia, modifier: Modifier, aoClicar: () -> Unit) {
 
 // ------------------------------------------------------------------- chegada
 
-private class Lugar(val numero: Int, val aluna: AlunaPreAula?, val ligada: PulseiraLigada?)
+private class Lugar(val numero: Int, val aluna: AlunaPreAula?, val ligada: PulseiraLigada?, val semId: Boolean)
 
 @Composable
 private fun Chegada(
@@ -203,7 +202,7 @@ private fun Chegada(
     val focoBotao = remember { FocusRequester() }
     val focoLugar = remember { FocusRequester() }
     val numeros = LayoutTv.lugares(ui.alunas.map { it.numero }, ui.ligadas.map { it.numero }, ui.pulseirasLivres, ui.vagas)
-    val lugares = numeros.map { n -> Lugar(n, ui.alunas.firstOrNull { it.numero == n }, ui.ligadas.firstOrNull { it.numero == n }) }
+    val lugares = numeros.map { n -> Lugar(n, ui.alunas.firstOrNull { it.numero == n }, ui.ligadas.firstOrNull { it.numero == n }, n in ui.livresSemId) }
     val chama = ui.ligadas.minByOrNull { it.numero }?.takeIf { ui.podeAdicionar && aoTocarLigada != null }
     var noPrincipal by remember { mutableStateOf(false) }
     var noLugar by remember { mutableStateOf(false) }
@@ -275,7 +274,7 @@ private fun Chegada(
     }
 }
 
-/** Círculo de um lugar: a foto batendo, a foto apagada sem sinal, a pulseira que ligou ou o número livre. */
+/** Círculo de um lugar: a foto batendo, a foto parada e tracejada sem sinal, a pulseira que ligou ou o número livre. */
 @Composable
 private fun LugarNaTurma(lugar: Lugar, nome: String?, tamanho: Float, espelho: Boolean, foco: Modifier, modifier: Modifier, aoClicar: () -> Unit) {
     val a = lugar.aluna
@@ -283,13 +282,13 @@ private fun LugarNaTurma(lugar: Lugar, nome: String?, tamanho: Float, espelho: B
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val m = foco.size(tamanho.dp)
         if (espelho) Box(m) { DesenhoDoLugar(lugar, tamanho) } else Tocavel(aoClicar, m, (tamanho / 2).dp) { DesenhoDoLugar(lugar, tamanho) }
-        val f = (tamanho / 144f).coerceIn(0.75f, 1f)
+        val f = (tamanho / 144f).coerceIn(0.85f, 1f)
         Box(Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp).height((27 * f).dp), contentAlignment = Alignment.Center) {
             TituloQueCabe(nome ?: dona?.let { primeiroNome(it.nome) } ?: if (lugar.ligada != null) "De quem é?" else "Livre", 24f * f, alinhar = TextAlign.Center, largo = false)
         }
         Txt(
             when {
-                a == null -> if (dona != null) "sensor dela" else ""
+                a == null -> if (dona != null) "sensor dela" else if (lugar.semId) "sem sensor" else ""
                 a.semId -> "${a.numero}, sem sensor"
                 a.comSinal == false -> "${a.numero}, sem sinal"
                 else -> "${a.numero}"
@@ -314,7 +313,7 @@ private fun DesenhoDoLugar(lugar: Lugar, tamanho: Float) {
             }
         }
         a != null -> Box(Modifier.fillMaxSize().background(Cores.Texto, CircleShape).tracejado(tamanho.dp, 6.dp, Cores.Fundo), contentAlignment = Alignment.Center) {
-            Box(Modifier.alpha(0.4f)) { AvatarTv(a.nome, a.fotoUrl, (tamanho - 12).dp) }
+            AvatarTv(a.nome, a.fotoUrl, (tamanho - 20).dp)
         }
         lugar.ligada != null -> {
             val volta = rememberBatida(lugar.ligada.bpm ?: 75)

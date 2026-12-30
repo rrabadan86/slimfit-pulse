@@ -54,6 +54,8 @@ data class PreAulaUi(
     val alunas: List<AlunaPreAula> = emptyList(),
     val vagas: Int = 9,
     val pulseirasLivres: List<Int> = emptyList(),
+    /** Das livres, as que ainda não têm sensor cadastrado: não mandam batimento. */
+    val livresSemId: Set<Int> = emptySet(),
     val ligadas: List<PulseiraLigada> = emptyList(),
     /** A vinculação abriu ou a aula está em andamento: a TV mostra a chegada sozinha. */
     val aberta: Boolean = false,

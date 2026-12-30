@@ -110,6 +110,8 @@ data class EstadoCard(
     val acimaDoLimite: Boolean = false,
     /** Quase no limite dela, ou acima dele há pouco tempo (D90). */
     val pertoDoLimite: Boolean = false,
+    /** A pulseira dela não tem sensor vinculado: chegar perto da TV não resolve (D91). */
+    val semSensor: Boolean = false,
     /** Só no fim da aula (D85). */
     val conquista: String? = null,
 ) {
@@ -503,6 +505,7 @@ class AulaAoVivo(
                 pct, zona, tipo.zonaAlvo, a.seguidos, a.p.ficha.limiteBpm, a.acimaDoLimite, a.perto, bpm ?: 0, a.segundosAcima95 > 120, retaFinal, a.pontos, a.p.ficha.recordePontos,
             ),
             acimaDoLimite = a.acimaDoLimite && bpm != null,
+            semSensor = bpm == null && (a.p.sensor as? IdSensor.Simulado)?.let { it.id < 0 } == true,
             pertoDoLimite = a.perto && !a.acimaDoLimite && bpm != null,
             conquista = if (fase != FaseAula.FINALIZADA) null
                 else Desafio.conquista(a.pontos, a.segundosAlvo, a.segundosAtivos, a.p.ficha.recordePontos, a.p.ficha.historico, a.p.ficha.limiteBpm != null),

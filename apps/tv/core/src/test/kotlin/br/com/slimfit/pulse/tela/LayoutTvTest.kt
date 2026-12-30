@@ -22,8 +22,9 @@ class LayoutTest {
     }
 
     @Test
-    fun `chegada mostra a turma, quem ligou e completa com as livres`() {
-        assertEquals(listOf(40, 41, 42, 43), LayoutTv.lugares(listOf(41, 40), emptyList(), listOf(44, 43, 42), 4))
+    fun `chegada mostra a turma, quem ligou e todas as livres enquanto ha vaga`() {
+        assertEquals((40..52).toList(), LayoutTv.lugares(emptyList(), emptyList(), (40..52).toList(), 9), "13 pulseiras para 9 vagas: nenhuma some")
+        assertEquals((40..44).toList(), LayoutTv.lugares(listOf(41, 40), emptyList(), listOf(44, 43, 42), 4))
         assertEquals(listOf(40, 41, 49), LayoutTv.lugares(listOf(41, 40), listOf(49), listOf(42, 49), 2), "quem está na turma ou ligou nunca some")
     }
 

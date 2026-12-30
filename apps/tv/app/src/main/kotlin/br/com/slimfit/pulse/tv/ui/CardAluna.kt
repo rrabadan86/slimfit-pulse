@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -197,9 +196,9 @@ private fun FrenteCard(card: EstadoCard, zonaAlvo: Zona, compacto: Boolean, dica
 private fun TextosDaFrente(card: EstadoCard, forma: Forma, corNumero: Color, dica: String, xAnel: Dp, margem: Dp) {
     val comSinal = card.bpm != null
     val pontos = if (comSinal) "${card.pontos.roundToInt()} pts" else "pulseira ${card.numeroPulseira}"
-    val frase = if (comSinal) card.frase else dica
+    val frase = if (comSinal) card.frase else if (card.semSensor) "Vincule em Pulseiras" else dica
     val numero = @Composable { tam: Float, unidadeEmbaixo: Boolean ->
-        if (!comSinal) TituloQueCabe("Sem sinal", tam * 0.55f, largo = false)
+        if (!comSinal) TituloQueCabe(if (card.semSensor) "Sem sensor" else "Sem sinal", tam * 0.55f, largo = false)
         else if (unidadeEmbaixo) Column {
             Titulo("${card.bpm}", tam, cor = corNumero, fonte = LocalFontes.current.numero)
             Txt("bpm", tam * 0.25f, Modifier.padding(start = 3.dp), cor = corNumero)
@@ -272,7 +271,7 @@ private fun AnelDaAluna(card: EstadoCard, alvo: Zona, aceso: Boolean, cor: Color
             arco(if (aceso) Color.White else Cores.Apagado, LayoutTv.fracaoMedidor(alvo.minPct), LayoutTv.fracaoMedidor(alvo.maxPct), StrokeCap.Butt)
             if (fracao > 0f) arco(if (aceso) Cores.Fundo else cor, 0f, fracao, StrokeCap.Round)
         }
-        Box(Modifier.offset(tamanho * (27f / 160f), tamanho * (22f / 160f)).then(if (batida != null) Modifier.batendo(batida) else Modifier.alpha(0.4f))) { AvatarTv(card.nome, card.fotoUrl, foto) }
+        Box(Modifier.offset(tamanho * (27f / 160f), tamanho * (22f / 160f)).then(if (batida != null) Modifier.batendo(batida) else Modifier)) { AvatarTv(card.nome, card.fotoUrl, foto) }
         val lugar = card.ficha.posicao?.takeIf { comLugar && it <= 3 }
         if (lugar != null) Box(Modifier.align(Alignment.TopEnd).size(tamanho * (44f / 160f)).background(Cores.Fundo, CircleShape), contentAlignment = Alignment.Center) {
             Txt("${lugar}º", tamanho.value * 21f / 160f, cor = Color.White, peso = Pesado)

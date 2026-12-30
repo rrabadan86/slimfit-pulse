@@ -42,11 +42,11 @@ class EspelhoTest {
     fun `meta, reta final, avisos e lugares chegam na espelho sem o limite de ninguem`() {
         val e = estado.copy(
             metaTurma = 900, restanteMs = 90_000, todasEmMs = 599_000,
-            cards = estado.cards.mapIndexed { i, c -> c.copy(acimaDoLimite = i == 2, pertoDoLimite = i == 3, conquista = "Primeira aula".takeIf { i == 1 }, ficha = c.ficha.copy(posicao = i + 1)) },
+            cards = estado.cards.mapIndexed { i, c -> c.copy(acimaDoLimite = i == 2, pertoDoLimite = i == 3, semSensor = i == 4, conquista = "Primeira aula".takeIf { i == 1 }, ficha = c.ficha.copy(posicao = i + 1)) },
         )
         val lido = retrato(e).quadro.estado
         assertEquals(listOf<Any?>(900, 90_000L, 599_000L), listOf(lido.metaTurma, lido.restanteMs, lido.todasEmMs))
-        assertEquals(e.cards.map { listOf(it.frase, it.acimaDoLimite, it.pertoDoLimite, it.conquista) }, lido.cards.map { listOf(it.frase, it.acimaDoLimite, it.pertoDoLimite, it.conquista) })
+        assertEquals(e.cards.map { listOf(it.frase, it.acimaDoLimite, it.pertoDoLimite, it.semSensor, it.conquista) }, lido.cards.map { listOf(it.frase, it.acimaDoLimite, it.pertoDoLimite, it.semSensor, it.conquista) })
         assertEquals(listOf(1, 2, 3, null), lido.cards.take(4).map { it.ficha.posicao })
         assertTrue("limite" !in EspelhoJson.escrever("SlimFit", e).toString())
         val a = AcompanhaEspelho()

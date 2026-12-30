@@ -1019,6 +1019,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             },
             vagas = vagasDe(d.avulsa, d.vagas),
             pulseirasLivres = pulseiras.filter { it.ativa && it.donaId == null && it.numero !in naAula }.map { it.numero },
+            livresSemId = pulseiras.filter { it.bleId == null }.mapTo(mutableSetOf()) { it.numero },
             ligadas = if (_espelho.value) emptyList() else livresLigadas,
             podeAvulsa = podeCriarAvulsa(encerrada || vez.estado == EstadoVez.FECHADA),
             podeIniciar = !_espelho.value && !encerrada && !relogioErrado() && (vez.estado == EstadoVez.ABERTA || vez.estado == EstadoVez.EM_ANDAMENTO),

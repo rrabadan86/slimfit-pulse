@@ -88,6 +88,8 @@ fun main(args: Array<String>) {
     pre("02b-chegada-pulseira-ligou", aberta.copy(ligadas = listOf(PulseiraLigada(46, 76))), quadroMs = 1_500)
     pre("02c-chegada-sensor-dela", aberta.copy(alunas = turma.take(5), ligadas = listOf(PulseiraLigada(104, 88, OpcaoAluna("9", "Fernanda Alves", null)))))
     pre("02d-chegada-12", aberta.copy(vagas = 12, alunas = (nove + listOf("Maximiliana Prado", "Ana Clara Reis", "Karina Lopes")).mapIndexed { i, n -> AlunaPreAula(40 + i, n, null, i % 4 != 2, i == 5, "$i") }))
+    pre("02h-chegada-13-pulseiras", aberta.copy(alunas = turma.drop(2).take(1).map { it.copy(numero = 43, comSinal = false, semId = true) }, pulseirasLivres = (40..52).toList() - 43, livresSemId = (40..49).toSet(), grande = "É hora!"))
+    pre("02i-chegada-13-turma", aberta.copy(alunas = turma, pulseirasLivres = (40..52).toList() - turma.map { it.numero }.toSet(), livresSemId = setOf(46, 47)))
     pre("02e-chegada-fechada", fechada.copy(alerta = "Sem internet: a aula funciona normalmente e os dados são enviados depois.", online = false), verDia = false)
     pre("02f-chegada-espelho", aberta.copy(espelho = true, podeIniciar = false, podeAdicionar = false, alunas = turma.map { it.copy(comSinal = null) }, grande = "É hora!"))
     pre("02g-chegada-em-andamento", aberta.copy(linha = "SlimFit das 7h em andamento há", grande = "12 min", rotuloIniciar = "Voltar à aula"))
@@ -138,6 +140,7 @@ fun main(args: Array<String>) {
             else -> c
         }
     })
+    aoVivo("14b-sem-sensor", oito.copy(cards = oito.cards.take(1).map { it.copy(bpm = null, pctFcMax = null, zona = null, naZonaAlvo = false, sinal = 0, frase = "", semSensor = true) }))
     aoVivo("14-limite-e-sem-sinal", dificil, aviso = "Sem internet: 864 batimentos guardados na TV, com envio automático")
     // Quem passa do limite cresce (D90): uma, duas e três ao mesmo tempo, em cada tamanho de turma.
     fun comLimite(e: EstadoAula, vararg quem: Int, perto: Int? = null) = e.copy(cards = e.cards.mapIndexed { i, c ->
