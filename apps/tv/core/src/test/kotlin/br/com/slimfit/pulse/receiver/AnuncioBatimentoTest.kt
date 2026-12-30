@@ -11,23 +11,24 @@ class AnuncioBatimentoTest {
     private fun ler(vararg fabricante: Int, nome: String? = "COOSPO HW807") = AnuncioBatimento.ler(nome, anuncio(*fabricante))
 
     @Test
-    fun `o anuncio fotografado na sala`() {
+    fun `os anuncios fotografados na sala`() {
+        assertEquals(MedidaAnuncio(78, 33), ler(0, 0, 58, 0, 33, 78), "43")
+        assertEquals(MedidaAnuncio(84, 65), ler(0, 0, 0, 0, 65, 84), "40")
+        assertEquals(MedidaAnuncio(83, 50), ler(0, 0, 18, 0, 50, 83), "46")
         assertEquals(MedidaAnuncio(88, 59), ler(0, 0, 18, 0, 59, 88))
         assertEquals(MedidaAnuncio(89, 59), ler(0, 0, 18, 0, 59, 89))
         assertEquals(MedidaAnuncio(185, 100), ler(0, 0, 18, 0, 100, 185), "acima de 127 não vira negativo")
     }
 
     @Test
-    fun `ligada sem medir ainda`() = assertEquals(MedidaAnuncio(null, 59), ler(0, 0, 18, 0, 59, 0))
+    fun `fora do braco continua lida, sem batimento`() = listOf(0, 12, 255).forEach { assertEquals(MedidaAnuncio(null, 59), ler(0, 0, 18, 1, 59, it)) }
 
     @Test
     fun `qualquer coisa diferente vai pela conexao`() {
         assertNull(ler(0, 0, 18, 0, 59))
-        assertNull(ler(0, 0, 19, 0, 59, 88), "outro modelo")
+        assertNull(ler(0, 0, 18, 0, 59, 88, nome = "COOSPO HW9"), "modelo ainda não medido")
         assertNull(ler(72, 19, 18, 0, 59, 88), "outro fabricante")
         assertNull(ler(0, 0, 18, 0, 130, 88), "bateria impossível")
-        assertNull(ler(0, 0, 18, 0, 59, 12), "batimento impossível")
-        assertNull(ler(0, 0, 18, 0, 59, 255))
         assertNull(ler(0, 0, 18, 0, 59, 88, nome = "Relógio"))
         assertNull(ler(0, 0, 18, 0, 59, 88, nome = null))
         assertNull(AnuncioBatimento.ler("COOSPO HW807", null))

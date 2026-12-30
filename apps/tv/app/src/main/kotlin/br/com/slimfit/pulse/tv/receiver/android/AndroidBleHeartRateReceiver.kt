@@ -134,6 +134,8 @@ class AndroidBleHeartRateReceiver(
         /** Último anúncio com batimento, no [tempo]. */
         @Volatile var lidaMs = -LIDA_MS
         @Volatile var enviadaMs = 0L
+        /** Desde quando é ouvida, no [tempo]. */
+        @Volatile var desdeMs: Long? = null
         @Volatile var anunciaHr = false
         /** Vezes seguidas que respondeu sem o 0x180D. */
         @Volatile var semPerfil = 0
@@ -413,7 +415,7 @@ class AndroidBleHeartRateReceiver(
             if (teste?.let { agora - it.inicioMs > TesteAnuncio.PRAZO_MS } == true) pedidoTeste = null
             val pedido = pedidoTeste
             if (pedido != teste?.endereco) {
-                teste = pedido?.let { TesteAnuncio(it, agora, infos[it]?.bpm) }
+                teste = pedido?.let { TesteAnuncio(it, agora, infos[it]?.bpm?.takeIf { b -> b > 0 }) }
                 pedido?.let { e -> if (gatts.containsKey(e)) { fila.falhou(e, FilaConexoes.SEM_RESPOSTA, agora); fechar(e) }; desistir(e); querem.remove(e) }
             }
             _teste.value = teste?.resultado()
@@ -469,11 +471,22 @@ class AndroidBleHeartRateReceiver(
                 i.ultimoSinalMs = agora
                 if (anunciaHr) i.anunciaHr = true
                 if (endereco == pedidoTeste) {
-                    anuncio?.bytes?.let { b -> teste?.takeIf { it.endereco == endereco }?.receber(b, infos.values.firstOrNull { it !== i && viva(it) && it.bpm != null }?.bpm) }
+                    anuncio?.bytes?.let { b -> teste?.takeIf { it.endereco == endereco }?.receber(b, infos.values.firstOrNull { it !== i && viva(it) && (it.bpm ?: 0) > 0 }?.bpm) }
                     return
                 }
                 val medida = AnuncioBatimento.ler(i.nome, anuncio?.bytes)
-                if (medida != null) { if (!gatts.containsKey(endereco)) lerDoAnuncio(i, medida, agora); return }
+                if (medida != null) {
+                    if (i.conectado) return
+                    // Estava tentando conectar: não precisa mais, e a vez fica para outra.
+                    if (gatts.containsKey(endereco)) { fila.conectou(endereco); fechar(endereco) }
+                    querem.remove(endereco)
+                    ouvidas.remove(endereco)
+                    lerDoAnuncio(i, medida, agora)
+                    return
+                }
+                // O primeiro anúncio pode chegar sem o nome ou sem o batimento: espera os próximos antes de gastar uma conexão.
+                val desde = i.desdeMs ?: tempo().also { i.desdeMs = it }
+                if (tempo() - desde < CONHECER_MS || tempo() - i.lidaMs < LIDA_MS) return
                 querConectar(r.device)
             }
 
@@ -618,6 +631,7 @@ class AndroidBleHeartRateReceiver(
 
         private const val MAX_FILTROS = 14
         private const val ESQUECER_APOS_MS = 30_000L
+        private const val CONHECER_MS = 3_000L
         private const val LIDA_MS = 10_000L
         private const val OUVIDA_MS = 10_000L
         private const val IGNORAR_MS = 2 * 60_000L

@@ -42,7 +42,8 @@ import java.util.UUID
 @Config(sdk = [34], application = Application::class)
 class MuitasPulseirasTest {
     private inner class Pulseira(val numero: Int, var pelaMetade: Int = 0, var muda: Int = 0, var noAnuncio: Int? = null) {
-        val anuncio get() = noAnuncio?.let { anuncio(-1, 0, 0, 18, 0, 59, it.toByte()) } ?: ANUNCIO
+        private val terceiro = listOf<Byte>(0, 18, 58)[numero % 3]
+        val anuncio get() = noAnuncio?.let { anuncio(-1, 0, 0, terceiro, 0, 59, it.toByte()) } ?: ANUNCIO
         val device: BluetoothDevice = adaptador.getRemoteDevice("C4:8A:1F:00:00:%02X".format(numero)).also { shadowOf(it).setName(if (noAnuncio != null) "COOSPO HW807" else "HW9") }
         val respondidas = mutableSetOf<BluetoothGatt>()
         var gatt: BluetoothGatt? = null
@@ -140,6 +141,31 @@ class MuitasPulseirasTest {
         // Batimento de mais de 127, um por segundo, chega à aula.
         val da51 = leituras.filter { it.sensor.chave.endsWith("33") }
         assertTrue("${da51.size} em 10 s", da51.size in 8..11 && da51.all { it.bpm == 141 })
+    }
+
+    @Test
+    fun `HW807 que comeca sem o batimento no anuncio nao gasta conexao`() {
+        val p = Pulseira(46)
+        shadowOf(p.device).setName("COOSPO HW807")
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(listOf(p), 2)
+        p.noAnuncio = 83
+        ligar(listOf(p), 5)
+        assertEquals(83, ble.dispositivos.value.single().bpm)
+        assertEquals(0, shadowOf(p.device).bluetoothGatts.size)
+    }
+
+    @Test
+    fun `no meio de uma tentativa de conexao que nao responde, o anuncio assume`() {
+        val p = Pulseira(43, muda = 99)
+        shadowOf(p.device).setName("COOSPO HW807")
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(listOf(p), 6)
+        assertEquals("tentando", 1, p.device.let { shadowOf(it).bluetoothGatts.count { g -> !shadowOf(g).isClosed } })
+        p.noAnuncio = 78
+        ligar(listOf(p), 2)
+        assertTrue(ble.dispositivos.value.single().run { conectado && semConexao && bpm == 78 })
+        assertEquals("tentativa fechada", 0, shadowOf(p.device).bluetoothGatts.count { !shadowOf(it).isClosed })
     }
 
     @Test

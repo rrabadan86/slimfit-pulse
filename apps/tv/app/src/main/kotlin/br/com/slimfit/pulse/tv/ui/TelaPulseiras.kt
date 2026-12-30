@@ -190,7 +190,8 @@ private fun corDoBpm(c: CartaoPulseira): Color {
 private fun textoSituacao(c: CartaoPulseira): String {
     val quem = c.uso?.nome ?: c.dona?.let { "de $it" }
     return when (c.situacao) {
-        Situacao.LIGADA, Situacao.SEM_CONTATO -> quem ?: "livre"
+        Situacao.LIGADA -> quem ?: "livre"
+        Situacao.SEM_CONTATO -> quem ?: "fora do braço"
         Situacao.CONECTANDO -> "conectando…"
         Situacao.DESLIGADA -> quem ?: "desligada"
         Situacao.SEM_SENSOR -> "sem sensor"
@@ -212,7 +213,8 @@ private fun Cartao(
     aoClicar: () -> Unit,
 ) {
     var focado by remember { mutableStateOf(false) }
-    val problema = c.uso != null && !c.ligada || c.situacao == Situacao.SEM_CONTATO || c.ligada && (c.bateria ?: 100) <= 20
+    // Livre e fora do braço é o normal de uma pulseira guardada.
+    val problema = c.uso != null && (!c.ligada || c.situacao == Situacao.SEM_CONTATO) || c.ligada && (c.bateria ?: 100) <= 20
     val viva = c.ligada || c.situacao == Situacao.CONECTANDO
     val fundo = when { c.nova -> Cores.Alerta; problema -> Cores.ComProblema; viva -> Cores.Ligada; else -> Cores.Desligada }
     Tocavel(aoClicar, modifier.fillMaxWidth().height(altura.dp).onFocusChanged { if (it.isFocused != focado) { focado = it.isFocused; aoFocar(it.isFocused) } }, 24.dp) {
@@ -231,7 +233,7 @@ private fun Cartao(
                 } else {
                     TituloQueCabe(textoSituacao(c), 20f, largo = false, minimo = 0.75f)
                     Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (c.situacao == Situacao.SEM_CONTATO) Txt("sem contato", 16f, cor = Cores.Alerta)
+                        if (c.situacao == Situacao.SEM_CONTATO && c.uso != null) Txt("sem contato", 16f, cor = Cores.Alerta)
                         else if (c.ligada) {
                             IconeSinal(DescobertaBle.barrasSinal(c.rssiDbm))
                             IconeBateria(c.bateria, modifier = Modifier.padding(start = 6.dp).size(26.dp, 15.dp))

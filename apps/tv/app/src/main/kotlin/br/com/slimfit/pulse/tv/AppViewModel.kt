@@ -994,7 +994,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val t = agora()
         val (linha, grande) = ChamadaAula.naChegada(nome, vez.estado, d.inicioPrevistoMs, d.iniciadaEmMs, t, fuso)
         val livresLigadas = pulseiras.filter { p -> p.ativa && p.bleId != null && p.numero !in naAula && d.participantes.none { it.usuarioId == p.donaId } }
-            .mapNotNull { p -> ligadas[chaveBle(p.bleId!!)]?.let { PulseiraLigada(p.numero, bpmDe(it), p.donaId?.let { id -> donaDe(id, p) }) } }
+            // Guardada e ligada não é aluna chegando: só chama quando está no braço.
+            .mapNotNull { p -> ligadas[chaveBle(p.bleId!!)]?.takeIf { !it.semContato }?.let { PulseiraLigada(p.numero, bpmDe(it), p.donaId?.let { id -> donaDe(id, p) }) } }
         _preAula.value = PreAulaUi(
             data = hojeTexto(), hora = hhmm(t), online = online, aEnviar = fila.leiturasPendentes, dia = montarDia(vez),
             nome = nome, horaDaAula = LayoutTv.horaFalada(hhmm(d.inicioPrevistoMs)),
