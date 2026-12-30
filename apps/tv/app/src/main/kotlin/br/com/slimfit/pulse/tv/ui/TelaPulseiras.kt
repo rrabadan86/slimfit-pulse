@@ -263,7 +263,7 @@ private fun Detalhe(
     var confirmar by remember(c.chave) { mutableStateOf(false) }
     Column(Modifier.padding(top = 8.dp).width(372.dp).fillMaxHeight().background(Cores.Rosa, RoundedCornerShape(28.dp)).padding(horizontal = 26.dp, vertical = 22.dp)) {
         val emTeste = teste?.takeIf { it.endereco.equals(c.sensor?.endereco, ignoreCase = true) }
-        val podeTestar = aoTestar != null && !c.nova && c.uso == null && c.dona == null && (c.ligada || c.situacao == Situacao.CONECTANDO)
+        val podeTestar = aoTestar != null && !c.nova && !c.semConexao && c.uso == null && c.dona == null && (c.ligada || c.situacao == Situacao.CONECTANDO)
         if (emTeste != null && aoTestar != null) {
             PainelTeste(c, emTeste)
             Spacer(Modifier.weight(1f))
@@ -291,6 +291,7 @@ private fun Detalhe(
             } else {
                 c.bateria?.let { Linha("Bateria $it%", 24f) }
                 if (c.ligada && c.rssiDbm != null) Linha("Sinal ${sinal(c.rssiDbm)} (${c.rssiDbm} dBm)", 24f)
+                if (c.semConexao) Linha("Lida sem conectar")
                 if (!c.ligada) Linha(PainelPulseiras.vista(c.ultimoSinalMs, agoraMs, FUSO).replaceFirstChar { it.uppercase() })
                 c.sensor?.let { Linha("Sensor ${it.endereco}", 16f) }
             }

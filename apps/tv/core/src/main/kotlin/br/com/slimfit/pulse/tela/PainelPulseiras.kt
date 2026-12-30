@@ -28,6 +28,7 @@ data class CartaoPulseira(
     val dona: String? = null,
     /** Ligada e ouvida, mas a conexão falhou: "2 tentativas, código 133". */
     val falha: String? = null,
+    val semConexao: Boolean = false,
 ) {
     enum class Situacao { LIGADA, SEM_CONTATO, CONECTANDO, DESLIGADA, SEM_SENSOR, MANUTENCAO }
 
@@ -64,13 +65,13 @@ object PainelPulseiras {
                 bpm = d?.let(::bpmDe), rssiDbm = d?.rssiDbm, bateria = d?.bateriaPct ?: p.bateria,
                 uso = usos[p.numero], nomeSensor = d?.nome, ultimoSinalMs = d?.ultimoSinalMs ?: p.ultimoSinalMs,
                 dona = p.donaId?.let { p.donaNome?.substringBefore(' ') ?: "aluna" },
-                falha = d?.let(::falhaDe),
+                falha = d?.let(::falhaDe), semConexao = d?.semConexao == true,
             )
         }
         val conhecidos = cadastradas.mapNotNull { it.bleId?.uppercase() }.toSet()
         val novas = porMac.filterKeys { it !in conhecidos }
             .map { (mac, d) ->
-                CartaoPulseira(null, IdSensor.Ble(mac), situacaoDe(d), bpmDe(d), d.rssiDbm, d.bateriaPct, null, d.nome, d.ultimoSinalMs, falha = falhaDe(d))
+                CartaoPulseira(null, IdSensor.Ble(mac), situacaoDe(d), bpmDe(d), d.rssiDbm, d.bateriaPct, null, d.nome, d.ultimoSinalMs, falha = falhaDe(d), semConexao = d.semConexao)
             }
             .sortedWith(compareByDescending<CartaoPulseira> { it.rssiDbm ?: Int.MIN_VALUE }.thenBy { it.chave })
         return comNumero + novas

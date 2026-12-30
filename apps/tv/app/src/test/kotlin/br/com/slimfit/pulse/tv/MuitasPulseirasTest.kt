@@ -18,6 +18,7 @@ import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import br.com.slimfit.pulse.receiver.BleHeartRateReceiver
 import br.com.slimfit.pulse.receiver.ConexoesBle
+import br.com.slimfit.pulse.receiver.LeituraPulseira
 import br.com.slimfit.pulse.tv.receiver.android.AndroidBleHeartRateReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +41,9 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MuitasPulseirasTest {
-    private inner class Pulseira(val numero: Int, var pelaMetade: Int = 0, var muda: Int = 0) {
-        val device: BluetoothDevice = adaptador.getRemoteDevice("C4:8A:1F:00:00:%02X".format(numero)).also { shadowOf(it).setName("HW807") }
+    private inner class Pulseira(val numero: Int, var pelaMetade: Int = 0, var muda: Int = 0, var noAnuncio: Int? = null) {
+        val anuncio get() = noAnuncio?.let { anuncio(-1, 0, 0, 18, 0, 59, it.toByte()) } ?: ANUNCIO
+        val device: BluetoothDevice = adaptador.getRemoteDevice("C4:8A:1F:00:00:%02X".format(numero)).also { shadowOf(it).setName(if (noAnuncio != null) "COOSPO HW807" else "HW9") }
         val respondidas = mutableSetOf<BluetoothGatt>()
         var gatt: BluetoothGatt? = null
         val conectada get() = gatt?.let { !shadowOf(it).isClosed } == true
@@ -70,6 +72,7 @@ class MuitasPulseirasTest {
     private lateinit var ble: AndroidBleHeartRateReceiver
     private var busca: Job? = null
     private var maisJuntas = 0
+    private val leituras = mutableListOf<LeituraPulseira>()
 
     @Before
     fun preparar() {
@@ -83,13 +86,13 @@ class MuitasPulseirasTest {
     fun fechar() = escopo.cancel()
 
     private fun ligar(pulseiras: List<Pulseira>, segundos: Int) {
-        if (busca == null) busca = escopo.launch { ble.leituras().collect { } }
+        if (busca == null) busca = escopo.launch { ble.leituras().collect { leituras += it } }
         repeat(segundos * 2) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
             maisJuntas = maxOf(maisJuntas, pulseiras.sumOf { it.abertas.size })
             pulseiras.forEach { it.responder(); it.baterCoracao() }
             val ouvintes = shadowOf(adaptador.bluetoothLeScanner).scanCallbacks.toList()
-            pulseiras.filter { !it.conectada }.forEach { p -> ouvintes.forEach { it.onScanResult(1, ScanResult(p.device, ANUNCIO, -60, 0)) } }
+            pulseiras.filter { !it.conectada }.forEach { p -> ouvintes.forEach { it.onScanResult(1, ScanResult(p.device, p.anuncio, -60, 0)) } }
         }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
     }
@@ -126,6 +129,34 @@ class MuitasPulseirasTest {
     }
 
     @Test
+    fun `doze HW807 sao lidas pelo anuncio, sem nenhuma conexao, e a HW9 conecta`() {
+        val hw807 = (40..51).map { Pulseira(it, noAnuncio = 90 + it) }
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(hw807 + Pulseira(52), 10)
+        val vistas = ble.dispositivos.value.associateBy { it.sensor.chave.takeLast(2).toInt(16) }
+        (40..51).forEach { n -> vistas.getValue(n).run { assertTrue(conectado && semConexao); assertEquals(90 + n, bpm); assertEquals(59, bateriaPct) } }
+        assertTrue(vistas.getValue(52).run { conectado && !semConexao && bpm == 90 })
+        assertEquals("nenhuma conexão", 0, hw807.sumOf { shadowOf(it.device).bluetoothGatts.size })
+        // Batimento de mais de 127, um por segundo, chega à aula.
+        val da51 = leituras.filter { it.sensor.chave.endsWith("33") }
+        assertTrue("${da51.size} em 10 s", da51.size in 8..11 && da51.all { it.bpm == 141 })
+    }
+
+    @Test
+    fun `lida pelo anuncio que se cala vira desligada, e sem medir mostra sem contato`() {
+        val p = Pulseira(44, noAnuncio = 88)
+        ble.prioridade = { ConexoesBle.CADASTRADO }
+        ligar(listOf(p), 5)
+        p.noAnuncio = 0
+        ligar(listOf(p), 3)
+        assertTrue(ble.dispositivos.value.single().run { conectado && semContato && bpm == null })
+        ligar(emptyList(), 12)
+        assertTrue(ble.dispositivos.value.single().run { !conectado && bpm == null })
+        ligar(emptyList(), 25)
+        assertEquals(emptyList<Any>(), ble.dispositivos.value)
+    }
+
+    @Test
     fun `teste sem conectar solta a pulseira, le o que ela transmite e depois reconecta`() {
         val todas = listOf(Pulseira(43), Pulseira(44))
         ble.prioridade = { ConexoesBle.CADASTRADO }
@@ -144,7 +175,9 @@ class MuitasPulseirasTest {
     }
 
     private companion object {
-        val ANUNCIO: ScanRecord = ScanRecord::class.java.getMethod("parseFromBytes", ByteArray::class.java).invoke(null, byteArrayOf(4, -1, 72, 19, 91)) as ScanRecord
+        fun anuncio(vararg campo: Byte) =
+            ScanRecord::class.java.getMethod("parseFromBytes", ByteArray::class.java).invoke(null, byteArrayOf(campo.size.toByte(), *campo)) as ScanRecord
+        val ANUNCIO = anuncio(-1, 72, 19, 91)
 
         val BATIMENTO: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_SERVICE)
         val MEDIDA: UUID = UUID.fromString(BleHeartRateReceiver.UUID_HEART_RATE_MEASUREMENT)

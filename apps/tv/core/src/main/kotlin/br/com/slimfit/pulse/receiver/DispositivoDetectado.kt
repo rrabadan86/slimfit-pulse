@@ -18,6 +18,8 @@ data class DispositivoDetectado(
     /** Tentativas seguidas de conectar que falharam, e por quê ([FilaConexoes.motivo]). */
     val falhas: Int = 0,
     val codigoFalha: Int? = null,
+    /** Lida pelo anúncio ([AnuncioBatimento]), sem ocupar conexão; conta como [conectado]. */
+    val semConexao: Boolean = false,
 )
 
 /** Regras puras de descoberta BLE, separadas do Android para poderem ser testadas. */

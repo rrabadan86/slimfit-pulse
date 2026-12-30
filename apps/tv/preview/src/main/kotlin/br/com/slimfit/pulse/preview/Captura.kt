@@ -224,6 +224,7 @@ fun main(args: Array<String>) {
     val anuncio = TesteAnuncio(mac(46), 0, 89).apply { repeat(12) { receber(byteArrayOf(2, 1, 6, 3, 3, 0x0D, 0x18, 9, -1, 72, 19, 1, 0, 88, 53, 7, 12, 9, 48, 57, 53, 45, 48, 48, 49, 50, 51, 52, 53), null) } }.resultado()
     pulseiras("40i-pulseiras-teste", "n:46", EstadoReceptor.Ativo(6), vistas = livre46, teste = anuncio)
     pulseiras("40j-pulseiras-teste-espera", "n:46", EstadoReceptor.Ativo(6), vistas = livre46, teste = TesteAnuncio(mac(46), 0, null).resultado())
+    pulseiras("40k-pulseiras-anuncio", "n:46", EstadoReceptor.Ativo(12), vistas = (40..52).filter { it != 51 }.map { d(it, 76 + it * 7 % 40, -60, 59).copy(semConexao = true) }, ouvindo = "Ouvindo 16 aparelhos Bluetooth · melhor pulseira -59 dBm · busca 1 · 12 lidas sem conectar · Box R Lite 4K, Android 14")
     pulseiras("40e-pulseiras-sem-bluetooth", "n:48", EstadoReceptor.Indisponivel("O Bluetooth está desligado."), vistas = emptyList())
     pulseiras("40f-pulseiras-vazia", null, EstadoReceptor.Procurando, emptyList(), vistas = emptyList())
     tela("41-avulsa") { TelaAulaAvulsa(listOf(OpcaoTipoAula("1", "SlimFit", Zona.Z4), OpcaoTipoAula("2", "Funcional", Zona.Z3), OpcaoTipoAula("3", "Evento especial", Zona.Z5)), null, false, { _, _ -> }, {}) }

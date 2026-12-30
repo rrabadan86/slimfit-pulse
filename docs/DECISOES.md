@@ -794,3 +794,12 @@ Plano aprovado pelo Rodrigo. As regras do banco e da TV têm teste automático; 
 - **Pulseiras → número livre → Testar sem conectar**: solta a pulseira e mostra, em decimal, o que ela transmite, com o batimento de outra pulseira
   conectada para comparar e o palpite da posição. Volta ao normal ao sair da tela ou em 5 min. Não aparece para pulseira em uso na aula.
 - Se o batimento estiver lá, a TV passa a ler sem conectar. Se não, as opções são rodízio de conexões e o pendrive ANT+; aguardam o resultado.
+
+### D94. TV 0.15.4: batimento lido do anúncio da HW807, sem conexão
+- Resultado da D93 na sala: a 44 transmite `FF: 0 0 18 0 59 88` e, 9 s depois, `59 89`. O 59 é a bateria dela; o último número anda como batimento. O
+  painel disse "nenhum valor acompanha" porque só aceitava 6 bpm de diferença para a outra pulseira; duas no mesmo braço chegaram a marcar 78 e 90.
+- `AnuncioBatimento`: com nome COOSPO e exatamente esse formato, a TV lê o anúncio e nem conecta. Sem limite de pulseiras e sem o erro 133. Outro modelo
+  (HW9, Polar) ou formato diferente segue pela conexão, como antes.
+- Falta confirmar na sala com batimento alto, comparando com outro medidor, antes de valer em aula.
+- O card não mostra número de série e firmware das lidas assim. Com a tela do aparelho apagada o Android pode parar a busca; a TV mantém a tela ligada.
+- O rodízio e o ANT+ deixam de ser necessários para as HW807.

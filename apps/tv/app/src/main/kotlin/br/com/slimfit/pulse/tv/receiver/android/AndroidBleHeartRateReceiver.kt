@@ -22,6 +22,7 @@ import android.os.ParcelUuid
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import br.com.slimfit.pulse.receiver.AnuncioBatimento
 import br.com.slimfit.pulse.receiver.BleHeartRateReceiver
 import br.com.slimfit.pulse.receiver.ConexoesBle
 import br.com.slimfit.pulse.receiver.DescobertaBle
@@ -32,6 +33,7 @@ import br.com.slimfit.pulse.receiver.FilaConexoes
 import br.com.slimfit.pulse.receiver.HeartRateReceiver
 import br.com.slimfit.pulse.receiver.IdSensor
 import br.com.slimfit.pulse.receiver.LeituraPulseira
+import br.com.slimfit.pulse.receiver.MedidaAnuncio
 import br.com.slimfit.pulse.receiver.Protocolos
 import br.com.slimfit.pulse.receiver.RodizioBusca
 import br.com.slimfit.pulse.receiver.ResultadoAnuncio
@@ -57,7 +59,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Como funciona:
  * 1. Busca anúncios BLE sem filtro de hardware e aceita quem anuncia 0x180D ou tem nome
  *    conhecido ([DescobertaBle.pareceMonitorCardiaco]).
- * 2. Conecta (GATT) em até [maxConexoes] pulseiras, uma por vez ([FilaConexoes]), liga as notificações de 0x2A37 e lê a
+ *    Se o próprio anúncio traz o batimento ([AnuncioBatimento], caso da HW807), lê dali e nem conecta: não há limite de pulseiras.
+ * 2. As outras: conecta (GATT) em até [maxConexoes] pulseiras, uma por vez ([FilaConexoes]), liga as notificações de 0x2A37 e lê a
  *    bateria (0x180F/0x2A19). Sem o serviço 0x180D ela tenta de novo; só a desconhecida é deixada de lado.
  * 3. Cada notificação vira uma [LeituraPulseira]; o RSSI é lido a cada 5 s.
  * 4. Caiu a conexão: fecha e reconecta quando a pulseira voltar a anunciar. As que têm número ficam com um pedido
@@ -128,6 +131,9 @@ class AndroidBleHeartRateReceiver(
         @Volatile var firmware: String? = null
         @Volatile var conectado = false
         @Volatile var semContato = false
+        /** Último anúncio com batimento, no [tempo]. */
+        @Volatile var lidaMs = -LIDA_MS
+        @Volatile var enviadaMs = 0L
         @Volatile var anunciaHr = false
         /** Vezes seguidas que respondeu sem o 0x180D. */
         @Volatile var semPerfil = 0
@@ -193,10 +199,14 @@ class AndroidBleHeartRateReceiver(
         // A que ganhou número volta na hora, mesmo que antes tenha ficado de lado.
         fun ignorada(i: Info) = tempo() < i.ignorarAte && prioridade(i.endereco) == ConexoesBle.DESCONHECIDO
 
+        fun semConexao(i: Info) = !i.conectado && tempo() - i.lidaMs < LIDA_MS
+        fun viva(i: Info) = i.conectado || semConexao(i)
+
         fun publicar() {
             val agora = relogio()
             // A hora voltou: "daqui a 40 min" não pode contar como sinal de agora.
             infos.values.forEach { if (it.ultimoSinalMs > agora) it.ultimoSinalMs = agora }
+            infos.values.forEach { if (!viva(it)) { it.bpm = null; it.semContato = false } }
             infos.values.removeAll { !it.conectado && agora - it.ultimoSinalMs > ESQUECER_APOS_MS }
             _dispositivos.value = infos.values
                 .filterNot(::ignorada)
@@ -207,16 +217,17 @@ class AndroidBleHeartRateReceiver(
                         rssiDbm = it.rssi,
                         bpm = it.bpm,
                         bateriaPct = it.bateria,
-                        conectado = it.conectado,
+                        conectado = viva(it),
                         semContato = it.semContato,
                         ultimoSinalMs = it.ultimoSinalMs,
                         falhas = fila.falhas(it.endereco),
                         codigoFalha = fila.codigo(it.endereco),
+                        semConexao = semConexao(it),
                     )
                 }
                 .sortedWith(compareByDescending<DispositivoDetectado> { it.conectado }.thenByDescending { it.rssiDbm ?: -200 })
             if (escaneando) {
-                _estado.value = EstadoReceptor.Ativo(infos.values.count { it.conectado && it.bpm != null })
+                _estado.value = EstadoReceptor.Ativo(infos.values.count { viva(it) && it.bpm != null })
             }
         }
 
@@ -458,10 +469,23 @@ class AndroidBleHeartRateReceiver(
                 i.ultimoSinalMs = agora
                 if (anunciaHr) i.anunciaHr = true
                 if (endereco == pedidoTeste) {
-                    anuncio?.bytes?.let { b -> teste?.takeIf { it.endereco == endereco }?.receber(b, infos.values.firstOrNull { it.conectado && it.bpm != null }?.bpm) }
+                    anuncio?.bytes?.let { b -> teste?.takeIf { it.endereco == endereco }?.receber(b, infos.values.firstOrNull { it !== i && viva(it) && it.bpm != null }?.bpm) }
                     return
                 }
+                val medida = AnuncioBatimento.ler(i.nome, anuncio?.bytes)
+                if (medida != null) { if (!gatts.containsKey(endereco)) lerDoAnuncio(i, medida, agora); return }
                 querConectar(r.device)
+            }
+
+            private fun lerDoAnuncio(i: Info, m: MedidaAnuncio, agora: Long) {
+                i.lidaMs = tempo()
+                i.bateria = m.bateriaPct
+                i.bpm = m.bpm
+                i.semContato = m.bpm == null
+                // Os anúncios chegam aos montes: um batimento por segundo basta, como na conexão.
+                if (m.bpm == null || tempo() - i.enviadaMs < 900) return
+                i.enviadaMs = tempo()
+                trySend(LeituraPulseira(IdSensor.Ble(i.endereco), m.bpm!!, agora, m.bateriaPct, i.rssi, nome, i.serie, i.firmware))
             }
         }
 
@@ -553,8 +577,8 @@ class AndroidBleHeartRateReceiver(
                 val melhor = infos.values.filter { !ignorada(it) && relogio() - it.ultimoSinalMs < 10_000 }.mapNotNull { it.rssi }.maxOrNull()
                 _diagnostico.value = DiagnosticoBle(
                     vizinhos.size, rodizio.modo,
-                    surdo = infos.values.none { it.conectado } && agora - ultimoAnuncioMs > DiagnosticoBle.SURDO_MS,
-                    falhas = falhas, ultimaFalha = ultimaFalha, melhorSinal = melhor, fraco = sinalFraco.passo(agora, melhor),
+                    surdo = infos.values.none(::viva) && agora - ultimoAnuncioMs > DiagnosticoBle.SURDO_MS,
+                    falhas = falhas, ultimaFalha = ultimaFalha, melhorSinal = melhor, fraco = sinalFraco.passo(agora, melhor), semConexao = infos.values.count(::semConexao),
                 )
                 delay(500)
             }
@@ -594,6 +618,7 @@ class AndroidBleHeartRateReceiver(
 
         private const val MAX_FILTROS = 14
         private const val ESQUECER_APOS_MS = 30_000L
+        private const val LIDA_MS = 10_000L
         private const val OUVIDA_MS = 10_000L
         private const val IGNORAR_MS = 2 * 60_000L
         private const val MUDA_MS = 30_000L

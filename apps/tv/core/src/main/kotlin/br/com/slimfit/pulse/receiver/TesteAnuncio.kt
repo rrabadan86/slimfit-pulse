@@ -62,7 +62,8 @@ class TesteAnuncio(val endereco: String, val inicioMs: Long, private val ultimoB
     companion object {
         const val PRAZO_MS = 5 * 60_000L
         private const val MINIMO = 5
-        private const val FOLGA = 6
+        /** Duas pulseiras no mesmo braço chegam a marcar 12 bpm de diferença. */
+        private const val FOLGA = 12
         /** Marcadores, listas de serviços, nome e potência: não guardam medida. */
         private val FIXOS = setOf(0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A)
         private val NOMES = setOf(0x08, 0x09)

@@ -54,11 +54,14 @@ data class DiagnosticoBle(
     val melhorSinal: Int? = null,
     /** Ver [SinalFraco]. */
     val fraco: Boolean = false,
+    /** Pulseiras lidas agora pelo anúncio, sem conexão. */
+    val semConexao: Int = 0,
 ) {
     fun texto(aparelho: String): String = listOfNotNull(
         when (vizinhos) { 0 -> "Nenhum Bluetooth por perto"; 1 -> "Ouvindo 1 aparelho Bluetooth"; else -> "Ouvindo $vizinhos aparelhos Bluetooth" },
         melhorSinal?.let { "melhor pulseira $it dBm" },
         if (modo == RodizioBusca.Modo.AMPLA) "busca 1" else "busca 2",
+        if (semConexao > 0) "$semConexao ${if (semConexao == 1) "lida" else "lidas"} sem conectar" else null,
         if (falhas > 0) "falhas ao conectar: $falhas (${FilaConexoes.motivo(ultimaFalha)})" else null,
         aparelho,
     ).joinToString(" · ")
